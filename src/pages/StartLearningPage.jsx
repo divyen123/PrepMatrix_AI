@@ -3656,7 +3656,6 @@ function StartLearningPage({
               <section className="card learning-notebook-header">
                 <div className="learning-notebook-header-copy">
                   <h2>{activeNotebook.title}</h2>
-                  <p>{activeNotebook.summary || `${activeNotebook.subjectName} organized into a focused revision notebook.`}</p>
                   <div className="learning-notebook-meta">
                     <span>{activeNotebook.subjectName}</span>
                     <span>{getNotebookCompletionSummary(activeNotebook).totalTopics} topics</span>

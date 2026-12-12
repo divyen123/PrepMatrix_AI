@@ -1,91 +1,117 @@
-import { getFontEmbedCSS, toSvg } from "html-to-image";
+import { getFontEmbedCSS } from "html-to-image";
 
 const FONT_ERROR = "The resume fonts could not be prepared. Please retry when the fonts have loaded. No generation was used.";
 const normalizeFamily = (family) => family.replaceAll(/["']/g, "").trim().toLowerCase();
 
+function faceKey(family, weight, style, unicodeRange) {
+  const numericWeight = { normal: "400", bold: "700" }[weight] || weight || "400";
+  return [
+    normalizeFamily(family), numericWeight,
+    style || "normal", (unicodeRange || "U+0-10FFFF").replaceAll(" ", "").toLowerCase(),
+  ].join("|");
+}
+
 async function embeddedFonts(element, usedFamilies) {
   const fonts = element.ownerDocument.fonts;
   if (fonts?.ready) await fonts.ready;
-  // Keep every source format: filtering formats in html-to-image drops some
-  // font-face sources, which silently substitutes weights during export.
-  const css = await getFontEmbedCSS(element);
-  if (fonts?.ready) await fonts.ready;
-  // An SVG image cannot access the page's downloaded web fonts. Do not silently
-  // export a fallback font if embedding failed; it changes line breaks.
-  const embeddedFamilies = new Set(Array.from(css.matchAll(/font-family\s*:\s*([^;}]+)/gi), (match) => normalizeFamily(match[1])));
-  for (const face of fonts || []) {
-    const family = normalizeFamily(face.family);
-    if (usedFamilies.has(family) && (face.status === "error"
-      || (face.status === "loaded" && !embeddedFamilies.has(family)))) {
-      throw new Error(FONT_ERROR);
+  const faces = Array.from(fonts || []).filter((face) => usedFamilies.has(normalizeFamily(face.family)));
+  const faceStatus = new Map(faces.map((face) => [
+    faceKey(face.family, face.weight, face.style, face.unicodeRange), face.status,
+  ]));
+  const loaded = new Set([...faceStatus].filter(([, status]) => status === "loaded").map(([key]) => key));
+  // When the preview used system fonts (for example offline), let the image
+  // use that same fallback stack. Fetching a previously unavailable web font
+  // during export would rewrap the text.
+  if (!loaded.size) return "";
+  const embedded = await getFontEmbedCSS(element, {
+    includeQueryParams: true,
+    fetchRequestInit: { cache: "force-cache" },
+  });
+  const sheet = new element.ownerDocument.defaultView.CSSStyleSheet();
+  sheet.replaceSync(embedded);
+  const rules = [];
+  for (const rule of sheet.cssRules) {
+    const descriptor = rule.style;
+    const key = faceKey(descriptor.fontFamily, descriptor.fontWeight, descriptor.fontStyle, descriptor.getPropertyValue("unicode-range"));
+    const status = faceStatus.get(key);
+    if (status === "error") {
+      // Preserve fallback for this weight/subset even when a sibling face loaded.
+      descriptor.setProperty("src", 'local("__unavailable_resume_face__")');
+    } else if (status === "loaded") {
+      const urls = Array.from(descriptor.getPropertyValue("src").matchAll(/url\(\s*["']?([^"')]+)/gi), ([, url]) => url);
+      if (!urls.length || urls.some((url) => !/^data:[^,]+;base64,.+/i.test(url))) throw new Error(FONT_ERROR);
+      descriptor.setProperty("font-display", "block");
+      loaded.delete(key);
+    } else {
+      continue;
     }
+    rules.push(rule.cssText);
   }
-  const sources = Array.from(css.matchAll(/url\(\s*["']?([^"')]*?)["']?\s*\)/gi), (match) => match[1]);
-  const missingSource = Array.from(css.matchAll(/@font-face\s*\{([^}]*)\}/gi))
-    .some((match) => !/src\s*:[^;}]*url\(/i.test(match[1]));
-  if (missingSource || sources.some((source) => !/^data:[^,]+;base64,.+/i.test(source))) {
-    throw new Error(FONT_ERROR);
-  }
-  return css;
+  if (loaded.size) throw new Error(FONT_ERROR);
+  return rules.join("\n");
 }
 
-export async function createResumeSvg(element, { width, height } = {}) {
+// Preserve app typography (including theme weights and fallback families). The
+// shared paper stylesheet handles intrinsic widths, flex layout and pseudo-elements.
+const textProperties = [
+  "font-family", "font-size", "font-style", "font-weight", "font-stretch",
+  "font-kerning", "font-feature-settings", "font-variation-settings", "font-optical-sizing",
+  "font-synthesis", "font-variant", "font-size-adjust", "line-height", "letter-spacing", "word-spacing",
+  "text-transform", "text-align", "text-decoration", "text-rendering", "text-shadow", "direction",
+  "white-space", "word-break", "overflow-wrap", "hyphens",
+  "color", "box-sizing", "-webkit-text-size-adjust",
+];
+
+export async function createResumeSvg(element, { width, height, scale } = {}) {
   const doc = element.ownerDocument;
   const view = doc.defaultView;
+  const paper = element.cloneNode(true);
+  const sourceNodes = [element, ...element.querySelectorAll("*")];
+  const copyNodes = [paper, ...paper.querySelectorAll("*")];
+  const usedFamilies = new Set();
+  sourceNodes.forEach((source, index) => {
+    const style = view.getComputedStyle(source);
+    style.fontFamily.split(",").forEach((family) => usedFamilies.add(normalizeFamily(family)));
+    for (const property of textProperties) {
+      copyNodes[index].style.setProperty(property, style.getPropertyValue(property));
+    }
+  });
+
+  // CSS zoom affects subpixel text shaping. Reapply it once inside the image,
+  // independently of the export resolution or the size of the preview panel.
   let zoom = 1;
-  // Preserve the app's zoom during text layout; removing it changes browser
-  // subpixel shaping. The SVG viewBox maps it back to the full-size A4 image.
   for (let node = element; node; node = node.parentElement) {
     const value = Number.parseFloat(view.getComputedStyle(node).zoom);
     if (value > 0) zoom *= value;
   }
-  const marker = `data-resume-font-${Math.random().toString(36).slice(2)}`;
-  const nodes = [element, ...element.querySelectorAll("*")];
-  const sizes = [];
-  const usedFamilies = new Set();
-  nodes.forEach((node, index) => {
-    const style = view.getComputedStyle(node);
-    sizes.push(style.fontSize);
-    style.fontFamily.split(",").forEach((family) => usedFamilies.add(normalizeFamily(family)));
-    node.setAttribute(marker, String(index));
+  Object.assign(paper.style, {
+    width: width + "px", height: height + "px", maxWidth: "none", boxSizing: "border-box",
+    zoom: String(zoom), margin: "0", transform: "none", boxShadow: "none",
   });
-
-  let svgUrl;
-  try {
-    const fontEmbedCSS = await embeddedFonts(element, usedFamilies);
-    svgUrl = await toSvg(element, {
-      width: width * zoom, height: height * zoom, fontEmbedCSS,
-      backgroundColor: "#ffffff",
-      style: {
-        width: `${width}px`, height: `${height}px`,
-        minWidth: `${width}px`, maxWidth: `${width}px`,
-        minHeight: `${height}px`, maxHeight: `${height}px`,
-        boxSizing: "border-box", margin: "0", zoom: String(zoom),
-        transform: "none", boxShadow: "none", animation: "none", transition: "none",
-      },
-    });
-  } finally {
-    nodes.forEach((node) => node.removeAttribute(marker));
-  }
-
-  const svg = new view.DOMParser().parseFromString(decodeURIComponent(svgUrl.split(",").slice(1).join(",")), "image/svg+xml");
-  if (svg.querySelector("parsererror")) throw new Error("The resume preview could not be captured. No generation was used.");
-  // html-to-image rounds computed font sizes. Restore their exact fractional
-  // values before the browser lays out the SVG, including small contact text.
-  for (const node of svg.querySelectorAll(`[${marker}]`)) {
-    node.style.setProperty("font-size", sizes[Number(node.getAttribute(marker))], "important");
-    node.removeAttribute(marker);
-  }
+  paper.lang = element.closest("[lang]")?.lang || doc.documentElement.lang;
+  const [{ default: templateCSS }, fontCSS] = await Promise.all([
+    import("../pages/ResumePaper.css?inline"),
+    embeddedFonts(element, usedFamilies),
+  ]);
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(svgNamespace, "svg");
+  svg.setAttribute("viewBox", [0, 0, width * zoom, height * zoom].join(" "));
+  svg.setAttribute("width", String(scale ? Math.round(width * scale) : width * zoom));
+  svg.setAttribute("height", String(scale ? Math.round(height * scale) : height * zoom));
+  const style = doc.createElementNS(svgNamespace, "style");
+  style.textContent = templateCSS + "\n" + fontCSS;
+  const page = doc.createElementNS(svgNamespace, "foreignObject");
+  page.setAttribute("width", "100%");
+  page.setAttribute("height", "100%");
+  page.append(paper);
+  svg.append(style, page);
   return new view.XMLSerializer().serializeToString(svg);
 }
 
 export async function captureResumeCanvas(element, { width, height, scale = 4 } = {}) {
   const doc = element.ownerDocument;
   const view = doc.defaultView;
-  const svg = new view.DOMParser().parseFromString(await createResumeSvg(element, { width, height }), "image/svg+xml");
-  svg.documentElement.setAttribute("width", String(Math.round(width * scale)));
-  svg.documentElement.setAttribute("height", String(Math.round(height * scale)));
-  const serialized = new view.XMLSerializer().serializeToString(svg);
+  const serialized = await createResumeSvg(element, { width, height, scale });
   const image = new view.Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
   await image.decode();

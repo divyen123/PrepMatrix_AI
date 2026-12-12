@@ -1076,6 +1076,9 @@ function collectResumeLinks(element, paperBounds) {
 export async function captureResumeCanvasFromElement(element, options = {}) {
   await waitForResumePreview(element);
   const bounds = element.getBoundingClientRect();
+  if (!(bounds.width > 0 && bounds.height > 0)) {
+    throw new Error("Open the live resume preview and try exporting again.");
+  }
   const { width: sourceWidth, height: sourceHeight } = resumePaperDimensions(element, bounds);
   if (!(sourceWidth > 0) || !(sourceHeight > 0)) {
     throw new Error("The resume preview is still sizing. Please try again.");
@@ -1084,6 +1087,7 @@ export async function captureResumeCanvasFromElement(element, options = {}) {
     ? Math.min(5, Math.max(1, Number(options.scale)))
     : Math.min(4, Math.max(2, 2000 / sourceWidth));
   const renderElement = options.renderElement || captureResumeCanvas;
+  const links = collectResumeLinks(element, bounds);
   const canvas = await renderElement(element, {
     width: sourceWidth,
     height: sourceHeight,
@@ -1094,7 +1098,7 @@ export async function captureResumeCanvasFromElement(element, options = {}) {
   if (!canvas || typeof canvas.toDataURL !== "function") {
     throw new Error("The resume preview could not be captured. Please try again.");
   }
-  return { canvas, bounds, sourceWidth, sourceHeight, captureScale };
+  return { canvas, bounds, sourceWidth, sourceHeight, captureScale, links };
 }
 
 export async function createResumePdfFromElement(element, draftValue, layoutValue = {}, options = {}) {
@@ -1102,12 +1106,11 @@ export async function createResumePdfFromElement(element, draftValue, layoutValu
   const layout = normalizeResumeLayout(layoutValue);
   const {
     canvas,
-    bounds,
+    links,
     sourceWidth,
     sourceHeight,
     captureScale,
   } = await captureResumeCanvasFromElement(element, options);
-  const links = collectResumeLinks(element, bounds);
 
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true, precision: 12 });
   pdf.setProperties({

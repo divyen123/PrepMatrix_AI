@@ -1,0 +1,550 @@
+.resume-paper {
+  --resume-paper-ink: #152035;
+  --resume-paper-muted: #66748a;
+  --resume-fit-scale: 1;
+  --resume-fit-width: 100%;
+  box-sizing: border-box;
+  width: min(100%, 500px);
+  min-height: 0;
+  aspect-ratio: 210 / 297;
+  overflow: hidden;
+  color: var(--resume-paper-ink);
+  background: #fff;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.27);
+  font-family: var(--resume-font-family, "Inter", "Segoe UI", Arial, sans-serif);
+  font-size: 8px;
+}
+
+/* App-wide typography is assigned directly to common descendants. Rebind
+   those shared variables here so an explicit resume font reaches every
+   heading and body element in both the live preview and captured PDF. */
+.resume-paper:not(.resume-paper--font-template) {
+  --font-family-base: var(--resume-font-family);
+  --font-family-display: var(--resume-font-family);
+}
+
+.resume-paper__fit {
+  width: var(--resume-fit-width);
+  transform: scale(var(--resume-fit-scale));
+  transform-origin: left top;
+}
+
+.resume-paper--type-compact {
+  font-size: 7.35px;
+}
+
+.resume-paper--type-large {
+  font-size: 8.65px;
+}
+
+.resume-paper__header {
+  padding: 28px 30px 19px;
+  border-bottom: 2px solid var(--resume-accent);
+}
+
+.resume-paper--modern {
+  border-left: 6px solid var(--resume-accent);
+}
+
+.resume-paper--modern .resume-paper__header {
+  margin: 15px 15px 0;
+  padding: 20px 22px 16px;
+  border: 0;
+  border-radius: 5px;
+  color: #fff;
+  background: var(--resume-accent);
+}
+
+.resume-paper--classic .resume-paper__header {
+  text-align: center;
+  border-color: var(--resume-paper-ink);
+}
+
+.resume-paper--compact .resume-paper__header {
+  padding-block: 21px 15px;
+}
+
+.resume-paper--executive {
+  border-top: 7px solid var(--resume-accent);
+}
+
+.resume-paper--executive .resume-paper__header {
+  padding: 24px 31px 17px;
+  border-bottom: 1px solid #cbd5e1;
+  background: linear-gradient(90deg, var(--resume-accent-soft-9), #fff 48%);
+}
+
+.resume-paper--minimal .resume-paper__header {
+  padding: 34px 34px 20px;
+  border-bottom: 0;
+}
+
+.resume-paper--editorial {
+  border-top: 10px solid var(--resume-accent);
+}
+
+.resume-paper--editorial .resume-paper__header {
+  margin-inline: 29px;
+  padding: 24px 0 17px;
+  border-bottom: 3px double var(--resume-paper-ink);
+}
+
+.resume-paper--signature .resume-paper__header {
+  position: relative;
+  padding: 30px 34px 22px;
+  border-bottom: 0;
+  text-align: center;
+}
+
+.resume-paper--signature .resume-paper__header::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 74px;
+  height: 2px;
+  background: var(--resume-accent);
+  content: "";
+  transform: translateX(-50%);
+}
+
+.resume-paper--horizon .resume-paper__header {
+  padding: 25px 30px 20px;
+  border-bottom: 0;
+  color: #fff;
+  background: var(--resume-accent-horizon-62);
+}
+
+.resume-paper__header h1 {
+  margin: 0;
+  color: inherit;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 3.15em;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.resume-paper--modern .resume-paper__header h1 {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.resume-paper--executive .resume-paper__header h1,
+.resume-paper--minimal .resume-paper__header h1,
+.resume-paper--horizon .resume-paper__header h1 {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.resume-paper--executive .resume-paper__header h1 {
+  font-size: 3em;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+
+.resume-paper--minimal .resume-paper__header h1 {
+  font-size: 3em;
+  font-weight: 520;
+  letter-spacing: 0.005em;
+}
+
+.resume-paper--editorial .resume-paper__header h1 {
+  font-size: 3.4em;
+  letter-spacing: -0.045em;
+}
+
+.resume-paper--signature .resume-paper__header h1 {
+  font-size: 3.35em;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.resume-paper--horizon .resume-paper__header h1 {
+  letter-spacing: -0.02em;
+}
+
+.resume-paper__header > p {
+  margin: 7px 0 9px;
+  color: var(--resume-accent);
+  font-size: 1.35em;
+  font-weight: 700;
+}
+
+.resume-paper--modern .resume-paper__header > p {
+  color: rgba(255, 255, 255, 0.91);
+}
+
+.resume-paper--executive .resume-paper__header > p,
+.resume-paper--editorial .resume-paper__header > p {
+  font-size: 1.08em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.resume-paper--minimal .resume-paper__header > p {
+  color: var(--resume-paper-muted);
+  font-weight: 520;
+}
+
+.resume-paper--horizon .resume-paper__header > p {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.resume-paper__contact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: inherit;
+  gap: 5px 11px;
+  color: var(--resume-paper-muted);
+  font-size: 0.92em;
+}
+
+.resume-paper--modern .resume-paper__contact {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.resume-paper--signature .resume-paper__contact {
+  justify-content: center;
+}
+
+.resume-paper--horizon .resume-paper__contact {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.resume-paper__contact span,
+.resume-paper__contact a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 3px;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.resume-paper__body {
+  padding: 17px 30px 30px;
+}
+
+.resume-paper--modern .resume-paper__body {
+  padding-inline: 32px 27px;
+}
+
+.resume-paper--executive .resume-paper__body {
+  padding: 18px 31px 30px;
+}
+
+.resume-paper--minimal .resume-paper__body {
+  padding: 16px 34px 32px;
+}
+
+.resume-paper--editorial .resume-paper__body {
+  padding: 20px 29px 30px;
+}
+
+.resume-paper--signature .resume-paper__body {
+  padding: 21px 34px 32px;
+}
+
+.resume-paper--horizon .resume-paper__body {
+  padding: 20px 30px 30px;
+}
+
+.resume-paper--density-compact .resume-paper__body {
+  padding-top: 12px;
+}
+
+.resume-paper--density-airy .resume-paper__body {
+  padding-top: 23px;
+}
+
+.resume-paper__section {
+  margin-bottom: 14px;
+}
+
+.resume-paper__skills-tools-row {
+  display: flex;
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.resume-paper__skills-tools-row > .resume-paper__section {
+  /* Allocate width by each full badge row, while keeping headings readable. */
+  flex: 1 1 max-content;
+  min-width: min-content;
+  margin-bottom: 0;
+}
+
+.resume-paper--density-compact .resume-paper__skills-tools-row {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.resume-paper--density-airy .resume-paper__skills-tools-row {
+  gap: 19px;
+  margin-bottom: 19px;
+}
+
+.resume-paper--density-compact .resume-paper__section {
+  margin-bottom: 10px;
+}
+
+.resume-paper--density-airy .resume-paper__section {
+  margin-bottom: 19px;
+}
+
+.resume-paper__section h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px;
+  color: var(--resume-accent);
+  font-size: 1.24em;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.resume-paper__section h2::after {
+  height: 1px;
+  flex: 1;
+  background: #d8dee8;
+  content: "";
+}
+
+.resume-paper--classic .resume-paper__section h2 {
+  color: var(--resume-paper-ink);
+}
+
+.resume-paper--classic .resume-paper__section h2::after {
+  background: var(--resume-paper-ink);
+}
+
+.resume-paper--executive .resume-paper__section h2,
+.resume-paper--minimal .resume-paper__section h2,
+.resume-paper--signature .resume-paper__section h2,
+.resume-paper--horizon .resume-paper__section h2 {
+  color: var(--resume-paper-ink);
+}
+
+.resume-paper--executive .resume-paper__section h2::before {
+  width: 4px;
+  height: 12px;
+  flex: 0 0 4px;
+  border-radius: 1px;
+  background: var(--resume-accent);
+  content: "";
+}
+
+.resume-paper--minimal .resume-paper__section h2 {
+  font-size: 1.08em;
+  letter-spacing: 0.17em;
+}
+
+.resume-paper--minimal .resume-paper__section h2::after {
+  height: 1px;
+  background: var(--resume-accent-line-44);
+}
+
+.resume-paper--editorial .resume-paper__section h2 {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-left: 3px solid var(--resume-accent);
+  border-radius: 0 3px 3px 0;
+  color: var(--resume-paper-ink);
+  background: var(--resume-accent-editorial-10);
+  letter-spacing: 0.1em;
+}
+
+.resume-paper--editorial .resume-paper__section h2::after {
+  display: none;
+}
+
+.resume-paper--signature .resume-paper__section h2 {
+  justify-content: center;
+  letter-spacing: 0.15em;
+}
+
+.resume-paper--signature .resume-paper__section h2::before,
+.resume-paper--signature .resume-paper__section h2::after {
+  height: 1px;
+  flex: 1;
+  background: var(--resume-accent-line-48);
+  content: "";
+}
+
+.resume-paper--horizon .resume-paper__section h2::before {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--resume-accent);
+  content: "";
+}
+
+.resume-paper--horizon .resume-paper__section h2::after {
+  background: var(--resume-accent-line-30);
+}
+
+.resume-paper__section > p {
+  margin: 0;
+  color: #2f3a4c;
+  font-size: 1.02em;
+  line-height: 1.48;
+}
+
+.resume-paper__skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.resume-paper__skills span {
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 3px 6px;
+  border-radius: 3px;
+  color: #293448;
+  background: var(--resume-accent-skill-10);
+  font-size: 0.92em;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.resume-paper--classic .resume-paper__skills span {
+  padding: 0;
+  background: transparent;
+}
+
+.resume-paper--classic .resume-paper__skills span:not(:last-child)::after {
+  margin-left: 5px;
+  content: "·";
+}
+
+.resume-paper--minimal .resume-paper__skills span {
+  border: 1px solid #d8dee8;
+  color: var(--resume-paper-ink);
+  background: transparent;
+  font-weight: 560;
+}
+
+.resume-paper--executive .resume-paper__skills span {
+  border-radius: 1px;
+  color: var(--resume-paper-ink);
+  background: var(--resume-accent-skill-8);
+}
+
+.resume-paper--signature .resume-paper__skills {
+  justify-content: center;
+}
+
+.resume-paper--signature .resume-paper__skills span {
+  border: 1px solid var(--resume-accent-line-35);
+  border-radius: 999px;
+  background: transparent;
+}
+
+.resume-paper--horizon .resume-paper__skills span {
+  border-radius: 999px;
+}
+
+.resume-paper--editorial .resume-paper__entry-title strong,
+.resume-paper--signature .resume-paper__entry-title strong {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.resume-paper:not(.resume-paper--font-template) .resume-paper__header h1,
+.resume-paper:not(.resume-paper--font-template) .resume-paper__entry-title strong {
+  font-family: inherit;
+}
+
+.resume-paper--minimal .resume-paper__entry em,
+.resume-paper--minimal .resume-paper__entry small {
+  color: var(--resume-paper-muted);
+}
+
+.resume-paper__entry + .resume-paper__entry {
+  margin-top: 9px;
+}
+
+.resume-paper--density-compact .resume-paper__entry + .resume-paper__entry {
+  margin-top: 6px;
+}
+
+.resume-paper--density-airy .resume-paper__entry + .resume-paper__entry {
+  margin-top: 12px;
+}
+
+.resume-paper__entry-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.resume-paper__entry-title strong {
+  font-size: 1.14em;
+}
+
+.resume-paper__entry-title span {
+  flex: 0 0 auto;
+  color: var(--resume-paper-muted);
+  font-size: 0.86em;
+}
+
+.resume-paper__entry em,
+.resume-paper__entry small {
+  display: block;
+  margin-top: 2px;
+  color: var(--resume-accent);
+  font-size: 0.92em;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.resume-paper__entry small {
+  color: var(--resume-paper-muted);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.resume-paper__entry small a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.resume-paper__entry ul {
+  margin: 4px 0 0;
+  padding-left: 14px;
+  color: #354054;
+}
+
+.resume-paper__entry li {
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.resume-paper__entry li::marker {
+  color: var(--resume-accent);
+}
+
+.resume-paper__empty {
+  display: flex;
+  min-height: 250px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #7a8799;
+  text-align: center;
+}
+
+.resume-paper__empty strong {
+  margin: 8px 0 3px;
+  color: #354052;
+  font-size: 1.15em;
+}
+
+.resume-paper__empty span {
+  max-width: 210px;
+  line-height: 1.5;
+}

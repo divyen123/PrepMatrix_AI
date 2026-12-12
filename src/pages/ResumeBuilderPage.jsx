@@ -566,6 +566,34 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
   );
 }
 
+export function EnlargedResumePreview({ sourceRef, draft, layout }) {
+  const frameRef = useRef(null);
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const paper = sourceRef.current;
+    if (!paper || !frame) return undefined;
+    const resize = () => {
+      const width = parseFloat(getComputedStyle(paper).width);
+      const frameWidth = parseFloat(getComputedStyle(frame).width);
+      if (width > 0 && frameWidth > 0) {
+        frame.style.setProperty("--resume-source-width", `${width}px`);
+        frame.style.setProperty("--resume-magnification", String(frameWidth / width));
+      }
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(paper);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [sourceRef]);
+
+  return (
+    <div className="resume-preview-fullscreen-frame" ref={frameRef}>
+      <ResumePreview draft={draft} layout={layout} />
+    </div>
+  );
+}
+
 function PreviewSection({ title, children }) {
   return (
     <section className="resume-paper__section">
@@ -650,12 +678,8 @@ export default function ResumeBuilderPage({
   const previewFullscreenTriggerRef = useRef(null);
   const analyzerTriggerRef = useRef(null);
   const previewPaperRef = useRef(null);
-  const exportPaperRef = useRef(null);
   const setPreviewPaper = useCallback((node) => {
     previewPaperRef.current = node;
-  }, []);
-  const setExportPaper = useCallback((node) => {
-    exportPaperRef.current = node;
   }, []);
   const resumeAcademicProfile = useMemo(
     () => ({ ...userProfile, ...academicProfile }),
@@ -1114,10 +1138,7 @@ export default function ResumeBuilderPage({
     setGenerating(true);
     setExportingFormat(format);
     try {
-      const capturePaper = previewPaperRef.current?.getBoundingClientRect().width > 0
-        ? previewPaperRef.current
-        : exportPaperRef.current;
-      const download = await prepareResumeDownload(capturePaper, validation.draft, layout, { format });
+      const download = await prepareResumeDownload(previewPaperRef.current, validation.draft, layout, { format });
       generationRequestRef.current ||= createResumeItemId("generation");
       const requestId = generationRequestRef.current;
       const wasRegeneration = Boolean(selectedHistoryId);
@@ -1817,10 +1838,6 @@ export default function ResumeBuilderPage({
         </aside>
       </div>
 
-      <div aria-hidden="true" className="resume-pdf-export-surface">
-        <ResumePreview draft={previewDraft} layout={layout} onPaperReady={setExportPaper} />
-      </div>
-
       <div className="resume-builder-privacy-note">
         <ShieldCheck aria-hidden="true" size={15} />
         <p><strong>Your draft stays private.</strong> Previewing and editing do not use your weekly limit.</p>
@@ -1889,7 +1906,7 @@ export default function ResumeBuilderPage({
               </button>
             </header>
             <div className="resume-preview-fullscreen-stage">
-              <ResumePreview draft={previewDraft} layout={layout} />
+              <EnlargedResumePreview sourceRef={previewPaperRef} draft={previewDraft} layout={layout} />
             </div>
           </section>
         </div>,

@@ -8,6 +8,7 @@ import { normalizeResumeDraft, normalizeResumeLayout } from "../utils/resumeBuil
 
 const pageSource = readFileSync(new URL("./ResumeBuilderPage.jsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("./ResumeBuilderPage.css", import.meta.url), "utf8");
+const paperStyles = readFileSync(new URL("./ResumePaper.css", import.meta.url), "utf8");
 
 test("renders New beside the full-screen preview control", async () => {
   const vite = await createServer({
@@ -65,7 +66,7 @@ test("uses an accessible two-column name-only template selector", () => {
 
 test("provides a distinct live-preview modifier for every premium template", () => {
   ["executive", "minimal", "editorial", "signature", "horizon"].forEach((template) => {
-    assert.match(stylesheet, new RegExp(`\\.resume-paper--${template}\\b`, "u"));
+    assert.match(paperStyles, new RegExp(`\\.resume-paper--${template}\\b`, "u"));
   });
 });
 
@@ -73,10 +74,6 @@ test("offers accessible two-column font choices and shares the chosen font with 
   const selectorStart = pageSource.indexOf('className="resume-font-grid"');
   const selectorEnd = pageSource.indexOf('\n                </div>', selectorStart);
   const selectorSource = pageSource.slice(selectorStart, selectorEnd);
-  const paperStyles = stylesheet.slice(
-    stylesheet.indexOf(".resume-paper {"),
-    stylesheet.indexOf(".resume-preview-actions"),
-  );
 
   assert.ok(selectorStart >= 0);
   assert.match(selectorSource, /role="radiogroup" aria-label="Resume font style"/u);
@@ -90,7 +87,7 @@ test("offers accessible two-column font choices and shares the chosen font with 
   assert.match(paperStyles, /\.resume-paper:not\(\.resume-paper--font-template\)\s*\{[\s\S]*?--font-family-base:\s*var\(--resume-font-family\)[\s\S]*?--font-family-display:\s*var\(--resume-font-family\)/u);
   assert.match(paperStyles, /\.resume-paper:not\(\.resume-paper--font-template\)[\s\S]*?font-family:\s*inherit/u);
   assert.doesNotMatch(paperStyles, /color-mix\(in srgb, var\(--resume-accent\)/u);
-  assert.match(pageSource, /prepareResumeDownload\(capturePaper/u);
+  assert.match(pageSource, /prepareResumeDownload\(previewPaperRef\.current/u);
   assert.match(pageSource, /aria-controls=\{exportMenuOpen \? "resume-export-format-options"[\s\S]*?aria-expanded=\{exportMenuOpen\}[\s\S]*?aria-label="Export resume"/u);
   assert.match(pageSource, /aria-label="Choose an export format"[\s\S]*?>PDF<\/strong>[\s\S]*?>PNG<\/strong>/u);
   assert.match(pageSource, /onClick=\{\(\) => selectExportFormat\("pdf"\)\}[\s\S]*?selectExportFormat\("png"\)/u);
@@ -99,8 +96,6 @@ test("offers accessible two-column font choices and shares the chosen font with 
   assert.doesNotMatch(pageSource, /Generate PDF|Re-generate PDF/u);
   assert.ok(pageSource.indexOf("await prepareResumeDownload(") < pageSource.indexOf("await api.generateResume("),
     "Prepare the downloadable bytes before consuming a generation");
-  assert.match(pageSource, /const capturePaper = previewPaperRef\.current\?\.getBoundingClientRect\(\)\.width > 0[\s\S]*?\? previewPaperRef\.current[\s\S]*?: exportPaperRef\.current/u);
-  assert.match(pageSource, /className="resume-pdf-export-surface"/u);
   assert.match(pageSource, /target=\{href\.startsWith\("http"\) \? "_blank"/u);
   assert.match(pageSource, /rel="noopener noreferrer" target="_blank"/u);
 });
@@ -132,10 +127,10 @@ test("renders Skills and Tools with content-sized columns and wrapping badges in
     assert.match(markup, /class="resume-paper__skills-tools-row"[\s\S]*?<h2>Skills<\/h2>[\s\S]*?<h2>Tools<\/h2>/u);
     assert.match(markup, />VS Code<\/span>/u);
     assert.match(markup, />GitHub<\/span>/u);
-    assert.match(stylesheet, /\.resume-paper__skills-tools-row\s*\{[^}]*?display:\s*flex/u);
-    assert.match(stylesheet, /\.resume-paper__skills-tools-row > \.resume-paper__section\s*\{[^}]*?flex:\s*1\s+1\s+max-content/u);
-    assert.match(stylesheet, /\.resume-paper__skills\s*\{[\s\S]*?flex-wrap:\s*wrap/u);
-    assert.match(stylesheet, /\.resume-paper__skills span\s*\{[\s\S]*?white-space:\s*nowrap[\s\S]*?overflow-wrap:\s*normal/u);
+    assert.match(paperStyles, /\.resume-paper__skills-tools-row\s*\{[^}]*?display:\s*flex/u);
+    assert.match(paperStyles, /\.resume-paper__skills-tools-row > \.resume-paper__section\s*\{[^}]*?flex:\s*1\s+1\s+max-content/u);
+    assert.match(paperStyles, /\.resume-paper__skills\s*\{[\s\S]*?flex-wrap:\s*wrap/u);
+    assert.match(paperStyles, /\.resume-paper__skills span\s*\{[\s\S]*?white-space:\s*nowrap[\s\S]*?overflow-wrap:\s*normal/u);
     assert.match(pageSource, /label="Tools"[\s\S]*?optional[\s\S]*?tools:\s*parseSkillsInput/u);
     assert.match(pageSource, /placeholder=\{curriculumExamples\.resumeToolsPlaceholder\}/u);
   } finally {
