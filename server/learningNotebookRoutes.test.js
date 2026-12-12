@@ -35,6 +35,7 @@ import {
   normalizeLearningTopicNames,
   providerRetryDelayMs,
   requestGeminiLearningNotebookJson,
+  requestGroqMedicalTrainingAnalysisJson,
   requestLearningNotebookJson,
   requestLearningVisionText,
   registerLearningNotebookRoutes,
@@ -529,7 +530,9 @@ test("does not fetch after the shared learning-generation deadline", async (t) =
   }
 });
 
-test("returns and refunds a public 504 when the shared deadline expires in flight", async () => {
+test("returns and refunds a public 504 when the shared deadline expires in flight", async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
   let fetchCalls = 0;
   const harness = createLearningRouteHarness({
     generationDeadlineMs: 15,
@@ -537,6 +540,7 @@ test("returns and refunds a public 504 when the shared deadline expires in fligh
       fetchCalls += 1;
       return new Promise((_resolve, reject) => {
         const rejectForAbort = () => {
+          clock += 15;
           reject(options.signal.reason);
         };
         if (options.signal.aborted) {
@@ -1374,7 +1378,8 @@ test("preserves requested topic titles, detailed lessons and map links through e
           : request.response_format.json_schema.schema;
         assert.equal(schema.properties.chapters.items.properties.topics.minItems, 1);
         assert.equal(schema.properties.chapters.items.properties.topics.items.properties.explanation.minLength, 600);
-        assert.equal(schema.properties.revisedNotes.items.properties.topicIds.minItems, 1);
+        if (provider === "gemini") assert.equal(schema.properties.revisedNotes.items.properties.topicIds.minItems, 1);
+        else assert.ok(!schema.properties.revisedNotes && !schema.properties.mindMap);
         const systemPrompt = provider === "gemini"
           ? request.systemInstruction.parts[0].text
           : request.messages[0].content;
@@ -1510,6 +1515,46 @@ test("rejects schema-failure recovery with missing teaching arrays or fake examp
   }
 });
 
+test("overlaps topic generation with review, recovers malformed review JSON and rebuilds the revision card", async () => {
+  const names = ["Stack", "Queue"];
+  const generated = [];
+  const reviews = [];
+  const corrected = "A stack removes the most recently added item first. Pushing A then B means the first pop returns B.";
+  const harness = createLearningRouteHarness({
+    geminiConfig: { available: false },
+    fetchImpl: async (_url, options) => {
+      const schema = JSON.parse(options.body).response_format.json_schema.schema;
+      const part = requestedTopicNotebookPart(schema);
+      generated.push(part.chapters[0].topics[0].title);
+      delete part.revisedNotes;
+      delete part.mindMap;
+      return groqNotebookResponse(part);
+    },
+    reviewFetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      const { topicNames, fields } = JSON.parse(body.messages[1].content);
+      assert.ok(fields.every(({ path }) => !path.startsWith("revisedNotes")));
+      reviews.push(topicNames[0]);
+      if (reviews.length === 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(generated, names);
+        return { ok: false, status: 400, json: async () => ({ error: { code: "json_validate_failed", failed_generation: "{invalid" } }) };
+      }
+      if (reviews.length === 2) {
+        assert.equal(body.response_format, undefined);
+        return groqNotebookResponse({ status: "verified", corrections: [{ path: "chapters.0.topics.0.examples.0", text: corrected }] });
+      }
+      return groqNotebookResponse({ status: "verified", corrections: [] });
+    },
+  });
+  const res = await harness.analyze({ subjectName: "Data structures", chapterNames: [], topicNames: names });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.deepEqual(reviews, ["Stack", "Stack", "Queue"]);
+  assert.equal(res.body.notebook.topics[0].examples[0], corrected);
+  assert.ok(res.body.notebook.revisedNotes[0].content.includes(corrected));
+  assert.equal(harness.aiQuota.calls.commit.length, 1);
+});
+
 test("independent review corrects displayed teaching text before persistence without another credit charge", async () => {
   let generationCalls = 0;
   let reviewCalls = 0;
@@ -1527,7 +1572,7 @@ test("independent review corrects displayed teaching text before persistence wit
       const request = JSON.parse(options.body);
       assert.equal(request.model, DEFAULT_GROQ_LEARNING_REVIEW_MODEL);
       assert.equal(request.response_format.type, "json_object");
-      assert.equal(request.reasoning_effort, "low");
+      assert.equal(request.reasoning_effort, "none");
       assert.equal(request.reasoning_format, "hidden");
       const input = JSON.parse(request.messages[1].content);
       assert.equal(input.subjectName, "Physics");
@@ -1550,9 +1595,9 @@ test("independent review corrects displayed teaching text before persistence wit
 
 test("failed, malformed, unresolved or structural reviews refund rather than saving unchecked STEM content", async (t) => {
   const cases = [
-    { name: "malformed JSON", response: () => ({ ok: true, json: async () => ({ choices: [{ message: { content: "{invalid" } }] }) }) },
+    { name: "malformed JSON", calls: 2, response: () => ({ ok: true, json: async () => ({ choices: [{ message: { content: "{invalid" } }] }) }) },
     { name: "unresolved claim", response: () => groqNotebookResponse({ status: "unresolved", corrections: [] }) },
-    { name: "truncated failed_generation", response: () => ({ ok: false, status: 400, json: async () => ({ error: { code: "json_validate_failed", failed_generation: "{\"status\":\"verified\",\"corrections\":[" } }) }) },
+    { name: "truncated failed_generation", calls: 2, response: () => ({ ok: false, status: 400, json: async () => ({ error: { code: "json_validate_failed", failed_generation: "{\"status\":\"verified\",\"corrections\":[" } }) }) },
     { name: "unresolved failed_generation", response: () => ({ ok: false, status: 400, json: async () => ({ error: { code: "json_validate_failed", failed_generation: JSON.stringify({ status: "unresolved", corrections: [] }) } }) }) },
     { name: "structural failed_generation", response: () => ({ ok: false, status: 400, json: async () => ({ error: { code: "json_validate_failed", failed_generation: JSON.stringify({ status: "verified", corrections: [{ path: "chapters.0.topics.0.id", text: "replacement-id" }] }) } }) }) },
     { name: "forbidden title change", response: () => groqNotebookResponse({ status: "verified", corrections: [{ path: "chapters.0.topics.0.title", text: "Unrequested topic" }] }) },
@@ -1574,7 +1619,7 @@ test("failed, malformed, unresolved or structural reviews refund rather than sav
     const response = await harness.analyze({ subjectName: "Physics", chapterNames: [], topicNames: ["Coulomb's law"] });
     assert.equal(response.statusCode, row.status || 502, JSON.stringify(response.body));
     assert.equal(generationCalls, 1, "A failed review must not start another generation chain.");
-    assert.equal(reviewCalls, 1, "Review must not retry or recover unchecked output.");
+    assert.equal(reviewCalls, row.calls ?? 1);
     assert.equal(harness.stored.length, 0);
     assert.equal(harness.aiQuota.calls.commit.length, 0);
     assert.equal(harness.aiQuota.calls.refund.length, 1);
@@ -1647,7 +1692,7 @@ test("same-family review configuration cannot verify its own STEM generation", a
   assert.equal(harness.aiQuota.calls.refund.length, 1);
 });
 
-test("all twelve STEM topics fit bounded review input/output budgets and the shared deadline", async () => {
+test("all twelve STEM topics fit the reviewer's separate input and output rate limits and the shared deadline", async () => {
   const originalNow = Date.now;
   let clock = originalNow();
   Date.now = () => clock;
@@ -1665,7 +1710,7 @@ test("all twelve STEM topics fit bounded review input/output budgets and the sha
         calls.push("review");
         const request = JSON.parse(options.body);
         const inputTokens = request.messages.reduce((sum, item) => sum + Math.ceil(Buffer.byteLength(item.content, "utf8") / 3), 32);
-        assert.equal(request.max_completion_tokens, MAX_LEARNING_REVIEW_COMPLETION_TOKENS);
+        assert.ok(request.max_completion_tokens > 0 && request.max_completion_tokens <= 1_000);
         assert.ok(inputTokens + request.max_completion_tokens + 750 <= 8_000);
         clock += 5_000;
         return groqNotebookResponse({ status: "verified", corrections: [] });
@@ -1727,7 +1772,7 @@ test("oversized teaching text is not truncated or sent for an incomplete review"
   assert.equal(harness.aiQuota.calls.refund.length, 1);
 });
 
-test("compact review adapts its correction allowance without truncating the full teaching draft", async () => {
+test("compact review respects the output-token limit without truncating the full teaching draft", async () => {
   let reviewCalls = 0;
   const extraReasoning = "Check dimensional assumptions and show the complete worked calculation. ".repeat(80);
   const harness = createLearningRouteHarness({
@@ -1742,7 +1787,7 @@ test("compact review adapts its correction allowance without truncating the full
       const request = JSON.parse(options.body);
       const field = JSON.parse(request.messages[1].content).fields.find(({ path }) => path === "chapters.0.topics.0.explanation");
       assert.ok(field.text.endsWith(extraReasoning), "All teaching text must reach the reviewer.");
-      assert.ok(request.max_completion_tokens >= 1_200 && request.max_completion_tokens < MAX_LEARNING_REVIEW_COMPLETION_TOKENS);
+      assert.ok(request.max_completion_tokens > 0 && request.max_completion_tokens <= 1_000);
       const inputTokens = request.messages.reduce((sum, item) => sum + Math.ceil(Buffer.byteLength(item.content, "utf8") / 3), 32);
       assert.ok(inputTokens + request.max_completion_tokens + 750 <= 8_000);
       return groqNotebookResponse({ status: "verified", corrections: [] });
@@ -3964,7 +4009,7 @@ test("review fallback skips the generating Groq family and uses an independent G
   assert.equal(harness.aiQuota.calls.refund.length, 0);
 });
 
-test("review fallback stops immediately on throttling even when Gemini is available", async () => {
+test("review fallback tries the independent Gemini reviewer when Groq is throttled", async () => {
   let generationCalls = 0;
   const reviewProviders = [];
   const harness = createLearningRouteHarness({
@@ -3982,7 +4027,7 @@ test("review fallback stops immediately on throttling even when Gemini is availa
   assert.equal(response.statusCode, 429, JSON.stringify(response.body));
   assert.equal(response.body.code, "AI_PROVIDER_RATE_LIMITED");
   assert.equal(generationCalls, 1);
-  assert.deepEqual(reviewProviders, ["groq"]);
+  assert.deepEqual(reviewProviders, ["groq", "gemini"]);
   assert.equal(harness.stored.length, 0);
   assert.equal(harness.aiQuota.calls.refund.length, 1);
 });
@@ -4031,8 +4076,8 @@ test("review fallback keeps twelve topics within thirty-six bounded calls and th
     const user = isGemini ? request.contents[0].parts[0].text : request.messages[1].content;
     const inputTokens = Math.ceil(Buffer.byteLength(system, "utf8") / 3) + Math.ceil(Buffer.byteLength(user, "utf8") / 3) + 32;
     const outputTokens = isGemini ? request.generationConfig.maxOutputTokens : request.max_completion_tokens;
-    assert.ok(outputTokens >= 1_200 && outputTokens <= MAX_LEARNING_REVIEW_COMPLETION_TOKENS);
-    assert.ok(inputTokens + outputTokens + 750 <= 8_000);
+    assert.ok(outputTokens > 0 && outputTokens <= (isGemini ? MAX_LEARNING_REVIEW_COMPLETION_TOKENS : 1_000));
+    if (!isGemini) assert.ok(inputTokens + outputTokens + 750 <= 8_000);
   };
   try {
     const harness = createLearningRouteHarness({
@@ -4056,7 +4101,8 @@ test("review fallback keeps twelve topics within thirty-six bounded calls and th
     const response = await harness.analyze({ subjectName: "Physics", chapterNames: [], topicNames: names });
     assert.equal(response.statusCode, 201, JSON.stringify(response.body));
     assert.equal(calls.length, 36);
-    assert.deepEqual(calls, Array.from({ length: 12 }, () => ["generation", "groq-review", "gemini-review"]).flat());
+    assert.deepEqual(calls.filter((call) => call !== "generation"),
+      Array.from({ length: 12 }, () => ["groq-review", "gemini-review"]).flat());
     assert.deepEqual(response.body.notebook.topics.map((topic) => topic.title), names);
     assert.equal(harness.stored.length, 1);
     assert.equal(harness.aiQuota.calls.reserve.length, 1);
@@ -4197,6 +4243,24 @@ function validCareerTopicAnalysis(topics = ["Arrays", "Graphs"]) {
     })),
   };
 }
+
+test("generates larger medical training requests in bounded parts with distinct module and exercise IDs", async () => {
+  const topics = ["Feedback", "Homeostasis", "Osmosis", "Diffusion", "Fluid balance"];
+  let offset = 0;
+  const value = await requestGroqMedicalTrainingAnalysisJson({
+    apiKey: "test-key", model: DEFAULT_GROQ_LEARNING_MODEL, expectedTopics: topics,
+    systemPrompt: "Create fictional academic modules.", userContent: "Physiology practice",
+    fetchImpl: async (_url, options) => {
+      const part = topics.slice(offset, offset + 2);
+      assert.ok(JSON.parse(options.body).messages[0].content.includes(JSON.stringify(part)));
+      offset += part.length;
+      return groqNotebookResponse(validMedicalTrainingAnalysis(part));
+    },
+  });
+  assert.deepEqual(value.modules.map((module) => module.title), topics);
+  const ids = value.modules.flatMap((module) => [module.id, ...module.reasoningSteps.map((s) => s.id), ...module.vivaChecks.map((q) => q.id)]);
+  assert.equal(new Set(ids).size, ids.length);
+});
 
 function validMedicalTrainingAnalysis(topics = ["Fluid balance", "Tissue perfusion"]) {
   return {

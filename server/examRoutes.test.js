@@ -200,6 +200,27 @@ test("retries without JSON Object Mode when Groq returns json_validate_failed", 
   }
 });
 
+test("remembers the available assessment model and retries an invalid quiz with the same deadline", async (t) => {
+  const models = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const body = JSON.parse(options.body);
+    models.push(body.model);
+    if (models.length === 1) return { ok: false, status: 404, json: async () => ({ error: { code: "model_not_found" } }) };
+    assert.equal(body.reasoning_effort, "low");
+    const content = JSON.stringify({ count: models.length === 2 ? 0 : 5 });
+    return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
+  });
+  const modelState = { model: "retired-model" };
+  const options = {
+    system: "Return JSON", prompt: "Five questions", modelState, deadlineAt: Date.now() + 1000,
+    validateResult(value) { assert.equal(value.count, 5); return value; },
+  };
+  const config = { apiKey: "test-key" };
+  assert.deepEqual(await requestGroqJson(config, "retired-model", options), { count: 5 });
+  await requestGroqJson(config, "retired-model", options);
+  assert.deepEqual(models, ["retired-model", ...Array(3).fill("openai/gpt-oss-20b")]);
+});
+
 test("recovers partial online-exam batches by requesting only missing questions", async () => {
   const originalFetch = globalThis.fetch;
   const callsByBatch = new Map();

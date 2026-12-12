@@ -8,7 +8,7 @@ import nodemailer from "nodemailer";
 import webpush from "web-push";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import registerExamRoutes, { isGroqJsonGenerationFailure } from "./examRoutes.js";
+import registerExamRoutes, { requestGroqJson } from "./examRoutes.js";
 import registerAnswerCoachRoutes from "./answerCoachRoutes.js";
 import registerSubjectSyllabusRoutes from "./subjectSyllabusRoutes.js";
 import { getStudentOnboardingState, validateStudentDetails } from "../src/utils/studentOnboarding.js";
@@ -1012,28 +1012,6 @@ function requireParentGuidedFeature(featureLabel, handler) {
 
 function clampQuizLimit(value) {
   return Number(value) >= 10 ? 10 : 5;
-}
-
-function stripJsonFences(content = "") {
-  return content
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
-}
-
-function parseQuizJson(content = "") {
-  const cleaned = stripJsonFences(content);
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
-    }
-    throw new Error("AI response did not contain valid quiz JSON.");
-  }
 }
 
 function getGroqConfigStatus() {
@@ -2198,19 +2176,6 @@ app.post("/api/quizzes/generate", requireParentGuidedFeature("Quiz", async (req,
       limit,
     });
 
-    const baseBody = {
-      model: GROQ_CHAT_MODEL,
-      temperature: 0.15,
-      max_tokens: limit === 10 ? 3600 : 2200,
-      messages: [
-        {
-          role: "system",
-          content: QUIZ_GENERATION_SYSTEM_PROMPT,
-        },
-        { role: "user", content: prompt },
-      ],
-    };
-
     const quotaResult = await aiQuota.reserve({
       userId: req.user._id,
       academicProfileId: req.academicProfileId,
@@ -2226,59 +2191,26 @@ app.post("/api/quizzes/generate", requireParentGuidedFeature("Quiz", async (req,
     }
     reservation = quotaResult;
 
-    async function requestGroqQuiz(body) {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(75_000),
-        body: JSON.stringify(body),
-      });
-      const payload = await response.json().catch(() => ({}));
-      return { response, payload };
-    }
-
-    let { response, payload } = await requestGroqQuiz({
-      ...baseBody,
-      response_format: { type: "json_object" },
-    });
-
-    if (!response.ok && isGroqJsonGenerationFailure(payload)) {
-      ({ response, payload } = await requestGroqQuiz({
-        ...baseBody,
-        temperature: Math.min(0.1, baseBody.temperature),
-      }));
-    }
-
-    if (!response.ok) {
-      if (response.status === 400 && isGroqJsonGenerationFailure(payload)) {
-        throw createStructuredAiError(
-          502,
-          "AI_OUTPUT_INVALID",
-          "The AI service returned invalid quiz data after an automatic retry. Please try again.",
-        );
-      }
-      throw createProviderAiError(response, payload, "Quiz generation");
-    }
-
-    const content = payload?.choices?.[0]?.message?.content || "";
+    const modelState = { model: GROQ_CHAT_MODEL };
     let questions;
     try {
-      const parsed = parseQuizJson(content);
-      questions = normalizeGeneratedQuestions(parsed.questions, limit);
-    } catch {
-      throw createStructuredAiError(
-        502,
-        "AI_OUTPUT_INVALID",
-        "The AI service returned invalid quiz data after an automatic retry. Please try again.",
-      );
+      questions = await requestGroqJson(config, GROQ_CHAT_MODEL, {
+        system: QUIZ_GENERATION_SYSTEM_PROMPT, prompt, modelState,
+        maxTokens: limit === 10 ? 3600 : 2200,
+        temperature: 0.15,
+        deadlineAt: Date.now() + 105_000,
+        validateResult: (data) => normalizeGeneratedQuestions(data.questions, limit),
+      });
+    } catch (error) {
+      if (error?.providerStatus === 429) {
+        throw createProviderAiError({ status: 429 }, {}, "Quiz generation");
+      }
+      throw error;
     }
 
     const db = await getDb();
     await assertAcademicProfileWritable(db, req);
-    const resultPayload = { questions, limit, model: GROQ_CHAT_MODEL, topic, subjectName };
+    const resultPayload = { questions, limit, model: modelState.model, topic, subjectName };
     const committed = await withAcademicProfileWriteFence(db, req, () => aiQuota.commit({
       eventId: reservation.eventId,
       reservationToken: reservation.reservationToken,

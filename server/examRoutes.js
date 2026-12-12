@@ -39,7 +39,7 @@ const GROQ_JSON_FAILURE_CODES = new Set(["failed_generation", "json_validate_fai
 const AI_OUTPUT_INVALID_CODE = "AI_OUTPUT_INVALID";
 const AI_OUTPUT_INVALID_MESSAGE = "The AI service returned invalid structured output after several automatic retries. Please try again.";
 const PROVIDER_TIMEOUT_MS = 75_000;
-const AI_ACTION_TIMEOUT_MS = 25 * 60 * 1000;
+const AI_ACTION_TIMEOUT_MS = 210_000;
 
 function cleanText(value, fallback = "") {
   return String(value ?? fallback).trim();
@@ -495,7 +495,7 @@ function parseGroqDelay(value) {
 function groqRetryDelay(response, attempt) {
   const retryAfter = parseGroqDelay(response?.headers?.get?.("retry-after"));
   const tokenReset = parseGroqDelay(response?.headers?.get?.("x-ratelimit-reset-tokens"));
-  const advertised = Math.max(retryAfter, tokenReset);
+  const advertised = retryAfter || tokenReset;
   const fallback = 1500 * (2 ** attempt);
   return Math.min(30000, Math.max(1000, advertised || fallback) + 250);
 }
@@ -535,14 +535,14 @@ function groqRequestError(result) {
   return error;
 }
 
-export async function requestGroqJson(config, model, { system, prompt, maxTokens = 5000, temperature = 0.18, deadlineAt }) {
+export async function requestGroqJson(config, model, {
+  system, prompt, maxTokens = 5000, temperature = 0.18, deadlineAt, modelState = { model }, validateResult,
+}) {
   const numericDeadline = Number(deadlineAt);
   const actionDeadline = Number.isFinite(numericDeadline) ? numericDeadline : Date.now() + AI_ACTION_TIMEOUT_MS;
 
   const baseBody = {
-    model,
     temperature,
-    max_tokens: maxTokens,
     messages: [
       { role: "system", content: system },
       { role: "user", content: prompt },
@@ -556,46 +556,72 @@ export async function requestGroqJson(config, model, { system, prompt, maxTokens
   async function send(body) {
     const remainingMs = actionDeadline - Date.now();
     if (remainingMs <= 0) {
-      const timeoutError = new Error("The AI generation deadline was reached.");
-      timeoutError.name = "TimeoutError";
-      throw timeoutError;
+      throw new DOMException("The AI generation deadline was reached.", "TimeoutError");
     }
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(Math.max(1, Math.min(PROVIDER_TIMEOUT_MS, remainingMs))),
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        ...body, model: modelState.model,
+        ...(/^openai\/gpt-oss-/u.test(modelState.model)
+          ? { max_completion_tokens: maxTokens, reasoning_effort: "low", include_reasoning: false }
+          : { max_tokens: maxTokens }),
+      }),
     });
     const payload = await response.json().catch(() => ({}));
     return { response, payload };
   }
 
   let useJsonMode = true;
+  let retriedInvalidOutput = false;
   let lastError = null;
+  const fallbackModel = "openai/gpt-oss-20b";
   for (let attempt = 0; attempt < 4; attempt += 1) {
     let result;
     try {
       result = await send(useJsonMode ? { ...baseBody, response_format: { type: "json_object" } } : fallbackBody);
+      const modelCode = String(result.payload?.error?.code || "");
+      if (!result.response.ok && modelState.model !== fallbackModel
+        && (["model_not_found", "model_decommissioned"].includes(modelCode) || modelCode.startsWith("model_permission_"))) {
+        modelState.model = fallbackModel;
+        result = await send({ ...baseBody, response_format: { type: "json_object" } });
+        useJsonMode = true;
+      }
       if (!result.response.ok && isGroqJsonGenerationFailure(result.payload) && useJsonMode) {
         useJsonMode = false;
         result = await send(fallbackBody);
       }
     } catch (error) {
-      lastError = error;
+      const delay = Math.min(12000, 1500 * (2 ** attempt));
+      if (Date.now() + delay >= actionDeadline) throw error;
       if (attempt === 3) {
         const networkError = new Error("The AI service could not be reached after several attempts. Please try again shortly.");
         networkError.status = 503;
         networkError.retryable = true;
         throw networkError;
       }
-      await new Promise((resolve) => setTimeout(resolve, Math.min(12000, 1500 * (2 ** attempt))));
+      await new Promise((resolve) => setTimeout(resolve, delay));
       continue;
     }
 
-    if (result.response.ok) return parseJsonObject(result.payload?.choices?.[0]?.message?.content || "");
+    if (result.response.ok) {
+      const content = result.payload?.choices?.[0]?.message?.content || "";
+      if (!validateResult) return parseJsonObject(content);
+      try {
+        return validateResult(parseJsonObject(content));
+      } catch {
+        if (retriedInvalidOutput || attempt === 3) throw aiOutputInvalidError();
+        retriedInvalidOutput = true;
+        useJsonMode = false;
+        continue;
+      }
+    }
     lastError = groqRequestError(result);
     if (!lastError.retryable || attempt === 3) throw lastError;
-    await new Promise((resolve) => setTimeout(resolve, groqRetryDelay(result.response, attempt)));
+    const retryDelay = groqRetryDelay(result.response, attempt);
+    if (Date.now() + retryDelay >= actionDeadline) throw lastError;
+    await new Promise((resolve) => setTimeout(resolve, retryDelay));
   }
   throw lastError || new Error("AI generation request failed.");
 }
@@ -607,6 +633,7 @@ export async function generateExamQuestions(config, model, context) {
   const seen = new Set();
   const deadlineAt = Number(context.aiDeadlineAt) || Date.now() + AI_ACTION_TIMEOUT_MS;
   context.aiDeadlineAt = deadlineAt;
+  context.modelState ??= { model };
 
   for (let batch = 0; batch < 4; batch += 1) {
     const accepted = [];
@@ -637,6 +664,7 @@ export async function generateExamQuestions(config, model, context) {
           maxTokens: Math.min(5200, Math.max(1600, missing * 480 + 600)),
           temperature: Math.min(0.7, 0.25 + pass * 0.1),
           deadlineAt,
+          modelState: context.modelState,
         });
         const rawQuestions = parsed.questions
           ?? parsed.mcqs
@@ -651,7 +679,7 @@ export async function generateExamQuestions(config, model, context) {
           if (accepted.length === batchSize) break;
         }
       } catch (error) {
-        if (error?.status || error?.retryable) throw error;
+        if (error?.status || error?.retryable || error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
         console.warn("Online exam variation response was unusable.", {
           batch: batch + 1,
           pass: pass + 1,
@@ -787,6 +815,7 @@ async function generatePaperSection(config, model, context, row, sectionIndex, e
   const batchSize = row.marks >= 10 ? 3 : row.marks >= 5 ? 5 : 10;
   const deadlineAt = Number(context.aiDeadlineAt) || Date.now() + AI_ACTION_TIMEOUT_MS;
   context.aiDeadlineAt = deadlineAt;
+  context.modelState ??= { model };
   while (questions.length < row.count) {
     const count = Math.min(batchSize, row.count - questions.length);
     const prompt = [
@@ -819,6 +848,7 @@ async function generatePaperSection(config, model, context, row, sectionIndex, e
           maxTokens: Math.min(row.marks >= 10 ? 5200 : 3600, Math.max(1000, missing * (row.marks >= 10 ? 850 : 520))),
           temperature: Math.min(0.65, 0.25 + attempt * 0.1),
           deadlineAt,
+          modelState: context.modelState,
         });
         const normalized = normalizePaperQuestions(parsed.questions ?? parsed.questionPaper?.questions, missing, row.marks, title);
         const existing = new Set([
@@ -834,7 +864,7 @@ async function generatePaperSection(config, model, context, row, sectionIndex, e
           if (accepted.length === count) break;
         }
       } catch (error) {
-        if (error?.status || error?.retryable) throw error;
+        if (error?.status || error?.retryable || error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
         console.warn("Paper variation response was unusable.", {
           section: title,
           pass: attempt + 1,
@@ -1140,7 +1170,7 @@ export default function registerExamRoutes(app, dependencies) {
         questionCount: EXAM_QUESTION_COUNT,
         durationMinutes: EXAM_DURATION_MINUTES,
         questions,
-        model: groqModel,
+        model: context.modelState.model,
         status: "ready",
         createdAt: now,
         updatedAt: now,
@@ -1596,7 +1626,7 @@ export default function registerExamRoutes(app, dependencies) {
           modelAnswer: question.modelAnswer,
           markingScheme: question.markingScheme,
         })),
-        model: groqModel,
+        model: context.modelState.model,
         createdAt: now,
         updatedAt: now,
       };

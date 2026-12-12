@@ -92,7 +92,7 @@ test("a switched medical profile supplies medical examples to every curriculum-a
 test("learning, notes, quizzes, battles, and exams resolve examples from the active profile", () => {
   assert.match(startLearningSource, /getAcademicProfileExamples\(preparationProfile\)/u);
   assert.match(startLearningSource, /placeholder=\{[^\n}]*curriculumExamples\.subjectPlaceholder\}/u);
-  assert.match(startLearningSource, /placeholder=\{curriculumExamples\.learningPromptPlaceholder\}/u);
+  assert.match(startLearningSource, /id="learning-notebook-scope"[^>]*curriculumExamples\.topicPlaceholder/u);
 
   assert.match(notesSource, /getAcademicProfileExamples\(userProfile\)/u);
   assert.match(notesSource, /placeholder=\{curriculumExamples\.noteTopicPlaceholder\}/u);

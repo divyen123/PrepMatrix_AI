@@ -4075,9 +4075,11 @@ function StartLearningPage({
           <label className="learning-field notebook-scope-field" htmlFor="learning-notebook-scope">
             <span>Topics or chapters</span>
             <textarea id="learning-notebook-scope" disabled={analyzing} ref={requirementsInputRef} maxLength={MAX_LEARNING_PROMPT_CHARS} rows={4} value={scopeText}
-              placeholder={subjectName ? `Topics or chapters to explain in ${subjectName}` : "e.g. Coulomb’s law, electric fields"}
+              placeholder={subjectName ? `Topics or chapters to explain in ${subjectName}` : curriculumExamples.topicPlaceholder}
               onChange={(event) => { setScopeText(event.target.value); setAnalysisError(""); }} aria-describedby="notebook-scope-help" />
-            <small id="notebook-scope-help">Add up to 12 names, separated by commas or new lines. Each gets detailed notes, examples and key points.</small>
+            <small id="notebook-scope-help">{analyzing
+              ? "You can close this dialog and keep studying while your notebook builds."
+              : "Add up to 12 names, separated by commas or new lines. Each gets detailed notes, examples and key points."}</small>
           </label>
           <input accept={LEARNING_SOURCE_ACCEPT} className="learning-file-input" disabled={analyzing || preparingSources} multiple onChange={(event) => handleFiles(event.target.files)} ref={fileInputRef} type="file" />
           <button className="notebook-attach" disabled={analyzing || preparingSources || sources.length >= MAX_CHAT_ATTACHMENTS} type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); handleFiles(event.dataTransfer.files); }}>
