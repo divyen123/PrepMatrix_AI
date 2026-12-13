@@ -229,19 +229,21 @@ body .notebook-lecture-player .notebook-lecture-player-heading button {
 }
 
 .notebook-lecture-player.is-minimized {
-  --player-width: min(358px, 78%, 100% - 24px);
   --player-header: 46px;
-  --player-height: calc(var(--player-header) + 200px + 2px);
   --player-bottom: max(12px, env(safe-area-inset-bottom));
+  --player-chrome: calc(var(--player-header) + 2px);
+  --player-available: calc(100dvh - var(--player-bottom) - 12px - var(--player-chrome));
+  --player-width: min(var(--player-size, min(358px, 78vw)), 100vw - 24px, var(--player-available) * 16 / 9 + 2px);
+  --player-height: calc(var(--player-chrome) + max(200px, (var(--player-width) - 2px) * 9 / 16));
   position: fixed;
   z-index: 1000;
   /* Keep pointer coordinates in viewport pixels even with the desktop UI scale. */
   zoom: var(--app-ui-scale-inverse, 1);
   box-sizing: border-box;
-  width: var(--player-width);
+  width: min(var(--player-width), 100% - 24px);
   height: var(--player-height);
   max-width: none;
-  overflow: auto;
+  overflow: visible;
   margin: 0;
   inset: auto;
   left: clamp(12px, var(--player-left, 100%), 100% - var(--player-width) - 12px);
@@ -268,7 +270,38 @@ body .notebook-lecture-player .notebook-lecture-player-heading button {
   font-size: 0.81rem;
 }
 
-.notebook-lecture-player.is-minimized iframe { height: 200px; }
+.notebook-lecture-player.is-minimized iframe {
+  height: calc(100% - var(--player-header));
+  border-radius: 0 0 11px 11px;
+}
+
+.notebook-lecture-resize {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.notebook-lecture-resize::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0 0 8px;
+  border: solid var(--accent);
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 12px;
+  opacity: 0.55;
+  transition: opacity 140ms ease;
+}
+
+.notebook-lecture-resize:hover::before,
+.notebook-lecture-resize:active::before { opacity: 1; }
+
+.notebook-lecture-resize[data-corner="nw"] { top: -10px; left: -10px; }
+.notebook-lecture-resize[data-corner="ne"] { top: -10px; right: -10px; rotate: 90deg; cursor: nesw-resize; }
+.notebook-lecture-resize[data-corner="se"] { bottom: -10px; right: -10px; rotate: 180deg; }
+.notebook-lecture-resize[data-corner="sw"] { bottom: -10px; left: -10px; rotate: 270deg; cursor: nesw-resize; }
 
 @media (prefers-reduced-motion: no-preference) {
   .notebook-lecture-player[open],

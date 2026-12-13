@@ -6,6 +6,9 @@ import { acquireDocumentScrollLock } from "../utils/documentScrollLock.js";
 import { LECTURE_LANGUAGES, lectureQuery, validYoutubeId, youtubeSearchUrl } from "../utils/notebookLectures.js";
 import "./NotebookLectures.css";
 
+const VIDEO_RATIO = 16 / 9;
+const PLAYER_MARGIN = 12;
+
 export function LecturePlayer({ video, minimized, onToggle, onClose }) {
   const ref = useRef(null);
   const drag = useRef(null);
@@ -43,17 +46,51 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
 
   function startDrag(event) {
     if (!minimized || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
-    const bounds = ref.current.getBoundingClientRect();
-    drag.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    const dialog = ref.current;
+    const bounds = dialog.getBoundingClientRect();
+    const { corner } = event.currentTarget.dataset;
+    const gesture = { x: event.clientX, y: event.clientY, bounds, corner };
+    if (corner) {
+      const viewport = document.documentElement;
+      const spaceX = corner.includes("w") ? bounds.right : viewport.clientWidth - bounds.left;
+      const spaceY = corner.includes("n") ? bounds.bottom : viewport.clientHeight - bounds.top;
+      const frame = dialog.querySelector("iframe").getBoundingClientRect();
+      const border = bounds.width - frame.width;
+      const chromeHeight = bounds.height - frame.height;
+      // Keep the opposite corner anchored, even when the pointer goes past the viewport.
+      gesture.maxWidth = Math.min(spaceX - PLAYER_MARGIN,
+        (spaceY - PLAYER_MARGIN - chromeHeight) * VIDEO_RATIO + border);
+    }
+    drag.current = gesture;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function movePlayer(event) {
     if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const { bounds, x, y, corner, maxWidth } = drag.current;
     const dialog = ref.current;
-    dialog.style.setProperty("--player-left", `${event.clientX - drag.current.x}px`);
-    dialog.style.setProperty("--player-top", `${event.clientY - drag.current.y}px`);
+    const dx = event.clientX - x;
+    const dy = event.clientY - y;
+    if (!corner) {
+      dialog.style.setProperty("--player-left", `${bounds.left + dx}px`);
+      dialog.style.setProperty("--player-top", `${bounds.top + dy}px`);
+      return;
+    }
+    const west = corner.includes("w");
+    const north = corner.includes("n");
+    // Project the pointer movement onto the video's diagonal so both axes resize it smoothly.
+    const change = ((west ? -dx : dx) + (north ? -dy : dy) / VIDEO_RATIO) / (1 + 1 / VIDEO_RATIO ** 2);
+    const width = Math.min(maxWidth, Math.max(222, bounds.width + change));
+    dialog.style.setProperty("--player-size", `${width}px`);
+    dialog.style.setProperty("--player-left", west ? `calc(${bounds.right}px - var(--player-width))` : `${bounds.left}px`);
+    dialog.style.setProperty("--player-top", north ? `calc(${bounds.bottom}px - var(--player-height))` : `${bounds.top}px`);
   }
+
+  const dragHandlers = {
+    onPointerDown: startDrag,
+    onPointerMove: movePlayer,
+    onLostPointerCapture: () => { drag.current = null; },
+  };
 
   async function dismiss() {
     const dialog = ref.current;
@@ -70,8 +107,7 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onKeyDown={(event) => { if (minimized && event.key === "Escape") dismiss(); }}
       onClick={(event) => { if (!minimized && event.target === event.currentTarget) dismiss(); }}>
-      <div className="notebook-lecture-player-heading" onPointerDown={startDrag} onPointerMove={movePlayer}
-        onLostPointerCapture={() => { drag.current = null; }}>
+      <div className="notebook-lecture-player-heading" {...dragHandlers}>
         {minimized && <GripVertical size={16} aria-hidden="true" />}
         <strong>{video.title}</strong>
         <button type="button" aria-label={toggleLabel} title={toggleLabel} onClick={toggleSize}>
@@ -82,6 +118,10 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
       <iframe title={video.title} src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin" />
+      {minimized && ["nw", "ne", "se", "sw"].map((corner) => (
+        <span key={corner} className="notebook-lecture-resize" data-corner={corner}
+          aria-hidden="true" title="Drag to resize" {...dragHandlers} />
+      ))}
     </dialog>,
     document.body,
   );
