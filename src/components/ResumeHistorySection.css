@@ -484,11 +484,25 @@ body .resume-history-section .resume-history-dialog button {
   transform: none;
 }
 
+/* Keep the app-wide glass button styles off the individual menu rows. */
+body .resume-history-section .resume-history-card__menu > button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  transition: background-color 160ms ease !important;
+}
+
+body .resume-history-section .resume-history-card__menu > button:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--resume-history-accent) 16%, transparent) !important;
+}
+
 body .resume-history-section .resume-history-card__menu button:last-child {
   color: var(--danger, #ef5656);
 }
 
-body .resume-history-section .resume-history-card__menu button:hover,
 body .resume-history-section .resume-history-dialog button:hover,
 body .resume-history-section .resume-history-dialog button[type="submit"],
 body .resume-history-section .resume-history-card__more:hover {
@@ -655,6 +669,10 @@ body .resume-history-section .resume-history-state button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  body .resume-history-section .resume-history-card__menu > button {
+    transition: none !important;
+  }
+
   .resume-history-card {
     transition: none;
   }
