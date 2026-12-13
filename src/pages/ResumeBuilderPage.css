@@ -1482,6 +1482,7 @@ body.dark .resume-choice-list label.is-selected .resume-choice-list__copy strong
 }
 
 .resume-preview-panel__header {
+  container: preview-heading / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1498,13 +1499,51 @@ body.dark .resume-choice-list label.is-selected .resume-choice-list__copy strong
   font-size: 0.83rem;
 }
 
-.resume-preview-panel__tools {
+.resume-preview-panel__tools,
+.resume-preview-actions-group,
+.resume-edit-controls {
   display: flex;
   max-width: 100%;
   margin-left: auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
+}
+
+@container preview-heading (max-width: 365px) {
+  .resume-preview-panel__tools { display: contents; }
+  .resume-preview-actions-group { width: 100%; justify-content: space-between; gap: 4px; }
+}
+
+.resume-save-state,
+.resume-save-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.resume-save-state svg { flex-shrink: 0; }
+.resume-save-state.is-saving { color: var(--resume-muted); }
+.resume-save-state.is-saved { color: var(--resume-accent-ui); }
+.resume-save-state.is-failed { color: var(--danger, #e45151); }
+
+.resume-save-warning {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--resume-panel);
+  border: 1px solid var(--resume-border);
+  border-radius: 12px;
+}
+
+.resume-save-warning button {
+  padding: 6px 10px;
+  border: 1px solid var(--resume-border);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--resume-soft);
 }
 
 .resume-builder-page .resume-preview-new-button {
@@ -2495,7 +2534,9 @@ body.has-bg-image .resume-preview-fullscreen-backdrop {
     padding-inline: 12px;
   }
 
-  .resume-preview-panel__tools {
+  .resume-preview-panel__tools,
+  .resume-preview-actions-group,
+  .resume-edit-controls {
     gap: 5px;
   }
 

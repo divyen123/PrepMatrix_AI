@@ -2,7 +2,60 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { normalizeResumeBuilderState } from "./resumeBuilder.js";
-import { readSharedResume, writeSharedResume } from "./sharedResume.js";
+import { connectSharedResume } from "./resumeSync.js";
+import { decodeBytes, encodeBytes, readSharedResume, writeSharedResume } from "./sharedResume.js";
+
+test("shared undo and redo only change the local editor's contribution and sync those edits", async () => {
+  const remote = new Y.Doc();
+  writeSharedResume(remote, normalizeResumeBuilderState({ draft: { summary: "Original." } }));
+  const updates = [];
+  let value, controls;
+  let received;
+  const waitForSync = () => new Promise((resolve) => { received = resolve; });
+  const first = waitForSync();
+  const client = connectSharedResume({
+    checkpoint: "test", storage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sync: async ({ vector, update }) => {
+      if (update) {
+        updates.push(update);
+        Y.applyUpdate(remote, decodeBytes(update));
+      }
+      return { delta: encodeBytes(Y.encodeStateAsUpdate(remote, decodeBytes(vector))) };
+    },
+    onChange: (next) => { value = next; },
+    onAccess: () => received(),
+    onHistory: (next) => { controls = next; },
+    onStatus() {},
+  });
+  try {
+    await first;
+    client.edit(({ draft, layout }) => ({ draft: { ...draft, summary: "Local. Original." }, layout }));
+    const peer = readSharedResume(remote);
+    peer.draft.summary += " Peer.";
+    writeSharedResume(remote, peer);
+    const synced = waitForSync();
+    client.retry();
+    await synced;
+    assert.equal(value.draft.summary, "Local. Original. Peer.");
+    client.move(false);
+    assert.equal(value.draft.summary, "Original. Peer.");
+    assert.deepEqual(controls, { canUndo: false, canRedo: true });
+    const undone = waitForSync();
+    client.retry();
+    await undone;
+    assert.equal(readSharedResume(remote).draft.summary, "Original. Peer.");
+    client.move(true);
+    assert.equal(value.draft.summary, "Local. Original. Peer.");
+    const redone = waitForSync();
+    client.retry();
+    await redone;
+    assert.equal(readSharedResume(remote).draft.summary, value.draft.summary);
+    assert.equal(updates.length, 3);
+  } finally {
+    client.close();
+    remote.destroy();
+  }
+});
 
 test("concurrent text, section, and layout edits survive reconnect and replay", () => {
   const owner = new Y.Doc();

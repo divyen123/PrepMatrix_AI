@@ -33,6 +33,12 @@ test("renders the Share popover between New and Analyze in the live preview tool
     )?.[1] || "";
 
     assert.match(toolbar, /aria-label="Start a new resume"/u);
+    for (const action of ["Undo", "Redo"]) {
+      const button = toolbar.match(new RegExp('<button[^>]*aria-label="' + action + '"[^>]*>(.*?)</button>', "u"));
+      assert.ok(button, action + " should be available in the preview toolbar");
+      assert.match(button[1], /^<svg.*<\/svg>$/u);
+      assert.match(button[0], /disabled/u);
+    }
     assert.match(toolbar, />New<\/span>/u);
     assert.match(toolbar, />Share<\/span>/u);
     assert.match(toolbar, /role="dialog"[^>]*popover="auto"/u);

@@ -8,9 +8,10 @@ import ResumeBuilderPage from "./ResumeBuilderPage.jsx";
 
 const documentUrl = (id) => "/resume-builder?shared=" + encodeURIComponent(id);
 
-function SharePopover({ title, children }) {
+function SharePopover({ title, children, buttonRef }) {
   const id = useId();
-  const triggerRef = useRef(null);
+  const localRef = useRef(null);
+  const triggerRef = buttonRef || localRef;
   const popupRef = useRef(null);
   const [open, setOpen] = useState(false);
 
@@ -60,7 +61,7 @@ function SharePopover({ title, children }) {
       viewport?.removeEventListener("resize", position);
       viewport?.removeEventListener("scroll", position);
     };
-  }, [open]);
+  }, [open, triggerRef]);
 
   return (
     <>
@@ -119,6 +120,7 @@ function restoreSelection({ field, before, start, end, direction }) {
 
 function PersonalResume(props) {
   const [, navigate] = useSearchParams();
+  const shareTriggerRef = useRef(null);
   const [account, setAccount] = useState("");
   const [documents, setDocuments] = useState([]);
   const [error, setError] = useState("");
@@ -156,8 +158,9 @@ function PersonalResume(props) {
   return (
     <ResumeBuilderPage
       {...props}
+      shareTriggerRef={shareTriggerRef}
       sharingControls={
-        <SharePopover title="Invite an editor">
+        <SharePopover title="Invite an editor" buttonRef={shareTriggerRef}>
           <form onSubmit={invite}>
             <input
               className="resume-field__control"
@@ -193,6 +196,7 @@ function SharedResume({ id, ...props }) {
   const [access, setAccess] = useState({});
   const [message, setMessage] = useState("");
   const [copyFallback, setCopyFallback] = useState(false);
+  const [history, setHistory] = useState({});
   const [invitee, setInvitee] = useState("");
   const connection = useRef(null);
   const selection = useRef(null);
@@ -218,6 +222,7 @@ function SharedResume({ id, ...props }) {
         setValue(next);
       },
       onStatus: setStatus,
+      onHistory: setHistory,
       onAccess: ({ isOwner, editor, online }) => setAccess({ isOwner, editor, online }),
     });
     connection.current = client;
@@ -263,7 +268,8 @@ function SharedResume({ id, ...props }) {
     <ResumeBuilderPage
       {...props}
       resumeBuilder={value}
-      onResumeBuilderChange={(change) => connection.current.edit(change)}
+      onResumeBuilderChange={(change, group) => connection.current.edit(change, group)}
+      sharedHistory={{ ...history, move: (redo) => connection.current.move(redo), retry: () => connection.current.retry() }}
       sharedStatus={status}
       sharingControls={
         <SharePopover title="Shared resume">

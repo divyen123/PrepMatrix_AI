@@ -179,7 +179,7 @@ body .resume-history-section button::after {
 
 body .resume-history-section .resume-history-delete-all,
 body .resume-history-section .resume-history-search__clear,
-body .resume-history-section .resume-history-card__delete,
+body .resume-history-section .resume-history-card__more,
 body .resume-history-section .resume-history-confirm button {
   display: grid !important;
   place-items: center !important;
@@ -210,9 +210,7 @@ body .resume-history-section .resume-history-search__clear {
 }
 
 body .resume-history-section .resume-history-delete-all:hover:not(:disabled),
-body .resume-history-section .resume-history-delete-all:focus-visible,
-body .resume-history-section .resume-history-card__delete:hover:not(:disabled),
-body .resume-history-section .resume-history-card__delete:focus-visible {
+body .resume-history-section .resume-history-delete-all:focus-visible {
   color: #f87171 !important;
   background: color-mix(in srgb, var(--resume-history-strong) 90%, #ef4444 10%) !important;
   border-color: color-mix(in srgb, #ef4444 42%, var(--resume-history-border)) !important;
@@ -235,7 +233,7 @@ body .resume-history-section button:disabled {
 }
 
 body .resume-history-section .resume-history-confirm button,
-body .resume-history-section .resume-history-card__delete {
+body .resume-history-section .resume-history-card__more {
   width: 31px !important;
   height: 31px !important;
   min-width: 31px !important;
@@ -317,6 +315,7 @@ body .resume-history-section .resume-history-search__clear:focus-visible {
   width: 100%;
   min-width: 0;
   aspect-ratio: 1;
+  min-height: 188px;
   overflow: hidden;
   background: color-mix(in srgb, var(--resume-history-soft) 62%, transparent);
   border: 1px solid var(--resume-history-border);
@@ -456,6 +455,95 @@ body .resume-history-section .resume-history-card__load:focus-visible {
   font-size: 0.58rem;
   font-weight: 800;
   text-transform: uppercase;
+}
+
+.resume-history-card__menu:not([hidden]) {
+  display: grid;
+  position: absolute;
+  inset: 5px;
+  z-index: 3;
+  background: var(--bg-secondary, var(--resume-history-strong));
+  border: 1px solid var(--resume-history-border);
+  border-radius: 13px;
+  padding: 5px;
+}
+
+body .resume-history-section .resume-history-card__menu button,
+body .resume-history-section .resume-history-dialog button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  min-height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 0.75rem;
+  transform: none;
+}
+
+body .resume-history-section .resume-history-card__menu button:last-child {
+  color: var(--danger, #ef5656);
+}
+
+body .resume-history-section .resume-history-card__menu button:hover,
+body .resume-history-section .resume-history-dialog button:hover,
+body .resume-history-section .resume-history-dialog button[type="submit"],
+body .resume-history-section .resume-history-card__more:hover {
+  background: color-mix(in srgb, var(--resume-history-accent) 17%, var(--resume-history-strong));
+}
+
+.resume-history-dialog {
+  width: min(410px, calc(100vw - 28px));
+  max-height: 85dvh;
+  padding: 22px;
+  margin: auto;
+  border-radius: 18px;
+  border: 1px solid var(--resume-history-border);
+  background: var(--bg-secondary, var(--resume-history-strong));
+  color: var(--text);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.resume-history-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(3px);
+}
+
+.resume-history-dialog form,
+.resume-history-dialog label,
+.resume-version-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.resume-history-dialog :is(h3,p) { margin: 0; }
+.resume-history-dialog :is(input,select),
+.resume-version-summary {
+  width: 100%;
+  color: var(--text);
+  background: var(--resume-history-strong);
+  padding: 10px;
+  border: 1px solid var(--resume-history-border);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.resume-version-summary {
+  max-height: 28dvh;
+  overflow: auto;
+  font-size: 0.8rem;
+}
+
+.resume-history-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .resume-history-card__actions {

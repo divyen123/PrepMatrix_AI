@@ -16,6 +16,7 @@ export const RESUME_GENERATIONS_COLLECTION = "resumeGenerations";
 export const RESUME_GENERATION_LOCKS_COLLECTION = "resumeGenerationLocks";
 export const RESUME_HISTORY_COLLECTION = "resumeHistory";
 export const RESUME_HISTORY_LIMIT = 30;
+export const RESUME_VERSION_LIMIT = 20;
 export const RESUME_GENERATION_LIMIT = 5;
 export const RESUME_GENERATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -89,10 +90,11 @@ export function normalizeResumeHistorySnapshot(value, options = {}) {
   }
 
   const now = validDate(options.now) || new Date();
-  const draft = normalizeResumeDraft(source.draft);
+  const draft = normalizeResumeDraft(source.draft, {}, { mode: options.mode });
   const layout = normalizeResumeLayout(source.layout);
   return {
     name: cleanLine(draft.personal.fullName, 120) || "Untitled resume",
+    title: cleanLine(source.title, 120),
     draft,
     layout,
     generatedAt: now,
@@ -107,12 +109,15 @@ export function normalizeResumeHistorySnapshot(value, options = {}) {
 }
 
 export function publicResumeHistoryRecord(document = {}) {
-  const draft = normalizeResumeDraft(document.draft);
+  const draft = normalizeResumeDraft(document.draft, {}, { mode: "editing" });
   const generatedAt = validDate(document.generatedAt) || validDate(document.createdAt) || new Date(0);
   const updatedAt = validDate(document.updatedAt) || generatedAt;
   return {
     id: String(document._id || ""),
-    name: cleanLine(draft.personal.fullName, 120)
+    title: cleanLine(document.title, 120),
+    revision: document.revision || 0,
+    mutationId: cleanLine(document.mutationId, 100),
+    name: cleanLine(document.title, 120) || cleanLine(draft.personal.fullName, 120)
       || cleanLine(document.name, 120)
       || "Untitled resume",
     draft,
@@ -129,6 +134,8 @@ export function publicResumeHistorySummary(document = {}) {
   return {
     id: resume.id,
     name: resume.name,
+    title: resume.title,
+    revision: resume.revision,
     headline: cleanLine(resume.draft.personal.headline, 140),
     layout: resume.layout,
     generatedAt: resume.generatedAt,
@@ -307,7 +314,7 @@ export function registerResumeBuilderRoutes(app, {
       try {
         const db = await getDb();
         const documents = await db.collection(RESUME_HISTORY_COLLECTION)
-          .find(academicProfileFilter(req))
+          .find(academicProfileFilter(req), { projection: { versions: 0 } })
           .sort({ updatedAt: -1, _id: -1 })
           .limit(RESUME_HISTORY_LIMIT)
           .toArray();
@@ -332,6 +339,7 @@ export function registerResumeBuilderRoutes(app, {
         const db = await getDb();
         const document = await db.collection(RESUME_HISTORY_COLLECTION).findOne(
           academicProfileFilter(req, { _id: historyId }),
+          { projection: { versions: 0 } },
         );
         if (!document) {
           return res.status(404).json({
@@ -346,13 +354,45 @@ export function registerResumeBuilderRoutes(app, {
     }),
   );
 
+  app.get(
+    "/api/resume-builder/history/:id/versions",
+    requireResumeHistoryAccess(async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const historyId = parseResumeHistoryId(req.params.id);
+      if (!historyId) return invalidHistoryId(res);
+      try {
+        const db = await getDb();
+        const document = await db.collection(RESUME_HISTORY_COLLECTION).findOne(
+          academicProfileFilter(req, { _id: historyId }),
+          { projection: { versions: 1, revision: 1 } },
+        );
+        if (!document) return res.status(404).json({ error: "Resume not found." });
+        return res.json({
+          revision: document.revision || 0,
+          versions: (document.versions || []).map((version) => {
+            const { revision, draft, layout, updatedAt } = publicResumeHistoryRecord(version);
+            return { revision, draft, layout, updatedAt };
+          }),
+        });
+      } catch (error) {
+        return sendHistoryError(res, error);
+      }
+    }),
+  );
+
   app.post(
     "/api/resume-builder/history",
     requireResumeHistoryAccess(async (req, res) => {
       res.set("Cache-Control", "no-store");
       try {
         const recordedAt = validDate(now()) || new Date();
-        const snapshot = normalizeResumeHistorySnapshot(req.body, { now: recordedAt });
+        const snapshot = normalizeResumeHistorySnapshot(req.body, {
+          now: recordedAt, mode: req.body?.clientId ? "editing" : undefined,
+        });
+        // A draft gets an identity before its first save, even when created offline.
+        const clientId = parseResumeHistoryId(req.body.clientId);
+        if (req.body.clientId && !clientId) return invalidHistoryId(res);
+        if (clientId) snapshot.requestId = `draft-${clientId}`;
         const db = await getDb();
         const collection = db.collection(RESUME_HISTORY_COLLECTION);
         const academicProfileId = getRequestAcademicProfileId(req);
@@ -369,6 +409,9 @@ export function registerResumeBuilderRoutes(app, {
         }
 
         const document = {
+          ...(clientId ? { _id: clientId } : {}),
+          revision: 1,
+          mutationId: cleanLine(req.body.mutationId, 100),
           userId: req.user._id,
           academicProfileId,
           ...snapshot,
@@ -380,8 +423,11 @@ export function registerResumeBuilderRoutes(app, {
             db,
             req,
             async () => {
+              if (clientId && await collection.countDocuments(academicProfileFilter(req), { limit: RESUME_HISTORY_LIMIT }) >= RESUME_HISTORY_LIMIT) {
+                return null;
+              }
               const inserted = await collection.insertOne(document);
-              await pruneResumeHistory(collection, req.user._id, academicProfileId);
+              if (!clientId) await pruneResumeHistory(collection, req.user._id, academicProfileId);
               return inserted;
             },
           );
@@ -396,6 +442,10 @@ export function registerResumeBuilderRoutes(app, {
             idempotent: true,
           });
         }
+        if (!result) return res.status(409).json({
+          code: "RESUME_HISTORY_FULL",
+          error: "Resume history is full. Delete a resume to make space, then retry.",
+        });
         return res.status(201).json({
           resume: publicResumeHistoryRecord({ _id: result.insertedId, ...document }),
           idempotent: false,
@@ -414,7 +464,7 @@ export function registerResumeBuilderRoutes(app, {
       const db = await getDb();
       const collection = db.collection(RESUME_HISTORY_COLLECTION);
       const filter = academicProfileFilter(req, { _id: historyId });
-      const existing = await collection.findOne(filter);
+      const existing = await collection.findOne(filter, { projection: { versions: 0 } });
       if (!existing) {
         return res.status(404).json({
           error: "Resume history item not found.",
@@ -428,19 +478,50 @@ export function registerResumeBuilderRoutes(app, {
         error.code = "RESUME_HISTORY_BODY_REQUIRED";
         throw error;
       }
+      const mutationId = cleanLine(source.mutationId, 100);
+      if (mutationId && mutationId === existing.mutationId) {
+        return res.json({ resume: publicResumeHistoryRecord(existing), idempotent: true });
+      }
+      const revision = existing.revision || 0;
+      const conflict = () => res.status(409).json({
+        code: "RESUME_REVISION_CONFLICT",
+        error: "This resume changed in another window. Save your edits as a copy to keep both.",
+      });
+      // If our previous response was lost, a newer edit may still reference
+      // the previous revision. Only accept the direct successor of that write.
+      const followsOwnWrite = mutationId && existing.mutationId
+        && source.previousId === existing.mutationId && source.revision === revision - 1;
+      if (source.revision !== undefined && revision !== source.revision && !followsOwnWrite) return conflict();
       const snapshot = normalizeResumeHistorySnapshot({
+        title: source.title === undefined ? existing.title : source.title,
         draft: source.draft === undefined ? existing.draft : source.draft,
         layout: source.layout === undefined ? existing.layout : source.layout,
         sourceGenerationId: source.sourceGenerationId === undefined
           ? existing.sourceGenerationId
           : source.sourceGenerationId,
         requestId: source.requestId === undefined ? existing.requestId : source.requestId,
-      }, { now: validDate(now()) || new Date() });
-      await withProfileWriteFence(
+      }, { now: validDate(now()) || new Date(), mode: "editing" });
+      snapshot.generatedAt = source.sourceGenerationId ? snapshot.updatedAt : existing.generatedAt;
+      snapshot.revision = revision + 1;
+      snapshot.mutationId = mutationId;
+      const update = { $set: snapshot };
+      if (JSON.stringify([existing.draft, existing.layout]) !== JSON.stringify([snapshot.draft, snapshot.layout])) {
+        // Archive the previous content in the same atomic write as the new draft.
+        update.$push = { versions: {
+          $each: [{
+            revision, draft: existing.draft, layout: existing.layout,
+            updatedAt: existing.updatedAt, generatedAt: existing.generatedAt,
+          }],
+          $position: 0,
+          $slice: RESUME_VERSION_LIMIT,
+        } };
+      }
+      const result = await withProfileWriteFence(
         db,
         req,
-        () => collection.updateOne(filter, { $set: snapshot }),
+        () => collection.updateOne({ ...filter, revision: existing.revision ?? { $exists: false } }, update),
       );
+      if (!result.matchedCount) return conflict();
       return res.json({
         resume: publicResumeHistoryRecord({ ...existing, ...snapshot }),
       });

@@ -385,6 +385,9 @@ const api = {
     });
   },
   getResumeHistory: (options = {}) => request("/api/resume-builder/history", options),
+  getResumeVersions: (id, options = {}) => request(
+    `/api/resume-builder/history/${encodeURIComponent(id)}/versions`, options,
+  ),
   getResumeHistoryItem: (id, options = {}) => request(
     `/api/resume-builder/history/${encodeURIComponent(id)}`,
     options,

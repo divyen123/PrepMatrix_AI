@@ -381,6 +381,7 @@ export function recordResumeGeneration(state, now = Date.now()) {
 export function normalizeResumeBuilderState(value, profile = {}, options = {}) {
   const source = value && typeof value === "object" ? value : {};
   return {
+    historyId: cleanLine(source.historyId, 100),
     draft: normalizeResumeDraft(source.draft, profile, options),
     layout: normalizeResumeLayout(source.layout),
     generationTimestamps: activeResumeGenerations(source.generationTimestamps, options.now ?? Date.now()),

@@ -53,6 +53,7 @@ function normalizeCheckpoint(value, profile = {}) {
     version: RESUME_DRAFT_CHECKPOINT_VERSION,
     savedAt: isoTimestamp(value.savedAt, updatedAt),
     updatedAt,
+    historyId: typeof value.historyId === "string" ? value.historyId.slice(0, 100) : "",
     draft: normalizeResumeDraft(value.draft, profile, { mode: "editing" }),
     layout: normalizeResumeLayout(value.layout),
   };
@@ -75,6 +76,7 @@ export function createResumeDraftCheckpoint(resumeBuilder, options = {}) {
     version: RESUME_DRAFT_CHECKPOINT_VERSION,
     savedAt: now,
     updatedAt,
+    historyId: normalized.historyId,
     draft: normalized.draft,
     layout: normalized.layout,
   };
@@ -166,6 +168,7 @@ export function reconcileResumeDraftCheckpoint(
     restored: true,
     resumeBuilder: {
       ...workspace,
+      historyId: local.historyId,
       draft: local.draft,
       layout: local.layout,
       updatedAt: local.updatedAt,

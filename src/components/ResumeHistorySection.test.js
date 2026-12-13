@@ -51,6 +51,12 @@ test("renders an accessible horizontal resume history with selection and delete 
     assert.match(markup, /aria-label="Delete all resume history"/u);
     assert.match(markup, /id="resume-history-list"/u);
     assert.match(markup, /Load Ada Lovelace from resume history/u);
+    assert.match(markup, /More actions for Ada Lovelace/u);
+    assert.match(markup, /Rename<\/button>/u);
+    assert.match(markup, /Duplicate<\/button>/u);
+    assert.match(markup, /Share<\/button>/u);
+    assert.match(markup, /Version history<\/button>/u);
+    assert.match(markup, /Edited /u);
     assert.match(markup, /Delete Ada Lovelace from resume history/u);
     assert.match(markup, /aria-pressed="true"/u);
     assert.match(markup, /Computing pioneer/u);
@@ -89,7 +95,7 @@ test("renders loading and error states without adding empty-history controls", a
     assert.match(errorMarkup, /> Retry</u);
     assert.match(emptyMarkup, /Resume history/u);
     assert.doesNotMatch(emptyMarkup, /Search resume history/u);
-    assert.match(emptyMarkup, /class="resume-history-empty-message" role="status">No generated resumes yet</u);
+    assert.match(emptyMarkup, /class="resume-history-empty-message" role="status">No saved resumes yet</u);
     assert.doesNotMatch(emptyMarkup, /Generate a PDF to save your first editable resume version here\./u);
     assert.doesNotMatch(emptyMarkup, /resume-history-state--empty/u);
 

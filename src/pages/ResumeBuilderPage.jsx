@@ -25,7 +25,9 @@ import {
   PenLine,
   Phone,
   Plus,
+  Redo2,
   RefreshCcw,
+  Undo2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -44,19 +46,13 @@ import {
   RESUME_SECTIONS,
   RESUME_TEMPLATES,
   RESUME_WEEKLY_LIMIT,
-  createFreshResumeBuilderState,
   createResumeItemId,
   getResumeQuota,
   normalizeResumeBuilderState,
   validateResumeDraft,
 } from "../utils/resumeBuilder";
 import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
-import {
-  createResumeHistorySnapshot,
-  loadResumeHistoryEntry,
-  normalizeResumeHistory,
-  normalizeResumeHistoryEntry,
-} from "../utils/resumeHistory";
+import useResumeDocuments from "../hooks/useResumeDocuments";
 import { prepareResumeDownload } from "../utils/resumeDownload";
 import {
   createResumeBuilderIntroState,
@@ -637,6 +633,8 @@ export default function ResumeBuilderPage({
   onResumeBuilderChange,
   sharingControls = null,
   sharedStatus = "",
+  sharedHistory,
+  shareTriggerRef,
 }) {
   const [activeSection, setActiveSection] = useState("profile");
   const [mobileView, setMobileView] = useState("edit");
@@ -646,10 +644,6 @@ export default function ResumeBuilderPage({
   const [exportingFormat, setExportingFormat] = useState("pdf");
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [notice, setNotice] = useState(null);
-  const [resumeHistory, setResumeHistory] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [historyError, setHistoryError] = useState("");
-  const [selectedHistoryId, setSelectedHistoryId] = useState("");
   const [previewFullscreenOpen, setPreviewFullscreenOpen] = useState(false);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -667,8 +661,6 @@ export default function ResumeBuilderPage({
   const introDurations = getResumeBuilderIntroDurations(prefersReducedMotion);
   const noticeTimer = useRef(null);
   const generationRequestRef = useRef(null);
-  const historyLoadSequenceRef = useRef(0);
-  const historyOpenSequenceRef = useRef(0);
   const resetDialogRef = useRef(null);
   const resetCancelRef = useRef(null);
   const resetTriggerRef = useRef(null);
@@ -733,21 +725,45 @@ export default function ResumeBuilderPage({
     });
   }, []);
 
-  const loadResumeHistory = useCallback(async () => {
-    const sequence = ++historyLoadSequenceRef.current;
-    setHistoryLoading(true);
-    setHistoryError("");
-    try {
-      const payload = await api.getResumeHistory({ academicProfileId: academicProfileDataId });
-      if (historyLoadSequenceRef.current !== sequence) return;
-      setResumeHistory(normalizeResumeHistory(payload?.history));
-    } catch (error) {
-      if (historyLoadSequenceRef.current !== sequence) return;
-      setHistoryError(error instanceof Error ? error.message : "Resume history could not be loaded.");
-    } finally {
-      if (historyLoadSequenceRef.current === sequence) setHistoryLoading(false);
-    }
-  }, [academicProfileDataId]);
+  const documents = useResumeDocuments({
+    profile: academicProfileDataId, academic: resumeAcademicProfile, builder,
+    onChange: onResumeBuilderChange, shared: Boolean(sharedStatus), announce,
+  });
+  const { loadResumeHistory } = documents;
+  const controls = sharedHistory || documents.controls;
+  const status = sharedStatus ? {
+    state: sharedStatus === "All changes saved" ? "saved" : sharedStatus === "Saving…" ? "saving" : "offline",
+    label: sharedStatus,
+  } : documents.status;
+  const saveIndicator = (
+    <span className={`resume-save-state is-${status.state}`} title={status.message}>
+      {status.state === "saved" ? <CheckCircle2 size={15} /> :
+        status.state === "saving" ? <Clock3 size={15} /> : <AlertCircle size={15} />}
+      {status.label}
+    </span>
+  );
+
+  const moveEdit = (redo) => {
+    if (sharedHistory) sharedHistory.move(redo);
+    else documents.move(redo);
+    setValidationErrors({});
+  };
+
+  useEffect(() => {
+    const shortcut = (event) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.isComposing || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      const target = event.target;
+      if (target !== document.body && !target.closest?.(".resume-builder-workspace")) return;
+      if (target.closest?.('[role="dialog"]') || analyzerOpen || previewFullscreenOpen || resetConfirmOpen) return;
+      event.preventDefault();
+      const redo = key === "y" || event.shiftKey;
+      if (redo ? controls.canRedo : controls.canUndo) moveEdit(redo);
+    };
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  });
 
   useEffect(() => {
     let active = true;
@@ -756,8 +772,6 @@ export default function ResumeBuilderPage({
     });
     return () => {
       active = false;
-      historyLoadSequenceRef.current += 1;
-      historyOpenSequenceRef.current += 1;
     };
   }, [loadResumeHistory]);
 
@@ -958,13 +972,10 @@ export default function ResumeBuilderPage({
   }, [academicProfileDataId]);
 
   const updateBuilder = (producer) => {
-    onResumeBuilderChange?.((current) => {
-      const normalized = normalizeResumeBuilderState(current, { ...userProfile, ...academicProfile }, EDITING_NORMALIZE_OPTIONS);
-      return {
-        ...producer(normalized),
-        updatedAt: new Date().toISOString(),
-      };
-    });
+    const field = document.activeElement;
+    const group = field?.matches(".resume-editor-panel input:not([type=checkbox]):not([type=radio]), .resume-editor-panel textarea") ? field : null;
+    if (sharedStatus) onResumeBuilderChange?.(producer, group);
+    else documents.edit(producer, group);
   };
 
   const updateDraft = (producer) => {
@@ -1027,93 +1038,32 @@ export default function ResumeBuilderPage({
     });
   };
 
-  const openResumeHistoryEntry = async (entry) => {
-    const sequence = ++historyOpenSequenceRef.current;
-    try {
-      const payload = await api.getResumeHistoryItem(entry.id, { academicProfileId: academicProfileDataId });
-      if (historyOpenSequenceRef.current !== sequence) return;
-      const savedResume = normalizeResumeHistoryEntry(payload?.resume);
-      onResumeBuilderChange?.((current) => loadResumeHistoryEntry(savedResume, current, {
-        now: new Date().toISOString(),
-        profile: { ...userProfile, ...academicProfile },
-      }));
-      setSelectedHistoryId(savedResume.id);
-      setValidationErrors({});
-      setActiveSection("profile");
-      setMobileView("edit");
-      announce("success", `${savedResume.name} loaded. Edit it and choose Export when ready.`);
-      window.requestAnimationFrame(() => {
-        const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-        document.querySelector(".resume-builder-workspace")?.scrollIntoView({
-          behavior: reduceMotion ? "auto" : "smooth",
-          block: "start",
-        });
-      });
-    } catch (error) {
-      if (historyOpenSequenceRef.current !== sequence) return;
-      announce("error", error instanceof Error ? error.message : "This resume could not be opened.");
-      throw error;
-    }
-  };
-
-  const deleteResumeHistoryEntry = async (id) => {
-    try {
-      await api.deleteResumeHistory(id, { academicProfileId: academicProfileDataId });
-      setResumeHistory((current) => current.filter((entry) => entry.id !== id));
-      if (selectedHistoryId === id) setSelectedHistoryId("");
-      announce("success", "Resume removed from history.");
-    } catch (error) {
-      announce("error", error instanceof Error ? error.message : "The resume could not be deleted.");
-      throw error;
-    }
-  };
-
-  const clearResumeHistory = async () => {
-    try {
-      const payload = await api.clearResumeHistory({ academicProfileId: academicProfileDataId });
-      setResumeHistory([]);
-      setSelectedHistoryId("");
-      const deletedCount = Number(payload?.deletedCount || 0);
-      announce(
-        "success",
-        deletedCount === 1 ? "1 resume removed from history." : `${deletedCount} resumes removed from history.`,
-      );
-    } catch (error) {
-      announce("error", error instanceof Error ? error.message : "Resume history could not be cleared.");
-      throw error;
-    }
-  };
-
-  const handleReset = () => {
-    setResetConfirmOpen(true);
-  };
-
-  const startFreshResume = (message) => {
-    historyOpenSequenceRef.current += 1;
+  const revealResume = (share = false) => {
     generationRequestRef.current = null;
-    onResumeBuilderChange?.((current) => createFreshResumeBuilderState(
-      current,
-      { ...userProfile, ...academicProfile },
-      { ...EDITING_NORMALIZE_OPTIONS, now: Date.now() },
-    ));
-    skillsInputRef.current = "";
-    setSkillsInput("");
-    toolsInputRef.current = "";
-    setToolsInput("");
     setValidationErrors({});
-    setSelectedHistoryId("");
     setActiveSection("profile");
-    setMobileView("edit");
-    announce("success", message);
+    setMobileView(share ? "preview" : "edit");
+    window.requestAnimationFrame(() => {
+      document.querySelector(".resume-builder-workspace")?.scrollIntoView({
+        behavior: prefersReducedMotion || share ? "instant" : "smooth", block: "start",
+      });
+      if (share) shareTriggerRef?.current?.click();
+    });
   };
 
-  const handleNewResume = () => {
-    startFreshResume("New resume ready. Saved versions and weekly allowance are unchanged.");
+  const openResumeHistoryEntry = async (entry, share = false) => {
+    await documents.open(entry);
+    revealResume(share);
   };
 
+  const handleReset = () => setResetConfirmOpen(true);
+  const startFreshResume = (reset) => {
+    documents.start(reset).then(() => revealResume()).catch(() => {});
+  };
+  const handleNewResume = () => startFreshResume(false);
   const confirmReset = () => {
     closeResetConfirm();
-    startFreshResume("Resume draft reset.");
+    startFreshResume(true);
   };
 
   const handleGenerate = async (format = "pdf") => {
@@ -1142,55 +1092,26 @@ export default function ResumeBuilderPage({
       const download = await prepareResumeDownload(previewPaperRef.current, validation.draft, layout, { format });
       generationRequestRef.current ||= createResumeItemId("generation");
       const requestId = generationRequestRef.current;
-      const wasRegeneration = Boolean(selectedHistoryId);
       const result = await api.generateResume({
         requestId,
       }, { academicProfileId: academicProfileDataId });
       const nextQuota = result?.quota || result;
       setQuota(nextQuota);
       const generatedAt = result?.generation?.generatedAt || new Date().toISOString();
-      updateBuilder((current) => ({
-        ...current,
-        lastGeneratedAt: generatedAt,
-        generationTimestamps: Array.isArray(nextQuota?.timestamps)
-          ? nextQuota.timestamps
-          : current.generationTimestamps,
-      }));
-
-      let historySaveError = null;
-      try {
-        const snapshot = createResumeHistorySnapshot({
-          draft: validation.draft,
-          generatedAt,
-          layout,
-          requestId,
-          sourceGenerationId: result?.generation?.id,
-        });
-        const historyPayload = await api.createResumeHistory(
-          snapshot,
-          { academicProfileId: academicProfileDataId },
-        );
-        const savedResume = normalizeResumeHistoryEntry(historyPayload?.resume);
-        setResumeHistory((current) => normalizeResumeHistory([savedResume, ...current]));
-        setSelectedHistoryId(savedResume.id);
-      } catch (error) {
-        historySaveError = error;
-      }
-
       download.save();
-      if (!historySaveError) generationRequestRef.current = null;
-      if (historySaveError) {
-        announce(
-          "error",
-          `${download.format.toUpperCase()} exported, but its history card could not be saved. Choose Export again to retry without using another weekly slot.`,
-        );
-      } else {
-        const action = wasRegeneration ? "re-exported" : "exported";
-        announce(
-          "success",
-          `${format === "pdf" && download.format === "png" ? "PDF encoding was unavailable, so the matching preview was saved as PNG. " : ""}Resume ${action} as ${download.format.toUpperCase()} and saved to history. ${nextQuota?.remaining ?? Math.max(0, (quota?.remaining || 1) - 1)} weekly slots remaining.`,
-        );
+      generationRequestRef.current = null;
+      if (!sharedStatus) {
+        try {
+          await documents.exported({
+            lastGeneratedAt: generatedAt,
+            generationTimestamps: nextQuota?.timestamps || builder.generationTimestamps,
+          }, result?.generation?.id);
+        } catch {
+          announce("error", "Export finished. Retry saving the draft without exporting again.");
+          return;
+        }
       }
+      announce("success", `${format === "pdf" && download.format === "png" ? "PDF encoding was unavailable. " : ""}Resume exported as ${download.format.toUpperCase()}. ${nextQuota?.remaining ?? Math.max(0, (quota?.remaining || 1) - 1)} weekly slots remaining.`);
     } catch (error) {
       const nextQuota = error?.details?.quota || error?.data?.quota || error?.quota;
       if (nextQuota) setQuota(nextQuota);
@@ -1230,7 +1151,7 @@ export default function ResumeBuilderPage({
           <h1>Resume Builder</h1>
           <div className="resume-builder-hero__meta">
             <span><ShieldCheck size={14} /> Enabled for {academicProfile.academicTrack || academicProfile.academicLevel || "your profile"}</span>
-            <span><CheckCircle2 size={14} /> {sharedStatus || "Draft saved automatically"}</span>
+            {saveIndicator}
           </div>
         </div>
         <div className="resume-quota-card" aria-live="polite">
@@ -1262,7 +1183,14 @@ export default function ResumeBuilderPage({
         </button>
       </div>
 
-      <div className={`resume-builder-workspace resume-builder-workspace--${mobileView}`}>
+      {["failed", "offline"].includes(status.state) && (
+        <div className="resume-save-warning" role="alert">
+          <span>{status.message || status.label}</span>
+          <button type="button" onClick={sharedHistory?.retry || documents.retry}>Retry</button>
+          {status.conflict && <button type="button" onClick={documents.saveCopy}>Save as copy</button>}
+        </div>
+      )}
+      <div className={`resume-builder-workspace resume-builder-workspace--${mobileView}`} inert={documents.changing || undefined}>
         <nav className="resume-builder-nav" aria-label="Resume editor sections">
           <div className="resume-builder-nav__intro">
             <span>Edit console</span>
@@ -1750,43 +1678,55 @@ export default function ResumeBuilderPage({
           <header className="resume-preview-panel__header">
             <div><span>Live preview</span><strong>A4 · {RESUME_TEMPLATES.find((item) => item.id === layout.template)?.label}</strong></div>
             <div className="resume-preview-panel__tools">
-              <button
-                aria-label="Start a new resume"
-                className="resume-icon-button resume-preview-new-button"
-                disabled={generating || Boolean(sharedStatus)}
-                onClick={handleNewResume}
-                title="Start a new resume; saved versions are kept"
-                type="button"
-              >
-                <Plus aria-hidden="true" size={15} />
-                <span>New</span>
-              </button>
-              {sharingControls}
-              <button
-                aria-controls={analyzerOpen ? "resume-analyzer-dialog" : undefined}
-                aria-expanded={analyzerOpen}
-                aria-haspopup="dialog"
-                className="resume-icon-button resume-preview-new-button resume-preview-analyze-button"
-                onClick={() => setAnalyzerOpen(true)}
-                ref={analyzerTriggerRef}
-                type="button"
-              >
-                <FileSearch aria-hidden="true" size={15} />
-                <span>Analyze</span>
-              </button>
-              <button
-                aria-controls="resume-preview-fullscreen-dialog"
-                aria-expanded={previewFullscreenOpen}
-                aria-haspopup="dialog"
-                aria-label="Open full screen resume preview"
-                className="resume-icon-button resume-preview-expand-button"
-                onClick={() => setPreviewFullscreenOpen(true)}
-                ref={previewFullscreenTriggerRef}
-                title="Open full screen preview"
-                type="button"
-              >
-                <Maximize2 aria-hidden="true" size={16} />
-              </button>
+              <div className="resume-edit-controls">
+                <button type="button" className="resume-icon-button resume-preview-expand-button"
+                  aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!controls.canUndo} onClick={() => moveEdit(false)}>
+                  <Undo2 size={16} aria-hidden="true" />
+                </button>
+                <button type="button" className="resume-icon-button resume-preview-expand-button"
+                  aria-label="Redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled={!controls.canRedo} onClick={() => moveEdit(true)}>
+                  <Redo2 size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="resume-preview-actions-group">
+                <button
+                  aria-label="Start a new resume"
+                  className="resume-icon-button resume-preview-new-button"
+                  disabled={generating || Boolean(sharedStatus)}
+                  onClick={handleNewResume}
+                  title="Start a new resume; saved versions are kept"
+                  type="button"
+                >
+                  <Plus aria-hidden="true" size={15} />
+                  <span>New</span>
+                </button>
+                {sharingControls}
+                <button
+                  aria-controls={analyzerOpen ? "resume-analyzer-dialog" : undefined}
+                  aria-expanded={analyzerOpen}
+                  aria-haspopup="dialog"
+                  className="resume-icon-button resume-preview-new-button resume-preview-analyze-button"
+                  onClick={() => setAnalyzerOpen(true)}
+                  ref={analyzerTriggerRef}
+                  type="button"
+                >
+                  <FileSearch aria-hidden="true" size={15} />
+                  <span>Analyze</span>
+                </button>
+                <button
+                  aria-controls="resume-preview-fullscreen-dialog"
+                  aria-expanded={previewFullscreenOpen}
+                  aria-haspopup="dialog"
+                  aria-label="Open full screen resume preview"
+                  className="resume-icon-button resume-preview-expand-button"
+                  onClick={() => setPreviewFullscreenOpen(true)}
+                  ref={previewFullscreenTriggerRef}
+                  title="Open full screen preview"
+                  type="button"
+                >
+                  <Maximize2 aria-hidden="true" size={16} />
+                </button>
+              </div>
             </div>
           </header>
           <div className="resume-preview-stage">
@@ -1794,7 +1734,7 @@ export default function ResumeBuilderPage({
           </div>
           <div className="resume-preview-actions">
             <div>
-              <span><CheckCircle2 size={15} /> {sharedStatus || "Autosaved"}</span>
+              <div role="status">{saveIndicator}</div>
               <small>Each export uses one weekly slot.</small>
             </div>
             <button
@@ -1845,14 +1785,20 @@ export default function ResumeBuilderPage({
       </div>
 
       {!sharedStatus && <ResumeHistorySection
-        entries={resumeHistory}
-        error={historyError}
-        loading={historyLoading}
-        onDelete={deleteResumeHistoryEntry}
-        onDeleteAll={clearResumeHistory}
+        entries={documents.entries}
+        error={documents.error}
+        loading={documents.loading}
+        disabled={generating || documents.changing}
+        onDelete={documents.remove}
+        onDeleteAll={() => documents.remove()}
         onRetry={loadResumeHistory}
         onSelect={openResumeHistoryEntry}
-        selectedId={selectedHistoryId}
+        onRename={documents.rename}
+        onDuplicate={async (entry) => { await documents.duplicate(entry); revealResume(); }}
+        onShare={(entry) => openResumeHistoryEntry(entry, true)}
+        onVersions={documents.versions}
+        onRestore={async (...args) => { await documents.restore(...args); revealResume(); }}
+        selectedId={builder.historyId}
       />}
 
       {notice && (

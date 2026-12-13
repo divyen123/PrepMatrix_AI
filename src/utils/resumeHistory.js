@@ -24,13 +24,16 @@ export function normalizeResumeHistoryEntry(value, options = {}) {
   const source = value && typeof value === "object" ? value : {};
   const draft = normalizeResumeDraft(
     source.draft ?? source.resume?.draft ?? source.resumeDraft,
+    {}, EDITING_OPTIONS,
   );
   const generatedAt = cleanIso(source.generatedAt ?? source.createdAt, options.now);
   const updatedAt = cleanIso(source.updatedAt, generatedAt || options.now);
 
   return {
     id: cleanLine(source.id ?? source._id ?? options.fallbackId, 100),
-    name: cleanLine(draft.personal.fullName, 120)
+    revision: Number.isSafeInteger(source.revision) ? source.revision : 0,
+    title: cleanLine(source.title, 120),
+    name: cleanLine(source.title, 120) || cleanLine(draft.personal.fullName, 120)
       || cleanLine(source.name, 120)
       || "Untitled resume",
     headline: cleanLine(source.headline ?? draft.personal.headline, 140),
@@ -92,6 +95,7 @@ export function filterResumeHistory(value, query = "") {
 
   return rows.filter((entry) => [
     entry.name,
+    entry.draft.personal.fullName,
     entry.headline,
     entry.draft.personal.email,
   ].some((field) => String(field || "").toLocaleLowerCase().includes(needle)));
@@ -113,6 +117,7 @@ export function loadResumeHistoryEntry(entry, currentBuilder, options = {}) {
   );
   return {
     ...current,
+    historyId: normalizedEntry.id,
     draft: normalizeResumeDraft(normalizedEntry.draft, {}, EDITING_OPTIONS),
     layout: normalizeResumeLayout(normalizedEntry.layout),
     updatedAt: cleanIso(options.now, new Date().toISOString()),

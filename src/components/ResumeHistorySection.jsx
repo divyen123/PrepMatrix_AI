@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Clock3,
+  Copy,
+  Ellipsis,
+  PenLine,
+  Share2,
   FileText,
   History,
   LayoutTemplate,
@@ -17,14 +21,78 @@ import {
 } from "../utils/resumeHistory";
 import "./ResumeHistorySection.css";
 
-function formatHistoryDate(value) {
+function formatHistoryDate(value, now) {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Saved recently";
-  return new Intl.DateTimeFormat("en", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  if (!Number.isFinite(date.getTime())) return "Edited recently";
+  const minutes = Math.floor((now - date.getTime()) / 60000);
+  if (minutes < 1) return "Edited just now";
+  if (minutes < 60) return `Edited ${minutes} min ago`;
+  if (minutes < 1440) return `Edited ${Math.floor(minutes / 60)} hr ago`;
+  return "Edited " + date.toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function HistoryDialog({ action, onClose, onSubmit, busy }) {
+  const ref = useRef(null);
+  const { entry, versions } = action;
+  const [title, setTitle] = useState(entry.name);
+  const [selected, setSelected] = useState(0);
+  const [error, setError] = useState("");
+  const version = versions?.[selected];
+
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    dialog.querySelector("input")?.select();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog className="resume-history-dialog" ref={ref} aria-labelledby="resume-history-action-title"
+      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+      <form onSubmit={async (event) => {
+        event.preventDefault();
+        if (!await onSubmit(versions ? version : title.trim())) setError("Could not save this change. Please try again.");
+      }}>
+        <h3 id="resume-history-action-title">{versions ? "Version history" : "Rename resume"}</h3>
+        {versions ? (
+          <>
+            <strong>{entry.name}</strong>
+            {version ? (
+              <>
+                <label>Previous saves
+                  <select value={selected} onChange={(event) => setSelected(Number(event.target.value))}>
+                    {versions.map((item, index) => (
+                      <option key={item.revision} value={index}>
+                        {new Date(item.updatedAt).toLocaleString()} · v{item.revision}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="resume-version-summary">
+                  <strong>{version.draft.personal.fullName || "Untitled"} · {templateLabel(version.layout.template)}</strong>
+                  <span>{version.draft.personal.headline}</span>
+                  <p>{version.draft.summary || "No summary"}</p>
+                  <span>{version.draft.skills.join(", ")}</span>
+                </div>
+                <small>Restoring replaces the content and layout. The current draft stays in version history.</small>
+              </>
+            ) : <p>Earlier versions will appear here after your next edit.</p>}
+          </>
+        ) : (
+          <label>Resume name
+            <input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button type="button" disabled={busy} onClick={onClose}>{versions && !version ? "Close" : "Cancel"}</button>
+          {(!versions || version) && <button type="submit" disabled={busy || (!versions && !title.trim())}>
+            {versions ? "Restore version" : "Save name"}
+          </button>}
+        </footer>
+      </form>
+    </dialog>
+  );
 }
 
 function templateLabel(value) {
@@ -38,11 +106,47 @@ export default function ResumeHistorySection({
   error = "",
   selectedId = "",
   onSelect,
+  onRename,
+  onDuplicate,
+  onShare,
+  onVersions,
+  onRestore,
+  disabled = false,
   onDelete,
   onDeleteAll,
   onRetry,
 }) {
   const [search, setSearch] = useState("");
+  const [menuId, setMenuId] = useState("");
+  const [action, setAction] = useState(null);
+  const [now, setNow] = useState(Date.now);
+  const menuButton = useRef(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!menuId) return undefined;
+    const dismiss = (event) => {
+      if (!event.target.closest?.(".resume-history-card__menu") && !menuButton.current?.contains(event.target)) setMenuId("");
+    };
+    const escape = (event) => {
+      if (event.key === "Escape") {
+        setMenuId("");
+        menuButton.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuId]);
   const [pendingDeleteId, setPendingDeleteId] = useState("");
   const [deleteAllConfirmOpen, setDeleteAllConfirmOpen] = useState(false);
   const [busyAction, setBusyAction] = useState("");
@@ -55,7 +159,7 @@ export default function ResumeHistorySection({
   const hasHistory = normalizedEntries.length > 0;
   const isEmpty = !loading && !error && !hasHistory;
   const query = search.trim();
-  const interactionLocked = loading || Boolean(busyAction);
+  const interactionLocked = disabled || loading || Boolean(busyAction);
 
   useEffect(() => {
     if (!hasHistory) {
@@ -115,7 +219,7 @@ export default function ResumeHistorySection({
             </div>
             {isEmpty && (
               <p className="resume-history-empty-message" role="status">
-                No generated resumes yet
+                No saved resumes yet
               </p>
             )}
           </div>
@@ -258,7 +362,7 @@ export default function ResumeHistorySection({
                   <strong title={entry.name}>{entry.name}</strong>
                   <span className="resume-history-card__headline" title={headline}>{headline}</span>
                   <span className="resume-history-card__meta">
-                    <span><Clock3 aria-hidden="true" size={12} /> {formatHistoryDate(entry.generatedAt || entry.updatedAt)}</span>
+                    <span><Clock3 aria-hidden="true" size={12} /> {formatHistoryDate(entry.updatedAt || entry.generatedAt, now)}</span>
                     <span><LayoutTemplate aria-hidden="true" size={12} /> {templateLabel(entry.layout?.template)}</span>
                   </span>
                   {isSelected && <span className="resume-history-card__selected"><Check size={12} strokeWidth={3} /> Loaded</span>}
@@ -302,25 +406,58 @@ export default function ResumeHistorySection({
                     </div>
                   ) : (
                     <button
-                      aria-label={`Delete ${entry.name} from resume history`}
-                      className="resume-history-card__delete"
+                      aria-label={`More actions for ${entry.name}`}
+                      aria-expanded={menuId === entry.id}
+                      className="resume-history-card__more"
                       disabled={interactionLocked}
                       onClick={(event) => {
-                        event.stopPropagation();
+                        menuButton.current = event.currentTarget;
+                        setMenuId(menuId === entry.id ? "" : entry.id);
+                        setPendingDeleteId("");
                         setDeleteAllConfirmOpen(false);
-                        setPendingDeleteId(entry.id);
                       }}
-                      title="Delete resume"
+                      title="Resume actions"
                       type="button"
                     >
-                      <Trash2 aria-hidden="true" size={14} />
+                      <Ellipsis aria-hidden="true" size={18} />
                     </button>
                   )}
+                </div>
+                <div className="resume-history-card__menu" hidden={menuId !== entry.id}
+                  role="group" aria-label={`Actions for ${entry.name}`} onClick={() => setMenuId("")}>
+                  <button type="button" onClick={() => setAction({ entry })}><PenLine size={14} /> Rename</button>
+                  <button type="button" onClick={() => runAction("duplicate", () => onDuplicate(entry))}>
+                    <Copy size={14} /> Duplicate
+                  </button>
+                  <button type="button" onClick={() => runAction("share", () => onShare(entry))}>
+                    <Share2 size={14} /> Share
+                  </button>
+                  <button type="button" onClick={() => runAction("versions", async () => {
+                    const result = await onVersions(entry);
+                    setAction({ entry, ...result });
+                  })}>
+                    <History size={14} /> Version history
+                  </button>
+                  <button type="button" aria-label={`Delete ${entry.name} from resume history`}
+                    onClick={() => setPendingDeleteId(entry.id)}>
+                    <Trash2 size={14} /> Delete
+                  </button>
                 </div>
               </article>
             );
           })}
         </div>
+      )}
+      {action && (
+        <HistoryDialog action={action} busy={interactionLocked} onClose={() => setAction(null)}
+          onSubmit={async (value) => {
+            const ok = await runAction("edit", () => action.versions
+              ? onRestore(action.entry, value, action.revision)
+              : onRename(action.entry, value));
+            if (ok) setAction(null);
+            return ok;
+          }}
+        />
       )}
     </section>
   );

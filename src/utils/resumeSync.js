@@ -1,8 +1,16 @@
 import * as Y from "yjs";
 import { decodeBytes, encodeBytes, readSharedResume, writeSharedResume } from "./sharedResume.js";
 
-export function connectSharedResume({ sync, checkpoint, storage, onChange, onStatus, onAccess }) {
+export function connectSharedResume({ sync, checkpoint, storage, onChange, onStatus, onAccess, onHistory }) {
   const doc = new Y.Doc();
+  const undo = new Y.UndoManager(doc.getMap("resume"), {
+    trackedOrigins: new Set(["editor"]), captureTimeout: 650,
+  });
+  let lastGroup;
+  function history() {
+    if (undo.undoStack.length > 100) undo.undoStack.shift();
+    onHistory?.({ canUndo: undo.canUndo(), canRedo: undo.canRedo() });
+  }
   let version = null,
     pending = [],
     timer,
@@ -10,20 +18,23 @@ export function connectSharedResume({ sync, checkpoint, storage, onChange, onSta
     closed = false,
     ready = false;
   let value;
+  let backedUp = false;
   function schedule(delay) {
     clearTimeout(timer);
     if (!closed) timer = setTimeout(exchange, delay);
   }
   function savePending() {
+    backedUp = false;
     try {
       if (pending.length) storage.setItem(checkpoint, encodeBytes(Y.mergeUpdates(pending)));
       else storage.removeItem(checkpoint);
+      backedUp = pending.length > 0;
     } catch {
       /* The live connection also retains unacknowledged edits in memory. */
     }
   }
   doc.on("update", (update, origin) => {
-    if (origin !== "editor") return;
+    if (origin !== "editor" && origin !== undo) return;
     pending.push(update);
     savePending();
     onStatus("Saving…");
@@ -66,7 +77,7 @@ export function connectSharedResume({ sync, checkpoint, storage, onChange, onSta
       ready = true;
       version = result.version;
       onAccess(result);
-      onStatus(pending.length ? "Saving…" : "Saved");
+      onStatus(pending.length ? "Saving…" : "All changes saved");
       if (pending.length) delay = 100;
     } catch (error) {
       if (closed) return;
@@ -79,7 +90,8 @@ export function connectSharedResume({ sync, checkpoint, storage, onChange, onSta
         }
         onStatus(error.message || "Shared resume unavailable.");
       } else {
-        onStatus("Reconnecting…");
+        onStatus(pending.length && backedUp
+          ? "Saved locally · Waiting for connection" : "Reconnecting…");
         delay = 1800;
       }
     } finally {
@@ -89,13 +101,26 @@ export function connectSharedResume({ sync, checkpoint, storage, onChange, onSta
   }
   void exchange();
   return {
-    edit(producer) {
+    edit(producer, group) {
       if (!ready || closed) return;
+      if (!group || group !== lastGroup) undo.stopCapturing();
+      lastGroup = group;
       const next = producer(value);
       writeSharedResume(doc, next);
       value = { ...next, ...readSharedResume(doc) };
       onChange(value);
+      history();
     },
+    move(redo) {
+      if (!ready || closed) return;
+      undo.stopCapturing();
+      if (redo) undo.redo();
+      else undo.undo();
+      value = { ...value, ...readSharedResume(doc) };
+      onChange(value);
+      history();
+    },
+    retry: () => schedule(0),
     close() {
       closed = true;
       clearTimeout(timer);
@@ -109,6 +134,7 @@ export function connectSharedResume({ sync, checkpoint, storage, onChange, onSta
           })
           .catch(() => {});
       }
+      undo.destroy();
       doc.destroy();
     },
     hasPending: () => pending.length > 0,

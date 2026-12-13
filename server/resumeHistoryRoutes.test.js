@@ -6,6 +6,7 @@ import {
   RESUME_GENERATIONS_COLLECTION,
   RESUME_HISTORY_COLLECTION,
   RESUME_HISTORY_LIMIT,
+  RESUME_VERSION_LIMIT,
   normalizeResumeHistorySnapshot,
   pruneResumeHistory,
   publicResumeHistorySummary,
@@ -105,6 +106,10 @@ class MemoryResumeHistoryCollection {
     return document ? cloneDocument(document) : null;
   }
 
+  async countDocuments(filter) {
+    return this.documents.filter((document) => matches(document, filter)).length;
+  }
+
   async insertOne(document) {
     if (
       document.requestId
@@ -126,6 +131,8 @@ class MemoryResumeHistoryCollection {
     const index = this.documents.findIndex((document) => matches(document, filter));
     if (index < 0) return { matchedCount: 0, modifiedCount: 0 };
     const next = { ...this.documents[index], ...structuredClone(update.$set || {}) };
+    const versions = update.$push?.versions;
+    if (versions) next.versions = [...versions.$each, ...(next.versions || [])].slice(0, versions.$slice);
     if (
       next.requestId
       && this.documents.some((candidate, candidateIndex) => (
@@ -264,6 +271,54 @@ test("compact history summaries omit the resume draft", () => {
   assert.equal(summary.headline, "Software Engineer");
   assert.equal(summary.draft, undefined);
   assert.equal(summary.generatedAt, RECORDED_AT.toISOString());
+});
+
+test("autosaves update one card, reject stale writes, and keep bounded private versions", async () => {
+  const collection = new MemoryResumeHistoryCollection();
+  await withResumeRoutes(collection, async (baseUrl) => {
+    const base = baseUrl + "/api/resume-builder/history";
+    const id = new ObjectId().toString();
+    const create = { clientId: id, mutationId: "first", draft: draft("Ada"), layout: { template: "classic" } };
+    const send = (path, method, body, user = USER_ONE) => fetch(base + path, requestOptions(user, method, body));
+    const first = await send("", "POST", create);
+    assert.equal((await first.json()).resume.id, id);
+    assert.equal((await (await send("", "POST", create)).json()).idempotent, true);
+    const path = "/" + id;
+    const edit = {
+      draft: draft("Ada", { summary: "Work in progress ", personal: { fullName: "Ada", portfolio: "example." } }),
+      revision: 1, mutationId: "edit", layout: { template: "minimal" },
+    };
+    const saved = (await (await send(path, "PUT", edit)).json()).resume;
+    assert.equal(saved.revision, 2);
+    assert.equal(saved.draft.summary, "Work in progress ");
+    assert.equal(saved.draft.personal.portfolio, "example.");
+    assert.equal((await (await send(path, "PUT", edit)).json()).idempotent, true);
+    assert.equal((await send(path, "PUT", { ...edit, mutationId: "stale" })).status, 409);
+    const renamed = await send(path, "PUT", { title: "Applications", revision: 2 });
+    assert.equal((await renamed.json()).resume.name, "Applications");
+    const history = path + "/versions";
+    assert.equal((await send(history, "GET", undefined, USER_TWO)).status, 404);
+    const { versions } = await (await send(history)).json();
+    assert.equal(versions.length, 1);
+    assert.equal(versions[0].layout.template, "classic");
+    const restored = await send(path, "PUT", { ...versions[0], revision: 3 });
+    const { resume } = await restored.json();
+    assert.equal(resume.name, "Applications");
+    assert.equal(resume.draft.personal.fullName, "Ada");
+    assert.equal(resume.layout.template, "classic");
+    const sent = { revision: resume.revision, draft: draft("Ada"), mutationId: "sent" };
+    assert.equal((await send(path, "PUT", sent)).status, 200);
+    const next = { ...sent, draft: draft("Ada after retry"), previousId: "sent", mutationId: "next" };
+    assert.equal((await send(path, "PUT", next)).status, 200);
+    assert.equal((await send(path, "PUT", { ...next, mutationId: "other" })).status, 409);
+    for (let index = 0; index < RESUME_VERSION_LIMIT + 2; index++) {
+      assert.equal((await send(path, "PUT", { draft: draft("Ada " + index) })).status, 200);
+    }
+    assert.equal((await (await send(history)).json()).versions.length, RESUME_VERSION_LIMIT);
+    assert.equal(collection.documents.length, 1);
+    await send(path, "DELETE");
+    assert.equal((await send(history)).status, 404);
+  });
 });
 
 test("history endpoints authenticate, isolate users, retry idempotently, update, and delete", async () => {
