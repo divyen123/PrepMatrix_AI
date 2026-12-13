@@ -176,6 +176,9 @@ body .learning-page .notebook-recall-topics__list button::after {
 
 .notebook-recall-response textarea::placeholder { color: var(--text-muted); }
 .notebook-recall-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.notebook-recall-actions .recall-mic { display: inline-flex; align-items: center; gap: 0.45rem; }
+.notebook-recall-actions .recall-mic[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+.notebook-recall-actions [role="status"] { flex-basis: 100%; font-size: 0.88rem; }
 
 .notebook-recall-reference {
   background: var(--surface-muted);

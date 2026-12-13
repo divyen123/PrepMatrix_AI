@@ -652,6 +652,7 @@ function learningTabPanelProps(activeTab, tabId, viewClassName) {
 }
 
 function StartLearningPage({
+  voiceAssistant,
   academicProfileDataId = "",
   academicLevel = "College",
   academicTrack = "General",
@@ -3722,6 +3723,8 @@ function StartLearningPage({
                 <div className="learning-tab-panels">
                   <div {...learningTabPanelProps(activeTab, "recall", "learning-recall-view")}>
                     <LearningRecallSession
+                      visible={activeTab === "recall"}
+                      voiceAssistant={voiceAssistant}
                       activeSession={activeLearningSession}
                       latestReceipt={latestReceipt}
                       nodes={nodes}

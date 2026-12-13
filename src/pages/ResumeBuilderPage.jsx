@@ -48,7 +48,6 @@ import {
   createResumeItemId,
   getResumeQuota,
   normalizeResumeBuilderState,
-  normalizeResumeDraft,
   validateResumeDraft,
 } from "../utils/resumeBuilder";
 import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
@@ -636,6 +635,8 @@ export default function ResumeBuilderPage({
   academicProfile = {},
   resumeBuilder,
   onResumeBuilderChange,
+  sharingControls = null,
+  sharedStatus = "",
 }) {
   const [activeSection, setActiveSection] = useState("profile");
   const [mobileView, setMobileView] = useState("edit");
@@ -694,7 +695,7 @@ export default function ResumeBuilderPage({
     [resumeAcademicProfile, resumeBuilder]
   );
   const { draft, layout } = builder;
-  const previewDraft = useMemo(() => normalizeResumeDraft(draft), [draft]);
+  const previewDraft = draft;
   const skillsCanonical = draft.skills.map((item) => item.trim()).filter(Boolean).join(", ");
   const [skillsInput, setSkillsInput] = useState(skillsCanonical);
   const skillsInputRef = useRef(skillsCanonical);
@@ -1150,7 +1151,6 @@ export default function ResumeBuilderPage({
       const generatedAt = result?.generation?.generatedAt || new Date().toISOString();
       updateBuilder((current) => ({
         ...current,
-        draft: validation.draft,
         lastGeneratedAt: generatedAt,
         generationTimestamps: Array.isArray(nextQuota?.timestamps)
           ? nextQuota.timestamps
@@ -1230,7 +1230,7 @@ export default function ResumeBuilderPage({
           <h1>Resume Builder</h1>
           <div className="resume-builder-hero__meta">
             <span><ShieldCheck size={14} /> Enabled for {academicProfile.academicTrack || academicProfile.academicLevel || "your profile"}</span>
-            <span><CheckCircle2 size={14} /> Draft saved automatically</span>
+            <span><CheckCircle2 size={14} /> {sharedStatus || "Draft saved automatically"}</span>
           </div>
         </div>
         <div className="resume-quota-card" aria-live="polite">
@@ -1253,6 +1253,7 @@ export default function ResumeBuilderPage({
         </div>
       </header>
 
+      {sharingControls}
       <div className="resume-builder-mobile-switch" aria-label="Resume workspace view">
         <button type="button" className={mobileView === "edit" ? "is-active" : ""} onClick={() => setMobileView("edit")}>
           <PenLine size={16} /> Edit console
@@ -1753,7 +1754,7 @@ export default function ResumeBuilderPage({
               <button
                 aria-label="Start a new resume"
                 className="resume-icon-button resume-preview-new-button"
-                disabled={generating}
+                disabled={generating || Boolean(sharedStatus)}
                 onClick={handleNewResume}
                 title="Start a new resume; saved versions are kept"
                 type="button"
@@ -1793,7 +1794,7 @@ export default function ResumeBuilderPage({
           </div>
           <div className="resume-preview-actions">
             <div>
-              <span><CheckCircle2 size={15} /> Autosaved</span>
+              <span><CheckCircle2 size={15} /> {sharedStatus || "Autosaved"}</span>
               <small>Each export uses one weekly slot.</small>
             </div>
             <button
@@ -1801,7 +1802,7 @@ export default function ResumeBuilderPage({
               aria-expanded={resetConfirmOpen}
               aria-haspopup="dialog"
               className="resume-reset-button"
-              disabled={generating}
+              disabled={generating || Boolean(sharedStatus)}
               onClick={handleReset}
               ref={resetTriggerRef}
               type="button"
@@ -1840,10 +1841,10 @@ export default function ResumeBuilderPage({
 
       <div className="resume-builder-privacy-note">
         <ShieldCheck aria-hidden="true" size={15} />
-        <p><strong>Your draft stays private.</strong> Previewing and editing do not use your weekly limit.</p>
+        <p><strong>{sharedStatus ? "Shared resume." : "Private draft."}</strong> Previewing and editing do not use your weekly limit.</p>
       </div>
 
-      <ResumeHistorySection
+      {!sharedStatus && <ResumeHistorySection
         entries={resumeHistory}
         error={historyError}
         loading={historyLoading}
@@ -1852,7 +1853,7 @@ export default function ResumeBuilderPage({
         onRetry={loadResumeHistory}
         onSelect={openResumeHistoryEntry}
         selectedId={selectedHistoryId}
-      />
+      />}
 
       {notice && (
         <div className={`resume-builder-notice resume-builder-notice--${notice.type}`} role="status" aria-live="polite">

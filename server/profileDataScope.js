@@ -21,6 +21,7 @@ export const PROFILE_SCOPED_OWNED_COLLECTIONS = Object.freeze([
   "questionPapers",
   "answerCoachReports",
   "resumeHistory",
+  "sharedResumes",
   "kidsAttempts",
   "kidsProfileSettings",
   "nearbyCircles",

@@ -214,7 +214,7 @@ const KidsStartLearningPage = lazyRetry(() => import("./pages/KidsStartLearningP
 const SchoolKnowledgePage = lazyRetry(() => import("./pages/SchoolKnowledgePage"));
 const ResourcesPage = lazyRetry(() => import("./pages/ResourcesPage"));
 const SubjectsPage = lazyRetry(() => import("./pages/SubjectsPage"));
-const ResumeBuilderPage = lazyRetry(() => import("./pages/ResumeBuilderPage"));
+const ResumeBuilderPage = lazyRetry(() => import("./pages/ResumeWorkspace"));
 const SettingsPage = lazyRetry(() => import("./pages/SettingsPage"));
 const SettingsProfilePage = lazyRetry(() => import("./pages/SettingsProfilePage"));
 const AcademicProfilesGuidePage = lazyRetry(() => import("./pages/AcademicProfilesGuidePage"));
@@ -3977,6 +3977,7 @@ function App() {
                                 />
                               ) : (
                                 <StartLearningPage
+                                  voiceAssistant={voiceAssistant}
                                   academicProfileDataId={activeAcademicProfileDataId}
                                   academicLevel={academicLevel}
                                   academicTrack={academicTrack}

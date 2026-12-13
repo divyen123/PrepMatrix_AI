@@ -345,6 +345,11 @@ const api = {
     body: JSON.stringify(body),
   }),
   getResumeBuilderStatus: (options = {}) => request("/api/resume-builder/status", options),
+  listSharedResumes: options => request("/api/resume-builder/shared", options),
+  shareResume: (body, options) => request("/api/resume-builder/shared", { ...options, method: "POST", body: JSON.stringify(body) }),
+  syncSharedResume: (id, body, options) => request(`/api/resume-builder/shared/${encodeURIComponent(id)}/sync`, { ...options, method: "POST", body: JSON.stringify(body) }),
+  revokeResumeEditor: (id, options) => request(`/api/resume-builder/shared/${encodeURIComponent(id)}/editor`, { ...options, method: "DELETE" }),
+  inviteResumeEditor: (id, account, options) => request(`/api/resume-builder/shared/${encodeURIComponent(id)}/editor`, { ...options, method: "PUT", body: JSON.stringify({account}) }),
   generateResume: (body = {}, options = {}) => request("/api/resume-builder/generate", {
     ...options,
     method: "POST",

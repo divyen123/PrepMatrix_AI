@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, CheckCircle2, Clock3, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createDashboardChatVoiceCapture } from "../utils/dashboardChatVoiceCapture";
+import { BookOpenCheck, CheckCircle2, Clock3, Mic, RotateCcw, Square } from "lucide-react";
 import { getNotebookRecallCard, getNotebookRecallTopics } from "../utils/notebookRecall";
 import "./LearningRecallSession.css";
 
@@ -21,6 +22,8 @@ function ReferenceSection({ title, items }) {
 }
 
 export default function LearningRecallSession({
+  visible = true,
+  voiceAssistant,
   notebook,
   nodes = [],
   selectedNode,
@@ -44,6 +47,59 @@ export default function LearningRecallSession({
   const [response, setResponse] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const capture = useRef(null);
+  const [listening, setListening] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState("");
+  useEffect(() => {
+    setListening(false);
+    setVoiceMessage("");
+    if (!visible || !sessionActive || revealed) return undefined;
+    const stopWhenHidden = () => {
+      if (document.hidden) capture.current?.finish();
+    };
+    document.addEventListener("visibilitychange", stopWhenHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", stopWhenHidden);
+      const previous = capture.current;
+      capture.current = null;
+      previous?.cancel();
+    };
+  }, [visible, sessionActive, revealed, activeSession?.id, currentNode?.id]);
+
+  const toggleDictation = () => {
+    if (capture.current?.isActive()) {
+      capture.current.finish();
+      return;
+    }
+    const prefix = response && !/\s$/u.test(response) ? response + " " : response;
+    const restoreWake = voiceAssistant?.wakeMode;
+    if (restoreWake) voiceAssistant.pauseWakeMode?.();
+    const voice = createDashboardChatVoiceCapture({
+      onStart: () => {
+        setListening(true);
+        setVoiceMessage("");
+      },
+      onTranscript: (text) => {
+        if (capture.current === voice) setResponse(text ? prefix + text : response);
+      },
+      onError: (message, code) => {
+        setVoiceMessage(code === "not-allowed" || code === "service-not-allowed"
+          ? "Microphone access was denied. You can still type your answer." : message);
+      },
+      onStop: () => {
+        if (capture.current === voice) setListening(false);
+        if (!restoreWake) return;
+        try {
+          if (window.localStorage.getItem("prepmatrix_wake_mode") !== "true") return;
+        } catch {
+          // Keep the existing wake preference when browser storage is restricted.
+        }
+        voiceAssistant.setWakeMode?.(true);
+      },
+    });
+    capture.current = voice;
+    voice.start();
+  };
 
   useEffect(() => {
     setResponse("");
@@ -103,7 +159,7 @@ export default function LearningRecallSession({
 
           {!sessionActive ? (
             <div className="notebook-recall-start">
-              <p>Write your answer first. Your result will update this topic’s mastery map and review schedule.</p>
+              <p>Speak or type your answer, then compare it with your notes.</p>
               <button onClick={() => onStartSession?.(card.id)} type="button">Start recall</button>
             </div>
           ) : (
@@ -111,7 +167,11 @@ export default function LearningRecallSession({
               <label className="notebook-recall-response">
                 <span>Your answer</span>
                 <textarea
-                  onChange={(event) => setResponse(event.target.value)}
+                  onChange={(event) => {
+                    capture.current?.cancel();
+                    setResponse(event.target.value);
+                    setVoiceMessage("");
+                  }}
                   placeholder="Explain the idea in your own words. Add an example if you can."
                   readOnly={revealed}
                   rows={6}
@@ -120,8 +180,19 @@ export default function LearningRecallSession({
               </label>
               {!revealed ? (
                 <div className="notebook-recall-actions">
-                  <button disabled={!response.trim()} onClick={() => setRevealed(true)} type="button">Reveal and compare</button>
-                  <button className="is-secondary" onClick={() => onPauseSession?.(activeSession)} type="button">Pause</button>
+                  <button type="button" className="is-secondary recall-mic" aria-pressed={listening} onClick={toggleDictation}>
+                    {listening ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+                    {listening ? "Stop listening" : "Speak answer"}
+                  </button>
+                  <button disabled={!response.trim()} onClick={() => {
+                    capture.current?.finish();
+                    setRevealed(true);
+                  }} type="button">Reveal and compare</button>
+                  <button className="is-secondary" onClick={() => {
+                    capture.current?.finish();
+                    onPauseSession?.(activeSession);
+                  }} type="button">Pause</button>
+                  {voiceMessage && <span role="status">{voiceMessage}</span>}
                 </div>
               ) : (
                 <div className="notebook-recall-reference">

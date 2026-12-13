@@ -1,5 +1,6 @@
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
 import dotenv from "dotenv";
+import { registerSharedResumeRoutes } from "./sharedResumeRoutes.js";
 import dns from "node:dns";
 import express from "express";
 import cors from "cors";
@@ -343,6 +344,8 @@ async function getDb() {
         ),
         db.collection(RESUME_GENERATION_LOCKS_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection(RESUME_HISTORY_COLLECTION).createIndex({ userId: 1, academicProfileId: 1, updatedAt: -1, _id: -1 }),
+        db.collection("sharedResumes").createIndex({ userId: 1, academicProfileId: 1 }),
+        db.collection("sharedResumes").createIndex({ "editor.id": 1 }, { sparse: true }),
         db.collection("scheduledReminderDeliveries").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection("scheduledReminderDeliveries").createIndex({ userId: 1, academicProfileId: 1, expiresAt: 1 }),
         db.collection("questionPapers").createIndex({ userId: 1, academicProfileId: 1, createdAt: -1 }),
@@ -1279,6 +1282,8 @@ app.delete("/api/auth/account", requireAuth(async (req, res) => {
         db.collection(ACADEMIC_PROFILE_DELETION_TOMBSTONES_COLLECTION).deleteMany({ userId }),
         db.collection("worktrees").deleteMany({ userId }),
         db.collection("chatSessions").deleteMany({ userId }),
+        db.collection("sharedResumes").deleteMany({ userId }),
+        db.collection("sharedResumes").updateMany({ "editor.id": userId }, { $unset: { editor: "", "seen.editor": "" } }),
         db.collection("exams").deleteMany({ userId }),
         db.collection(LEARNING_NOTEBOOKS_COLLECTION).deleteMany({ userId }),
         db.collection(CODE_MATRIX_WORKSPACES_COLLECTION).deleteMany({ userId }),
@@ -1902,6 +1907,7 @@ registerAppUsageRoutes(app, {
   withAccountWriteFence,
 });
 
+registerSharedResumeRoutes(app, { getDb, requireAuth });
 registerResumeBuilderRoutes(app, {
   getDb,
   requireAuth,

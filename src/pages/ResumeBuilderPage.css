@@ -1,5 +1,24 @@
 @import "./ResumePaper.css";
 
+.resume-sharing {
+  background: var(--surface, #182234);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+.resume-sharing summary { cursor: pointer; font-weight: 600; }
+.resume-sharing form, section.resume-sharing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.resume-sharing form { margin-block: 14px; align-items: end; }
+.resume-sharing label { display: grid; gap: 4px; }
+.resume-sharing input { padding: 8px; max-width: 100%; }
+.resume-sharing a { display: inline-block; margin-inline-end: 12px; color: var(--text); text-decoration: underline; }
+
 .resume-builder-page {
   --resume-border: color-mix(in srgb, var(--border, #8491a8) 72%, transparent);
   --resume-panel: color-mix(in srgb, var(--surface, #182234) 94%, transparent);
