@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ExternalLink, GripVertical, Maximize2, Minus, Play, X } from "lucide-react";
+import { ChevronDown, ExternalLink, GripVertical, Maximize2, Minus, Play, RotateCcw, X } from "lucide-react";
 import api from "../utils/apiClient.js";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock.js";
+import { lectureEmbedUrl, trackLecturePlayback } from "../utils/lecturePlayback.js";
 import { readLecturePlayerLayout, saveLecturePlayerLayout } from "../utils/lecturePlayerLayout.js";
 import { LECTURE_LANGUAGES, lectureQuery, validYoutubeId, youtubeSearchUrl } from "../utils/notebookLectures.js";
 import "./NotebookLectures.css";
@@ -12,9 +13,17 @@ const PLAYER_MARGIN = 12;
 
 export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) {
   const ref = useRef(null);
+  const frame = useRef(null);
+  // Read the start time once. Updating the iframe URL while watching would restart it.
+  const [embedUrl] = useState(() => lectureEmbedUrl(profile, video.id, window.location.origin));
+  const [startOver, setStartOver] = useState(null);
   const drag = useRef(null);
   const previousBounds = useRef(null);
   const toggleLabel = minimized ? "Restore video" : "Minimize video";
+
+  useLayoutEffect(() => trackLecturePlayback(frame.current, profile, video.id, {
+    onStalled: (restart) => setStartOver(() => restart),
+  }), [profile, video.id]);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -127,12 +136,18 @@ export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) 
       <div className="notebook-lecture-player-heading" {...dragHandlers}>
         {minimized && <GripVertical size={16} aria-hidden="true" />}
         <strong>{video.title}</strong>
+        {startOver && (
+          <button type="button" className="notebook-lecture-restart" aria-label="Start over"
+            title="Play from the beginning" onClick={startOver}>
+            <RotateCcw size={16} aria-hidden="true" />{!minimized && "Start over"}
+          </button>
+        )}
         <button type="button" aria-label={toggleLabel} title={toggleLabel} onClick={toggleSize}>
           {minimized ? <Maximize2 size={16} aria-hidden="true" /> : <Minus size={19} aria-hidden="true" />}
         </button>
         <button type="button" aria-label="Close video" onClick={dismiss}><X size={19} aria-hidden="true" /></button>
       </div>
-      <iframe title={video.title} src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`}
+      <iframe ref={frame} title={video.title} src={embedUrl}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin" />
       {minimized && ["nw", "ne", "se", "sw"].map((corner) => (

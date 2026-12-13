@@ -214,6 +214,15 @@ body .notebook-lecture-player .notebook-lecture-player-heading button {
   cursor: pointer;
 }
 
+body .notebook-lecture-player:not(.is-minimized) .notebook-lecture-player-heading button.notebook-lecture-restart {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 10px;
+  border-radius: 18px;
+  font-size: 0.8rem;
+}
+
 .notebook-lecture-player button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
