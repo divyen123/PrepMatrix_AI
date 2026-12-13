@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { createServer } from "vite";
 import { normalizeResumeDraft, normalizeResumeLayout } from "../utils/resumeBuilder.js";
 
@@ -10,7 +11,7 @@ const pageSource = readFileSync(new URL("./ResumeBuilderPage.jsx", import.meta.u
 const stylesheet = readFileSync(new URL("./ResumeBuilderPage.css", import.meta.url), "utf8");
 const paperStyles = readFileSync(new URL("./ResumePaper.css", import.meta.url), "utf8");
 
-test("renders New beside the full-screen preview control", async () => {
+test("renders the Share popover between New and Analyze in the live preview toolbar", async () => {
   const vite = await createServer({
     appType: "custom",
     logLevel: "silent",
@@ -18,27 +19,32 @@ test("renders New beside the full-screen preview control", async () => {
   });
 
   try {
-    const { default: ResumeBuilderPage } = await vite.ssrLoadModule(
-      "/src/pages/ResumeBuilderPage.jsx",
+    const { default: ResumeWorkspace } = await vite.ssrLoadModule(
+      "/src/pages/ResumeWorkspace.jsx",
     );
-    const markup = renderToStaticMarkup(React.createElement(ResumeBuilderPage, {
+    const workspace = React.createElement(ResumeWorkspace, {
       academicProfile: { academicTrack: "Engineering & Technology" },
       resumeBuilder: {},
       userProfile: { email: "learner@example.com", username: "Learner" },
-    }));
+    });
+    const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null, workspace));
     const toolbar = markup.match(
-      /<div class="resume-preview-panel__tools">([\s\S]*?)<\/div>/u,
+      /<div class="resume-preview-panel__tools">([\s\S]*?)<\/header>/u,
     )?.[1] || "";
 
     assert.match(toolbar, /aria-label="Start a new resume"/u);
     assert.match(toolbar, />New<\/span>/u);
+    assert.match(toolbar, />Share<\/span>/u);
+    assert.match(toolbar, /role="dialog"[^>]*popover="auto"/u);
+    assert.match(toolbar, /Create shared copy/u);
     assert.match(toolbar, /resume-preview-analyze-button/u);
     assert.match(toolbar, />Analyze<\/span>/u);
     assert.match(toolbar, /aria-label="Open full screen resume preview"/u);
     assert.ok(
-      toolbar.indexOf("Start a new resume") < toolbar.indexOf("Analyze")
+      toolbar.indexOf("Start a new resume") < toolbar.indexOf(">Share</span>")
+        && toolbar.indexOf(">Share</span>") < toolbar.indexOf("Analyze")
         && toolbar.indexOf("Analyze") < toolbar.indexOf("Open full screen resume preview"),
-      "Analyze should sit between New and the full-screen control",
+      "Expected New, Share, Analyze, then full screen",
     );
   } finally {
     await vite.close();

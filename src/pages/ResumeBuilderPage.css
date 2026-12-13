@@ -1,23 +1,17 @@
 @import "./ResumePaper.css";
 
 .resume-sharing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   background: var(--surface, #182234);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 14px 18px;
 }
-.resume-sharing summary { cursor: pointer; font-weight: 600; }
-.resume-sharing form, section.resume-sharing {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.resume-sharing form { margin-block: 14px; align-items: end; }
-.resume-sharing label { display: grid; gap: 4px; }
-.resume-sharing input { padding: 8px; max-width: 100%; }
-.resume-sharing a { display: inline-block; margin-inline-end: 12px; color: var(--text); text-decoration: underline; }
+.resume-sharing a { color: var(--text); text-decoration: underline; }
 
 .resume-builder-page {
   --resume-border: color-mix(in srgb, var(--border, #8491a8) 72%, transparent);
@@ -1489,6 +1483,7 @@ body.dark .resume-choice-list label.is-selected .resume-choice-list__copy strong
 
 .resume-preview-panel__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1505,7 +1500,9 @@ body.dark .resume-choice-list label.is-selected .resume-choice-list__copy strong
 
 .resume-preview-panel__tools {
   display: flex;
-  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 }
@@ -1526,11 +1523,125 @@ body.dark .resume-choice-list label.is-selected .resume-choice-list__copy strong
 }
 
 .resume-builder-page .resume-preview-new-button:hover:not(:disabled),
+.resume-builder-page .resume-preview-new-button[aria-expanded="true"],
 .resume-builder-page .resume-preview-new-button:focus-visible {
   color: var(--text, #eef3fb);
   background: color-mix(in srgb, var(--resume-accent-ui) 10%, var(--resume-panel-strong));
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--resume-accent-ui) 18%, transparent);
+}
+
+.resume-builder-page .resume-share-popover {
+  position: fixed;
+  inset: auto;
+  gap: 10px;
+  width: min(300px, calc(100vw - 24px));
+  max-height: min(360px, calc(100dvh - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--resume-border);
+  border-radius: 15px;
+  color: var(--text);
+  background: var(--bg-secondary, var(--resume-panel-strong));
+  box-shadow: 0 14px 40px rgb(0 0 0 / 24%);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(-5px);
+  transition: opacity 170ms ease, transform 170ms ease,
+    display 170ms allow-discrete, overlay 170ms allow-discrete;
+}
+
+.resume-builder-page .resume-share-popover:popover-open {
+  display: grid;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@starting-style {
+  .resume-builder-page .resume-share-popover:popover-open {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+.resume-share-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.resume-builder-page .resume-share-heading button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--resume-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+.resume-share-popover form,
+.resume-share-popover label,
+.resume-share-list {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.resume-share-popover .resume-field__control {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+}
+
+.resume-builder-page .resume-share-action,
+.resume-builder-page .resume-share-revoke {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--resume-border);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 0.76rem;
+  background: color-mix(in srgb, var(--resume-accent-ui) 14%, var(--resume-panel-strong));
+}
+
+.resume-builder-page .resume-share-revoke {
+  background: transparent;
+  color: var(--resume-muted);
+}
+
+.resume-share-popover p {
+  margin: 0;
+  color: var(--resume-muted);
+}
+
+.resume-share-list {
+  padding-top: 10px;
+  border-top: 1px solid var(--resume-border);
+  gap: 3px;
+}
+
+.resume-share-popover a {
+  padding: 6px;
+  color: var(--text);
+  border-radius: 7px;
+}
+
+.resume-share-popover a:hover,
+.resume-share-heading button:hover {
+  background: var(--resume-soft);
 }
 
 .resume-builder-page .resume-preview-expand-button {
@@ -2380,6 +2491,18 @@ body.has-bg-image .resume-preview-fullscreen-backdrop {
 }
 
 @media (max-width: 460px) {
+  .resume-preview-panel__header {
+    padding-inline: 12px;
+  }
+
+  .resume-preview-panel__tools {
+    gap: 5px;
+  }
+
+  .resume-builder-page .resume-preview-new-button {
+    padding-inline: 8px !important;
+  }
+
   .resume-builder-hero {
     grid-template-columns: 1fr;
   }

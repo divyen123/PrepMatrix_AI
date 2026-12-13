@@ -1253,7 +1253,6 @@ export default function ResumeBuilderPage({
         </div>
       </header>
 
-      {sharingControls}
       <div className="resume-builder-mobile-switch" aria-label="Resume workspace view">
         <button type="button" className={mobileView === "edit" ? "is-active" : ""} onClick={() => setMobileView("edit")}>
           <PenLine size={16} /> Edit console
@@ -1762,6 +1761,7 @@ export default function ResumeBuilderPage({
                 <Plus aria-hidden="true" size={15} />
                 <span>New</span>
               </button>
+              {sharingControls}
               <button
                 aria-controls={analyzerOpen ? "resume-analyzer-dialog" : undefined}
                 aria-expanded={analyzerOpen}

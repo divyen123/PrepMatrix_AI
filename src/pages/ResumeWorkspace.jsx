@@ -1,10 +1,101 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Link2, Share2, UserPlus, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../utils/apiClient.js";
+import { getMaterialSearchPopoverPosition as getPopoverPosition } from "../utils/materialSearchPopover.js";
 import { connectSharedResume } from "../utils/resumeSync.js";
 import ResumeBuilderPage from "./ResumeBuilderPage.jsx";
 
 const documentUrl = (id) => "/resume-builder?shared=" + encodeURIComponent(id);
+
+function SharePopover({ title, children }) {
+  const id = useId();
+  const triggerRef = useRef(null);
+  const popupRef = useRef(null);
+  const [open, setOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const popup = popupRef.current;
+    const trigger = triggerRef.current;
+    const viewport = window.visualViewport;
+    const position = () => {
+      const anchor = trigger.getBoundingClientRect();
+      if (!anchor.width || anchor.bottom < 0 || anchor.top > window.innerHeight) {
+        popup.hidePopover();
+        return;
+      }
+      const { width, height } = popup.getBoundingClientRect();
+      // The desktop workspace uses CSS zoom, while the top layer uses viewport coordinates.
+      const zoom = width / popup.offsetWidth || 1;
+      const { left, top } = getPopoverPosition({
+        anchorRect: { top: anchor.top, bottom: anchor.bottom, left: anchor.left + (anchor.width - width) / 2 },
+        width, height,
+        viewportWidth: viewport?.width || window.innerWidth,
+        viewportHeight: viewport?.height || window.innerHeight,
+        viewportLeft: viewport?.offsetLeft,
+        viewportTop: viewport?.offsetTop,
+      });
+      popup.style.left = `${left / zoom}px`;
+      popup.style.top = `${top / zoom}px`;
+    };
+    const dismissOnTabOut = (event) => {
+      if (!popup.contains(event.target) && !trigger.contains(event.target)) popup.hidePopover();
+    };
+    position();
+    popup.querySelector("form input, .resume-share-action")?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(position);
+    observer.observe(popup);
+    observer.observe(trigger);
+    document.addEventListener("focusin", dismissOnTabOut);
+    document.addEventListener("scroll", position, true);
+    window.addEventListener("resize", position);
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", dismissOnTabOut);
+      document.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", position);
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        className="resume-icon-button resume-preview-new-button"
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={id}
+        popoverTarget={id}
+        ref={triggerRef}
+      >
+        <Share2 aria-hidden="true" size={15} />
+        <span>Share</span>
+      </button>
+      <section
+        className="resume-share-popover"
+        id={id}
+        ref={popupRef}
+        role="dialog"
+        aria-labelledby={`${id}-title`}
+        popover="auto"
+        onToggle={(event) => setOpen(event.currentTarget.matches(":popover-open"))}
+      >
+        <div className="resume-share-heading">
+          <strong id={`${id}-title`}>{title}</strong>
+          <button type="button" aria-label="Close sharing" popoverTarget={id} popoverTargetAction="hide">
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+        {children}
+      </section>
+    </>
+  );
+}
 
 // A controlled input moves its caret to the end when React replaces its value.
 // Keep the selection attached to the unchanged text before or after a peer's edit.
@@ -66,31 +157,31 @@ function PersonalResume(props) {
     <ResumeBuilderPage
       {...props}
       sharingControls={
-        <details className="resume-sharing">
-          <summary>
-            Share resume{documents.length ? ` · Shared resumes (${documents.length})` : ""}
-          </summary>
+        <SharePopover title="Invite an editor">
           <form onSubmit={invite}>
-            <label>
-              Invite an editor
-              <input
-                required
-                value={account}
-                onChange={(event) => setAccount(event.target.value)}
-                placeholder="Friend’s PrepMatrix email"
-              />
-            </label>
-            <button disabled={busy} type="submit">
+            <input
+              className="resume-field__control"
+              aria-label="Friend’s PrepMatrix email"
+              required
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              placeholder="Friend’s PrepMatrix email"
+            />
+            <button className="resume-share-action" disabled={busy} type="submit">
+              <UserPlus size={15} aria-hidden="true" />
               {busy ? "Creating…" : "Create shared copy"}
             </button>
           </form>
           {error && <p role="alert">{error}</p>}
-          {documents.map((item) => (
-            <Link key={item.id} to={documentUrl(item.id)}>
-              {item.name}
-            </Link>
-          ))}
-        </details>
+          {documents.length > 0 && (
+            <div className="resume-share-list">
+              <strong>Shared resumes ({documents.length})</strong>
+              {documents.map((item) => (
+                <Link key={item.id} to={documentUrl(item.id)}>{item.name}</Link>
+              ))}
+            </div>
+          )}
+        </SharePopover>
       }
     />
   );
@@ -175,22 +266,23 @@ function SharedResume({ id, ...props }) {
       onResumeBuilderChange={(change) => connection.current.edit(change)}
       sharedStatus={status}
       sharingControls={
-        <section className="resume-sharing" aria-label="Sharing">
-          <strong>Shared resume</strong>
-          {access.online && <span>{access.online} is here</span>}
-          <button type="button" onClick={copy}>
+        <SharePopover title="Shared resume">
+          {access.online && <p>{access.online} is here</p>}
+          <button className="resume-share-action" type="button" onClick={copy}>
+            <Link2 size={15} aria-hidden="true" />
             Copy editing link
           </button>
           {copyFallback && (
             <input
               aria-label="Editing link"
+              className="resume-field__control"
               value={url}
               readOnly
               onFocus={(event) => event.target.select()}
             />
           )}
           {access.isOwner && access.editor && (
-            <button type="button" onClick={revoke}>
+            <button type="button" className="resume-share-revoke" onClick={revoke}>
               Remove access for {access.editor}
             </button>
           )}
@@ -213,18 +305,19 @@ function SharedResume({ id, ...props }) {
               <label>
                 Invite an editor
                 <input
+                  className="resume-field__control"
                   required
                   value={invitee}
                   placeholder="Friend’s PrepMatrix email"
                   onChange={(event) => setInvitee(event.target.value)}
                 />
               </label>
-              <button type="submit">Invite editor</button>
+              <button className="resume-share-action" type="submit">Invite editor</button>
             </form>
           )}
           {back}
           {message && <p role="status">{message}</p>}
-        </section>
+        </SharePopover>
       }
     />
   );
