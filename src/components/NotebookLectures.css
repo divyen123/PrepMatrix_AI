@@ -187,12 +187,13 @@ body .notebook-lectures button.notebook-lecture {
 .notebook-lecture-player-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 12px 14px 12px 18px;
 }
 
 .notebook-lecture-player-heading strong {
+  flex: 1;
+  min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -203,11 +204,19 @@ body .notebook-lectures button.notebook-lecture {
 }
 
 body .notebook-lecture-player .notebook-lecture-player-heading button {
+  display: grid;
+  place-items: center;
   flex: none;
   width: 36px;
   height: 36px;
   padding: 0;
   border-radius: 50%;
+  cursor: pointer;
+}
+
+.notebook-lecture-player button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .notebook-lecture-player iframe {
@@ -218,6 +227,48 @@ body .notebook-lecture-player .notebook-lecture-player-heading button {
   border: none;
   background: black;
 }
+
+.notebook-lecture-player.is-minimized {
+  --player-width: min(358px, 78%, 100% - 24px);
+  --player-header: 46px;
+  --player-height: calc(var(--player-header) + 200px + 2px);
+  --player-bottom: max(12px, env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 1000;
+  /* Keep pointer coordinates in viewport pixels even with the desktop UI scale. */
+  zoom: var(--app-ui-scale-inverse, 1);
+  box-sizing: border-box;
+  width: var(--player-width);
+  height: var(--player-height);
+  max-width: none;
+  overflow: auto;
+  margin: 0;
+  inset: auto;
+  left: clamp(12px, var(--player-left, 100%), 100% - var(--player-width) - 12px);
+  top: clamp(12px, var(--player-top, 100%), 100dvh - var(--player-height) - var(--player-bottom));
+  border-radius: 12px;
+}
+
+.notebook-lecture-player.is-minimized .notebook-lecture-player-heading {
+  height: var(--player-header);
+  padding: 0 6px 0 10px;
+  gap: 5px;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.notebook-lecture-player.is-minimized .notebook-lecture-player-heading:active { cursor: grabbing; }
+.notebook-lecture-player-heading > svg { color: var(--text-muted); }
+
+.notebook-lecture-player.is-minimized strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.81rem;
+}
+
+.notebook-lecture-player.is-minimized iframe { height: 200px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .notebook-lecture-player[open],

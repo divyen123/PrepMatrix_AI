@@ -1,19 +1,59 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ExternalLink, Play, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ExternalLink, GripVertical, Maximize2, Minus, Play, X } from "lucide-react";
 import api from "../utils/apiClient.js";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock.js";
 import { LECTURE_LANGUAGES, lectureQuery, validYoutubeId, youtubeSearchUrl } from "../utils/notebookLectures.js";
 import "./NotebookLectures.css";
 
-function LecturePlayer({ video, onClose }) {
+export function LecturePlayer({ video, minimized, onToggle, onClose }) {
   const ref = useRef(null);
+  const drag = useRef(null);
+  const previousBounds = useRef(null);
+  const toggleLabel = minimized ? "Restore video" : "Minimize video";
 
   useLayoutEffect(() => {
     const dialog = ref.current;
-    dialog.showModal();
-    const release = acquireDocumentScrollLock();
-    return () => { dialog.close(); release(); };
-  }, []);
+    // Change the dialog's modality in place so YouTube keeps the same playback session.
+    if (minimized) dialog.show();
+    else dialog.showModal();
+    const release = minimized ? null : acquireDocumentScrollLock();
+    const from = previousBounds.current;
+    previousBounds.current = null;
+    if (from && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const to = dialog.getBoundingClientRect();
+      // Percentages keep the movement accurate at both notebook and floating window zoom levels.
+      const x = (from.left - to.left) / to.width * 100;
+      const y = (from.top - to.top) / to.height * 100;
+      dialog.animate([
+        { transformOrigin: "top left", transform: `translate(${x}%, ${y}%) scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transformOrigin: "top left", transform: "none" },
+      ], { duration: 220, easing: "ease-out" });
+    }
+    return () => {
+      dialog.close();
+      release?.();
+    };
+  }, [minimized]);
+
+  function toggleSize() {
+    previousBounds.current = ref.current.getBoundingClientRect();
+    onToggle();
+  }
+
+  function startDrag(event) {
+    if (!minimized || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+    const bounds = ref.current.getBoundingClientRect();
+    drag.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function movePlayer(event) {
+    if (!drag.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const dialog = ref.current;
+    dialog.style.setProperty("--player-left", `${event.clientX - drag.current.x}px`);
+    dialog.style.setProperty("--player-top", `${event.clientY - drag.current.y}px`);
+  }
 
   async function dismiss() {
     const dialog = ref.current;
@@ -24,46 +64,50 @@ function LecturePlayer({ video, onClose }) {
     if (dialog.open) onClose();
   }
 
-  return (
-    <dialog ref={ref} className="notebook-lecture-player" role="dialog" aria-modal="true" aria-label={video.title}
+  return createPortal(
+    <dialog ref={ref} className={`notebook-lecture-player${minimized ? " is-minimized" : ""}`}
+      role="dialog" aria-modal={!minimized} aria-label={video.title}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
-      <div className="notebook-lecture-player-heading">
+      onKeyDown={(event) => { if (minimized && event.key === "Escape") dismiss(); }}
+      onClick={(event) => { if (!minimized && event.target === event.currentTarget) dismiss(); }}>
+      <div className="notebook-lecture-player-heading" onPointerDown={startDrag} onPointerMove={movePlayer}
+        onLostPointerCapture={() => { drag.current = null; }}>
+        {minimized && <GripVertical size={16} aria-hidden="true" />}
         <strong>{video.title}</strong>
+        <button type="button" aria-label={toggleLabel} title={toggleLabel} onClick={toggleSize}>
+          {minimized ? <Maximize2 size={16} aria-hidden="true" /> : <Minus size={19} aria-hidden="true" />}
+        </button>
         <button type="button" aria-label="Close video" onClick={dismiss}><X size={19} aria-hidden="true" /></button>
       </div>
       <iframe title={video.title} src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin" />
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 
-function LectureCard({ video }) {
+function LectureCard({ video, onPlay }) {
   const [missingImage, setMissingImage] = useState(false);
-  const [playing, setPlaying] = useState(false);
   return (
-    <>
-      <button type="button" className="notebook-lecture" aria-haspopup="dialog" aria-label={`Play ${video.title}`}
-        title={video.title} onClick={() => setPlaying(true)}>
-        <span className="notebook-lecture-cover">
-          {missingImage ? <Play size={20} aria-hidden="true" /> : (
-            <img src={`https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`} alt="" width="320" height="180"
-              loading="lazy" referrerPolicy="no-referrer" onError={() => setMissingImage(true)} />
-          )}
-          <span>{video.duration}</span>
-        </span>
-        <span className="notebook-lecture-info">
-          <strong>{video.title}</strong>
-          <small>{video.channel}</small>
-        </span>
-      </button>
-      {playing && <LecturePlayer video={video} onClose={() => setPlaying(false)} />}
-    </>
+    <button type="button" className="notebook-lecture" aria-haspopup="dialog" aria-label={`Play ${video.title}`}
+      title={video.title} onClick={() => onPlay(video)}>
+      <span className="notebook-lecture-cover">
+        {missingImage ? <Play size={20} aria-hidden="true" /> : (
+          <img src={`https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`} alt="" width="320" height="180"
+            loading="lazy" referrerPolicy="no-referrer" onError={() => setMissingImage(true)} />
+        )}
+        <span>{video.duration}</span>
+      </span>
+      <span className="notebook-lecture-info">
+        <strong>{video.title}</strong>
+        <small>{video.channel}</small>
+      </span>
+    </button>
   );
 }
 
-function LectureResults({ profile, notebookId, topic, language, visible }) {
+function LectureResults({ profile, notebookId, topic, language, visible, onPlay }) {
   const container = useRef(null);
   const [videos, setVideos] = useState(null);
   const query = lectureQuery(topic.title, topic.subjectName, language);
@@ -98,7 +142,7 @@ function LectureResults({ profile, notebookId, topic, language, visible }) {
   return (
     <div className="notebook-lecture-results" ref={container} aria-live="polite" aria-busy={!videos}>
       {!videos && <span className="notebook-lecture-loading">Finding {LECTURE_LANGUAGES[language]} lectures…</span>}
-      {visible && videos?.map((video) => <LectureCard key={video.id} video={video} />)}
+      {visible && videos?.map((video) => <LectureCard key={video.id} video={video} onPlay={onPlay} />)}
       {videos && videos.length < 2 && (
         <a className="notebook-lecture-search" href={youtubeSearchUrl(query).href} target="_blank" rel="noopener noreferrer">
           Search YouTube for {LECTURE_LANGUAGES[language]} lectures <ExternalLink size={14} aria-hidden="true" />
@@ -108,7 +152,7 @@ function LectureResults({ profile, notebookId, topic, language, visible }) {
   );
 }
 
-export default function NotebookLectures({ profile, notebookId, topic, language, onLanguage, visible }) {
+export default function NotebookLectures({ profile, notebookId, topic, language, onLanguage, visible, onPlay }) {
   return (
     <aside className="notebook-lectures" aria-label={`YouTube lectures for ${topic.title}`}>
       <div className="notebook-lectures-heading">
@@ -122,7 +166,7 @@ export default function NotebookLectures({ profile, notebookId, topic, language,
         </label>
       </div>
       <LectureResults key={`${profile}/${notebookId}/${topic.id}/${language}`}
-        profile={profile} notebookId={notebookId} topic={topic} language={language} visible={visible} />
+        profile={profile} notebookId={notebookId} topic={topic} language={language} visible={visible} onPlay={onPlay} />
     </aside>
   );
 }

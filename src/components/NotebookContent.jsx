@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, CalendarPlus, Save, Target } from "lucide-react";
-import NotebookLectures from "./NotebookLectures.jsx";
+import NotebookLectures, { LecturePlayer } from "./NotebookLectures.jsx";
 import { getRevisedNoteTopicIds } from "../utils/learningRevisedNoteActions.js";
 
 function Paragraphs({ text }) {
@@ -14,6 +14,11 @@ function Points({ title, values }) {
 
 export default function NotebookContent({ notebook, academicProfileDataId, visible = true, completionByTopic, onComplete, onPlanner, onSave, onRecall, isSaving }) {
   const [language, setLanguage] = useState("en");
+  const [player, setPlayer] = useState(null);
+  const notebookKey = `${academicProfileDataId}/${notebook.id}`;
+  // The notebook tabs stay mounted when hidden. Leave no hidden audio or stale player behind.
+  if (player && (!visible || player.notebookKey !== notebookKey)) setPlayer(null);
+  const playLecture = (video) => setPlayer({ video, notebookKey, minimized: false });
   const topics = (notebook.chapters || []).flatMap((chapter) => (chapter.topics || []).map((topic) => ({ ...topic, chapterName: chapter.title, subjectName: notebook.subjectName, type: "topic" })));
   const savedNotes = (notebook.revisedNotes || []).map((note) => ({ note, topicIds: getRevisedNoteTopicIds(note, notebook) }));
   const standaloneNotes = savedNotes.filter(({ topicIds }) => topicIds.length !== 1);
@@ -40,7 +45,7 @@ export default function NotebookContent({ notebook, academicProfileDataId, visib
             </div>
           )}
           <NotebookLectures profile={academicProfileDataId} notebookId={notebook.id} topic={topic}
-            language={language} onLanguage={setLanguage} visible={visible} />
+            language={language} onLanguage={setLanguage} visible={visible} onPlay={playLecture} />
         </div>
         <footer><button onClick={() => onRecall(topic)} type="button"><Target size={15} />Recall</button><button onClick={() => onPlanner(topic)} type="button"><CalendarPlus size={15} />Add to planner</button><button disabled={isSaving(topic)} onClick={() => onSave(topic)} type="button"><Save size={15} />{isSaving(topic) ? "Saving…" : "Save to Notes"}</button></footer>
       </article>;
@@ -48,5 +53,7 @@ export default function NotebookContent({ notebook, academicProfileDataId, visib
     {!topics.length && <p className="learning-section-empty">No topic content is available for this notebook.</p>}
     {standaloneNotes.length > 0 && <section className="notebook-content-questions"><h3>Saved notes</h3>{standaloneNotes.map(({ note }, index) => <article key={note.id || index}><h4>{note.title || "Study notes"}</h4><Paragraphs text={note.content} /><Points title="Key points" values={note.keyPoints} /><Points title="Revision cues" values={note.revisionTips} /></article>)}</section>}
     {notebook.importantQuestions?.length > 0 && <section className="notebook-content-questions"><h3>Practice with explanations</h3>{notebook.importantQuestions.map((question) => <article key={question.id}><h4>{question.question}</h4><Paragraphs text={question.answer} /></article>)}</section>}
+    {player && <LecturePlayer key={player.video.id} video={player.video} minimized={player.minimized}
+      onToggle={() => setPlayer({ ...player, minimized: !player.minimized })} onClose={() => setPlayer(null)} />}
   </div>;
 }
