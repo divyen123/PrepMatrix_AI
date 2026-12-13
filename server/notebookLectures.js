@@ -29,6 +29,7 @@ async function apiVideos(query, language, key, request) {
   }
   const results = await list("search", {
     part: "snippet", type: "video", q: query, relevanceLanguage: language,
+    videoEmbeddable: "true", videoSyndicated: "true",
     safeSearch: "strict", maxResults: "12", fields: "items(id/videoId)",
   });
   const ids = results.map((item) => item.id?.videoId).filter(validYoutubeId);

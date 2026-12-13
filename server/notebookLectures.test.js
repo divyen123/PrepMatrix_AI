@@ -59,12 +59,14 @@ test("public lecture search coalesces lookups and caches each language separatel
   assert.equal(lectureQuery("Stack", "DSA", "fr"), "");
 });
 
-test("configured search uses the requested language and checks the video's audio track", async () => {
+test("configured search requests embeddable lectures and checks the video's audio language", async () => {
   const find = createLectureFinder({ apiKey: "test", fetchImpl: async (url, options) => {
     assert.equal(options.headers["X-Goog-Api-Key"], "test");
     assert.equal(url.hostname, "www.googleapis.com");
     if (url.pathname.endsWith("/search")) {
       assert.equal(url.searchParams.get("relevanceLanguage"), "hi");
+      assert.equal(url.searchParams.get("videoEmbeddable"), "true");
+      assert.equal(url.searchParams.get("videoSyndicated"), "true");
       return Response.json({ items: [{ id: { videoId: "a1234567890" } }] });
     }
     return Response.json({ items: [{
