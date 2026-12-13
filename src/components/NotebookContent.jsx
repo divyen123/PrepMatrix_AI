@@ -53,7 +53,7 @@ export default function NotebookContent({ notebook, academicProfileDataId, visib
     {!topics.length && <p className="learning-section-empty">No topic content is available for this notebook.</p>}
     {standaloneNotes.length > 0 && <section className="notebook-content-questions"><h3>Saved notes</h3>{standaloneNotes.map(({ note }, index) => <article key={note.id || index}><h4>{note.title || "Study notes"}</h4><Paragraphs text={note.content} /><Points title="Key points" values={note.keyPoints} /><Points title="Revision cues" values={note.revisionTips} /></article>)}</section>}
     {notebook.importantQuestions?.length > 0 && <section className="notebook-content-questions"><h3>Practice with explanations</h3>{notebook.importantQuestions.map((question) => <article key={question.id}><h4>{question.question}</h4><Paragraphs text={question.answer} /></article>)}</section>}
-    {player && <LecturePlayer key={player.video.id} video={player.video} minimized={player.minimized}
+    {player && <LecturePlayer key={player.video.id} profile={academicProfileDataId} video={player.video} minimized={player.minimized}
       onToggle={() => setPlayer({ ...player, minimized: !player.minimized })} onClose={() => setPlayer(null)} />}
   </div>;
 }

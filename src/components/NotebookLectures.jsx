@@ -3,13 +3,14 @@ import { createPortal } from "react-dom";
 import { ChevronDown, ExternalLink, GripVertical, Maximize2, Minus, Play, X } from "lucide-react";
 import api from "../utils/apiClient.js";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock.js";
+import { readLecturePlayerLayout, saveLecturePlayerLayout } from "../utils/lecturePlayerLayout.js";
 import { LECTURE_LANGUAGES, lectureQuery, validYoutubeId, youtubeSearchUrl } from "../utils/notebookLectures.js";
 import "./NotebookLectures.css";
 
 const VIDEO_RATIO = 16 / 9;
 const PLAYER_MARGIN = 12;
 
-export function LecturePlayer({ video, minimized, onToggle, onClose }) {
+export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) {
   const ref = useRef(null);
   const drag = useRef(null);
   const previousBounds = useRef(null);
@@ -18,8 +19,15 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
   useLayoutEffect(() => {
     const dialog = ref.current;
     // Change the dialog's modality in place so YouTube keeps the same playback session.
-    if (minimized) dialog.show();
-    else dialog.showModal();
+    if (minimized) {
+      const saved = readLecturePlayerLayout(profile);
+      if (saved) {
+        dialog.style.setProperty("--player-size", `${saved.width}px`);
+        dialog.style.setProperty("--player-left", `${saved.left}px`);
+        dialog.style.setProperty("--player-top", `${saved.top}px`);
+      }
+      dialog.show();
+    } else dialog.showModal();
     const release = minimized ? null : acquireDocumentScrollLock();
     const from = previousBounds.current;
     previousBounds.current = null;
@@ -37,7 +45,7 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
       dialog.close();
       release?.();
     };
-  }, [minimized]);
+  }, [minimized, profile]);
 
   function toggleSize() {
     previousBounds.current = ref.current.getBoundingClientRect();
@@ -71,6 +79,7 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
     const dialog = ref.current;
     const dx = event.clientX - x;
     const dy = event.clientY - y;
+    if (dx || dy) drag.current.moved = true;
     if (!corner) {
       dialog.style.setProperty("--player-left", `${bounds.left + dx}px`);
       dialog.style.setProperty("--player-top", `${bounds.top + dy}px`);
@@ -86,10 +95,18 @@ export function LecturePlayer({ video, minimized, onToggle, onClose }) {
     dialog.style.setProperty("--player-top", north ? `calc(${bounds.bottom}px - var(--player-height))` : `${bounds.top}px`);
   }
 
+  function endDrag() {
+    // Save the actual, viewport-clamped rectangle only after a user adjustment.
+    if (drag.current?.moved && minimized) {
+      saveLecturePlayerLayout(profile, ref.current.getBoundingClientRect());
+    }
+    drag.current = null;
+  }
+
   const dragHandlers = {
     onPointerDown: startDrag,
     onPointerMove: movePlayer,
-    onLostPointerCapture: () => { drag.current = null; },
+    onLostPointerCapture: endDrag,
   };
 
   async function dismiss() {
