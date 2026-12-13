@@ -1,0 +1,179 @@
+.notebook-content-topic {
+  container: notebook-topic / inline-size;
+  min-width: 0;
+}
+
+.notebook-topic-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 34%, 380px);
+  align-items: start;
+  column-gap: clamp(20px, 3cqi, 42px);
+}
+
+.notebook-lectures {
+  min-width: 0;
+  margin-top: 16px;
+  padding: 13px 15px;
+  background: color-mix(in srgb, var(--surface-muted) 60%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  color: var(--text);
+}
+
+.notebook-lectures-heading,
+.notebook-lectures-heading h4,
+.notebook-lecture-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notebook-lectures-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.notebook-content-topic .notebook-lectures-heading h4 {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.notebook-lectures-heading h4 span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 15px;
+  border-radius: 5px;
+  color: white;
+  background: #f03;
+}
+
+.notebook-lectures-heading label {
+  position: relative;
+}
+
+.notebook-lectures-heading label svg {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.notebook-lectures-heading select {
+  appearance: none;
+  width: auto;
+  padding: 6px 25px 6px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.notebook-lecture-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.notebook-lecture {
+  display: grid;
+  grid-template-columns: minmax(86px, 40%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 8px;
+}
+
+.notebook-lecture-results[aria-busy="true"] {
+  min-height: 152px;
+  text-align: center;
+}
+
+.notebook-lecture-loading { grid-column: 1 / -1; }
+
+.notebook-lecture-cover {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--surface);
+  border-radius: 8px;
+}
+
+.notebook-lecture-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.notebook-lecture-cover span {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  background: rgb(0 0 0 / 82%);
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 0.6rem;
+  color: white;
+}
+
+.notebook-lecture-info strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.notebook-lecture-info small {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebook-lecture-loading,
+.notebook-lecture-search {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.notebook-lecture-search svg { flex-shrink: 0; }
+.notebook-lecture:hover strong,
+.notebook-lecture-search:hover { color: var(--accent); }
+.notebook-lectures :is(a, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.notebook-lectures:only-child {
+  grid-column: 1 / -1;
+}
+
+.notebook-lectures:only-child .notebook-lecture-results {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container notebook-topic (max-width: 740px) {
+  .notebook-topic-review { grid-template-columns: minmax(0, 1fr); }
+  .notebook-lecture-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .notebook-lecture-results[aria-busy="true"] { min-height: 72px; }
+}
+
+@container notebook-topic (max-width: 560px) {
+  .notebook-lectures { padding: 12px; }
+  .notebook-lecture-results[aria-busy="true"] { min-height: 146px; }
+  .notebook-topic-review .notebook-lectures .notebook-lecture-results { grid-template-columns: minmax(0, 1fr); }
+  .notebook-lecture { grid-template-columns: clamp(76px, 36%, 126px) minmax(0, 1fr); }
+}

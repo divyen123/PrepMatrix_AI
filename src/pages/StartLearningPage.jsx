@@ -3740,7 +3740,8 @@ function StartLearningPage({
                     />
                   </div>
                   <div {...learningTabPanelProps(activeTab, "notes", "learning-notes-view")}>
-                    <NotebookContent notebook={activeNotebook} completionByTopic={getNotebookCompletionSummary(activeNotebook).completionByTopic}
+                    <NotebookContent notebook={activeNotebook} academicProfileDataId={academicProfileDataId} visible={activeTab === "notes"}
+                      completionByTopic={getNotebookCompletionSummary(activeNotebook).completionByTopic}
                       onComplete={setTopicCompletion} onPlanner={openPlannerForNode} onSave={saveLearningTopicToNotes} isSaving={isLearningNoteSaving}
                       onRecall={(topic) => { setActiveTab("recall"); startStudySession(topic.id); }} />
                   </div>

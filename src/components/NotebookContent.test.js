@@ -18,6 +18,11 @@ test("legacy revised-note teaching remains readable in notebook content without 
     };
     const render = (value) => renderToStaticMarkup(React.createElement(NotebookContent, { notebook: value, completionByTopic: { "memory-management": true }, isSaving: () => false }));
     const legacy = render(notebook);
+    assert.match(legacy, /aria-label="YouTube lectures for Memory management"/u);
+    assert.match(legacy, /aria-label="Lecture language for Memory management"/u);
+    assert.match(legacy, />English<\/option>.*>Tamil<\/option>.*>Hindi<\/option>/u);
+    assert.ok(legacy.indexOf("Revision cues") < legacy.indexOf("YouTube lectures"));
+    assert.ok(legacy.indexOf("YouTube lectures") < legacy.indexOf("Add to planner"));
     assert.match(legacy, /Paging divides memory into fixed-size units\./u);
     assert.match(legacy, /Pages map to frames\./u);
     assert.match(legacy, /Draw the address translation path\./u);
@@ -34,6 +39,7 @@ test("legacy revised-note teaching remains readable in notebook content without 
     assert.doesNotMatch(detailed, /Saved notes/u);
 
     const notesOnly = render({ ...notebook, chapters: [] });
+    assert.doesNotMatch(notesOnly, /YouTube lectures/u);
     assert.match(notesOnly, /Paging divides memory into fixed-size units\./u);
     assert.match(notesOnly, /A page fault can require a disk read\./u);
   } finally {

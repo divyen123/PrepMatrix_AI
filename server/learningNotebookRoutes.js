@@ -1,4 +1,6 @@
 import { ObjectId } from "mongodb";
+import { createLectureFinder } from "./notebookLectures.js";
+import { LECTURE_LANGUAGES } from "../src/utils/notebookLectures.js";
 import {
   learningNotebookRevisionFilter,
   mergeLearningNotebookProgress,
@@ -2010,6 +2012,7 @@ export function registerLearningNotebookRoutes(app, {
   assertProfileWritable = assertAcademicProfileWritable,
   withProfileWriteFence = withAcademicProfileWriteFence,
   fetchImpl = globalThis.fetch,
+  findLectures = createLectureFinder({ fetchImpl }),
   getDb,
   getGeminiConfigStatus = () => ({ available: false }),
   getGroqConfigStatus = () => ({ available: false }),
@@ -2059,6 +2062,29 @@ export function registerLearningNotebookRoutes(app, {
       return res.json({
         notebooks: notebooks.map((notebook) => notebookResponse(notebook, req.user)),
       });
+    } catch (error) {
+      return sendLearningError(res, error);
+    }
+  }));
+
+  app.get("/api/learning-notebooks/:id/lectures", requireAuth(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { topicId, language } = req.query;
+      if (typeof topicId !== "string" || !topicId || typeof language !== "string" || !Object.hasOwn(LECTURE_LANGUAGES, language)) {
+        return res.status(400).json({ error: "Choose a topic and a supported lecture language." });
+      }
+      if (getYoungKidsAccessProfile(req.user).eligible) return res.status(403).json({ error: "External lectures are unavailable for this profile." });
+      const id = objectIdFromParam(req.params.id);
+      const db = await getDb();
+      const notebook = await db.collection(LEARNING_NOTEBOOKS_COLLECTION).findOne(
+        academicProfileFilter(req, { _id: id }),
+        { projection: { subjectName: 1, "chapters.topics.id": 1, "chapters.topics.title": 1 } },
+      );
+      const topic = notebook?.chapters?.flatMap((chapter) => chapter.topics || []).find((item) => item.id === topicId);
+      if (!topic?.title) return res.status(404).json({ error: "Notebook topic not found." });
+      const videos = await findLectures(topic.title, notebook.subjectName, language);
+      return res.json({ videos });
     } catch (error) {
       return sendLearningError(res, error);
     }
