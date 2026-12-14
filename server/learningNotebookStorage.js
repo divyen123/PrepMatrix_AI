@@ -1,5 +1,7 @@
+import { ObjectId } from "mongodb";
 import {
   MAX_LEARNING_NOTEBOOKS_PER_USER,
+  normalizeLearningNotebook,
   MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND,
   PLACEMENT_WORKSPACE_ARTIFACT_KIND,
 } from "../src/utils/learningNotebook.js";
@@ -40,4 +42,51 @@ export function persistenceDocument(notebook, userId, academicProfileId, now, ex
     createdAt: existingCreatedAt ? new Date(existingCreatedAt) : new Date(now),
     updatedAt: new Date(now),
   };
+}
+
+export async function findOrCreatePreparationWorkspace(collection, req, timestamp, artifactKind) {
+  const medical = artifactKind === MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND;
+  if (!medical && artifactKind !== PLACEMENT_WORKSPACE_ARTIFACT_KIND) throw new TypeError("Unknown preparation workspace.");
+  const filter = academicProfileFilter(req, { artifactKind });
+  const existing = await collection.findOne(filter);
+  if (existing) return { created: false, document: existing };
+
+  const workspaceId = new ObjectId();
+  const normalized = normalizeLearningNotebook({
+    artifactKind,
+    title: medical ? "Medical training workspace" : "Placement preparation workspace",
+    subjectName: medical ? "Custom medical training context" : "Custom placement context",
+    overview: "",
+    chapters: [],
+    importantQuestions: [],
+    revisedNotes: [],
+    sources: [],
+  }, {
+    id: String(workspaceId),
+    profile: req.user,
+    sources: [],
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    model: "",
+    preserveLegacyMedicalCareer: true,
+  });
+  const document = {
+    _id: workspaceId,
+    ...persistenceDocument(
+      normalized,
+      req.user._id,
+      filter.academicProfileId,
+      timestamp,
+    ),
+  };
+
+  try {
+    await collection.insertOne(document);
+    return { created: true, document };
+  } catch (error) {
+    if (Number(error?.code) !== 11000) throw error;
+    const racedWorkspace = await collection.findOne(filter);
+    if (racedWorkspace) return { created: false, document: racedWorkspace };
+    throw error;
+  }
 }

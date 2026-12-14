@@ -40,10 +40,30 @@ export function hasMedicalTrainingModule(notebook, moduleId, profile = {}) {
     profile,
     preserveLegacyMedicalCareer: true,
   });
-  return Array.isArray(normalized?.medicalTraining?.topicAnalysis?.modules)
-    && normalized.medicalTraining.topicAnalysis.modules.some(
-      (module) => String(module?.id ?? "") === requestedId,
-    );
+  const training = normalized.medicalTraining;
+  return [training.topicAnalysis, ...training.history.map(entry => entry.analysis)]
+    .some(analysis => analysis.modules.some(module => module.id === requestedId));
+}
+
+function medicalTrainingOutputText(value) {
+  const strings = [];
+  const seen = new Set();
+  const pending = [value];
+  while (pending.length && strings.length < 1_000) {
+    const current = pending.pop();
+    if (typeof current === "string") {
+      strings.push(current);
+      continue;
+    }
+    if (!current || typeof current !== "object" || seen.has(current)) continue;
+    seen.add(current);
+    pending.push(...Object.values(current));
+  }
+  return strings.join("\n");
+}
+
+export function hasUnsafeMedicalTrainingOutput(value) {
+  return hasUnsafeMedicalTrainingChatOutput(medicalTrainingOutputText(value));
 }
 
 export function hasUnsafeMedicalTrainingChatOutput(value) {

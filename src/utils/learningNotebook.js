@@ -979,7 +979,7 @@ function convertLegacyCareerAnalysisToMedical(value = {}) {
   });
 }
 
-const MAX_LEARNING_ARTIFACT_HISTORY = 100;
+export const MAX_LEARNING_ARTIFACT_HISTORY = 100;
 
 function normalizeArtifactHistoryId(value, fallback) {
   return cleanInline(value, 120) || fallback;

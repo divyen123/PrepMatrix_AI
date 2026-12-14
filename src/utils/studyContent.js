@@ -1,5 +1,11 @@
 import { getRevisedNoteTopicIds } from "./learningRevisedNoteActions.js";
 
+export const studyHistories = {
+  notebook: { name: "Notebook Preparation", view: "notebook", open: "Open my notebook" },
+  placement: { name: "Placement Preparation", view: "career", open: "Open my placement guide" },
+  medical: { name: "Medical Training", view: "medical", open: "Open my medical training" },
+};
+
 const list = items => Array.isArray(items) ? items : [];
 export function worktreeItem(name, nodes) {
   const title = name.trim() || "Mind map";
@@ -49,7 +55,57 @@ export function sharedTopic(t) {
     bullets("Revision cues", topic.revisionTips));
   return { topic, text };
 }
-const plan = items => list(items).map(p => ({ title: p.title, text: lines(p.description, p.actions), group: "Study plan" }));
+const checks = items => list(items).map(q => ({
+  question: string(q) || string(q?.question),
+  guidance: string(q?.answer) || string(q?.guidance),
+})).filter(q => q.question);
+const checkLines = items => items.map(q => [q.question, q.guidance]);
+
+// A share carries just the exercises rendered in the preview. The recipient
+// gets fresh IDs for practice, planner items and chat sessions.
+export function sharedGuideDetail(kind, value) {
+  if (kind === "phase") {
+    const detail = { description: string(value.description), actions: strings(value.actions) };
+    return { detail, text: lines(detail.description, detail.actions) };
+  }
+  const whyItMatters = string(value.whyItMatters);
+  const practiceSteps = list(value.practiceSteps).map(s => string(s) ||
+    lines(string(s?.title), string(s?.text), string(s?.step), string(s?.description), string(s?.explanation))).filter(Boolean);
+  if (kind === "topic") {
+    const detail = {
+      explanation: lines(string(value.summary), string(value.explanation)),
+      whyItMatters, interviewQuestions: checks(value.interviewQuestions), practiceSteps,
+    };
+    return { detail, text: lines(detail.explanation, whyItMatters, checkLines(detail.interviewQuestions), practiceSteps) };
+  }
+  const detail = {
+    conceptOverview: string(value.conceptOverview), whyItMatters,
+    fictionalCase: {
+      summary: string(value.fictionalCase?.summary),
+      learningObjective: string(value.fictionalCase?.learningObjective),
+    },
+    reasoningSteps: list(value.reasoningSteps).map(s => ({
+      prompt: string(s?.prompt), explanation: string(s?.explanation),
+    })).filter(s => s.prompt || s.explanation),
+    differentials: list(value.differentials).map(s => ({
+      name: string(s?.name), rationale: string(s?.rationale), distinguishingClues: strings(s?.distinguishingClues),
+    })).filter(s => s.name),
+    investigations: list(value.investigations).map(s => ({
+      name: string(s?.name), rationale: string(s?.rationale), expectedPattern: string(s?.expectedPattern),
+    })).filter(s => s.name),
+    vivaChecks: checks(value.vivaChecks), practiceSteps,
+    managementPrinciples: strings(value.managementPrinciples), redFlags: strings(value.redFlags),
+  };
+  const text = lines(detail.conceptOverview, whyItMatters, detail.fictionalCase.summary, detail.fictionalCase.learningObjective,
+    detail.reasoningSteps.map(s => [s.prompt, s.explanation]),
+    detail.differentials.map(s => [s.name, s.rationale, s.distinguishingClues]),
+    detail.investigations.map(s => [s.name, s.rationale, s.expectedPattern]),
+    checkLines(detail.vivaChecks), practiceSteps, detail.managementPrinciples, detail.redFlags);
+  return { detail, text };
+}
+const plan = items => list(items).map(p => ({
+  title: p.title, group: "Study plan", kind: "phase", ...sharedGuideDetail("phase", p),
+}));
 export function notebookItem(book, map = false) {
   const notes = list(book.revisedNotes).map(note => ({ note, ids: getRevisedNoteTopicIds(note, book) }));
   const sections = list(book.chapters).flatMap(c => list(c.topics).map(t => {
@@ -78,26 +134,17 @@ export function notebookItem(book, map = false) {
 export const guideItem = guide => ({
   type: "placement", title: guide.targetRole || "Placement preparation",
   sections: [
-    { title: "Overview", text: guide.overview },
-    ...list(guide.topics).map(t => ({
-      title: t.title, text: lines(t.summary, t.explanation, t.whyItMatters,
-        list(t.interviewQuestions).map(q => typeof q === "string" ? q : [q.question, q.answer, q.guidance]),
-        list(t.practiceSteps).map(s => typeof s === "string" ? s : [s.title, s.text, s.step, s.description, s.explanation])),
-    })), ...plan(guide.preparationPlan),
+    { kind: "overview", title: "Overview", text: guide.overview },
+    ...list(guide.topics).map(t => ({ title: t.title, kind: "topic", ...sharedGuideDetail("topic", t) })),
+    ...plan(guide.preparationPlan),
   ].filter(p => p.text),
 });
 export const medicalItem = guide => ({
   type: "medical", title: guide.trainingTitle || "Medical training",
   sections: [
-    { title: "Overview", text: guide.overview },
+    { kind: "overview", title: "Overview", text: guide.overview },
     ...list(guide.modules).map(m => ({
-      title: m.title, group: "Fictional training case",
-      text: lines(m.conceptOverview, m.whyItMatters, m.fictionalCase?.summary, m.fictionalCase?.learningObjective,
-        list(m.reasoningSteps).map(s => [s.prompt, s.explanation]),
-        list(m.differentials).map(s => [s.name, s.rationale, s.distinguishingClues]),
-        list(m.investigations).map(s => [s.name, s.rationale, s.expectedPattern]),
-        list(m.vivaChecks).map(q => [q.question, q.guidance]),
-        m.practiceSteps, m.managementPrinciples, m.redFlags),
+      title: m.title, group: "Fictional training case", kind: "module", ...sharedGuideDetail("module", m),
     })), ...plan(guide.trainingPlan),
   ].filter(p => p.text),
 });

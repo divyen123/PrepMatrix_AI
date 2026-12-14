@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { sharedTopic } from "../src/utils/studyContent.js";
+import { sharedGuideDetail, sharedTopic } from "../src/utils/studyContent.js";
 import { savedNotebookId, saveSharedNotebook } from "./sharedNotebook.js";
+import { savedPreparation, saveSharedPreparation } from "./sharedPreparation.js";
 import { getRequestAcademicProfileId, withAcademicProfileWriteFence } from "./profileDataScope.js";
 
 const base = "/api/study-shares";
 const token = () => randomBytes(18).toString("base64url");
 const types = ["notebook", "placement", "medical", "schedule", "chat", "materials", "note", "map", "paper", "pack", "room"];
+const preparationTypes = ["placement", "medical"];
 const roles = ["viewer", "contributor", "editor"];
 const text = (s, max = 180) => typeof s === "string" ? s.trim().slice(0, max) : "";
 const failure = (res, message, code = 400) => res.status(code).json({ error: message });
@@ -39,6 +41,13 @@ export function studySections(sections, type) {
       if (part.kind === "topic" && part.topic) {
         const detail = sharedTopic(part.topic);
         if (detail.text === body) section.topic = detail.topic;
+      }
+    } else if (preparationTypes.includes(type)) {
+      const lesson = type === "medical" ? "module" : "topic";
+      if (["overview", "phase", lesson].includes(part.kind)) section.kind = part.kind;
+      if (part.detail && (section.kind === lesson || section.kind === "phase")) {
+        const content = sharedGuideDetail(section.kind, part.detail);
+        if (content.text === body) section.detail = content.detail;
       }
     }
     if (part.href) {
@@ -147,7 +156,9 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     }
     if (doc.audience === "private") return missing(res);
     let update;
-    if (body.action === "notebookCopying" && doc.type === "notebook" && typeof body.allowCopy === "boolean") {
+    const copyPermission = (body.action === "notebookCopying" && doc.type === "notebook")
+      || (body.action === "preparationCopying" && preparationTypes.includes(doc.type));
+    if (copyPermission && typeof body.allowCopy === "boolean") {
       update = { allowCopy: body.allowCopy };
     } else if (body.action === "access" && ["invite", "link"].includes(body.audience)) {
       update = { audience: body.audience };
@@ -168,20 +179,23 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     res.json({ ok: true });
   }));
 
-  app.post(base + "/:id/notebook", mutationSecurity, route(async ({ db, req, shares, owner, res, id }) => {
+  const saveToHistory = allowedTypes => route(async ({ db, req, shares, owner, res, id, doc }) => {
+    if (!allowedTypes.includes(doc.type)) return missing(res);
     const result = await withAcademicProfileWriteFence(db, req, async () => {
       // Permissions or the shared text may have changed while waiting for the lock.
-      const share = await shares.findOne({ _id: id, type: "notebook", ...active() });
+      const share = await shares.findOne({ _id: id, type: doc.type, ...active() });
       const role = share && studyRole(share, owner);
       if (!role) return null;
       if (!share.allowCopy && role !== "owner") return {
-        status: 403, body: { error: "The owner has disabled independent copies of this notebook." },
+        status: 403, body: { error: "The owner has disabled independent copies of this " + (share.type === "notebook" ? "notebook." : "guide.") },
       };
-      return saveSharedNotebook(db, req, owner, share);
+      return share.type === "notebook" ? saveSharedNotebook(db, req, owner, share) : saveSharedPreparation(db, req, share);
     });
     if (!result) return missing(res);
     res.status(result.status).json(result.body);
-  }));
+  });
+  app.post(base + "/:id/notebook", mutationSecurity, saveToHistory(["notebook"]));
+  app.post(base + "/:id/preparation", mutationSecurity, saveToHistory(preparationTypes));
 
   app.post(base + "/:id/session", mutationSecurity, route(async ({ db, req, doc, role, name, owner, visits, shares, body, res, id }) => {
     const mine = { ...owner, share: id };
@@ -220,6 +234,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
         const field = "sections." + body.index;
         change.$set = { [field + ".text"]: next };
         if (section.topic && next !== section.text) change.$unset = { [field + ".topic"]: "" };
+        if (section.detail && next !== section.text) change.$unset = { [field + ".detail"]: "" };
         change.$inc[field + ".version"] = 1;
         change.$push = { history: { $each: [{ name, at: new Date(), index: body.index, previous: section.text }], $slice: -20 } };
       } else if (role === "owner" && doc.type === "room" && body.action === "clock") {
@@ -235,6 +250,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     const result = { ...summary(doc), role, favorite: !!visit.favorite, participants, clock: doc.clock, now: Date.now() };
     if (body.revision !== doc.revision || body.role !== role) {
       if (doc.type === "notebook") result.notebookId = await savedNotebookId(db, owner, id);
+      if (preparationTypes.includes(doc.type)) Object.assign(result, await savedPreparation(db, req, doc));
       result.sections = doc.sections;
       result.messages = doc.messages;
       if (["owner", "editor"].includes(role)) result.history = doc.history;

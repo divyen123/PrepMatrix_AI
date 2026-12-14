@@ -59,7 +59,7 @@ import {
 } from "../src/utils/learningPrivacyConsent.js";
 import { getYoungKidsAccessProfile } from "./kidsParentAccess.js";
 import {
-  hasUnsafeMedicalTrainingChatOutput,
+  hasUnsafeMedicalTrainingOutput,
   requestsPersonalMedicalTrainingAdvice,
 } from "./medicalTrainingChat.js";
 import {
@@ -69,7 +69,7 @@ import {
   withAcademicProfileWriteFence,
 } from "./profileDataScope.js";
 
-import { LEARNING_NOTEBOOKS_COLLECTION, notebookLimitError, persistenceDocument } from "./learningNotebookStorage.js";
+import { LEARNING_NOTEBOOKS_COLLECTION, findOrCreatePreparationWorkspace, notebookLimitError, persistenceDocument } from "./learningNotebookStorage.js";
 
 export { LEARNING_NOTEBOOKS_COLLECTION };
 export const MAX_LEARNING_TEXT_SOURCE_CHARS = 30_000;
@@ -1568,108 +1568,6 @@ function mergePlacementWorkspaceSnapshot(existing, incomingValue) {
   };
 }
 
-function placementWorkspaceFilter(req) {
-  return academicProfileFilter(req, {
-    artifactKind: PLACEMENT_WORKSPACE_ARTIFACT_KIND,
-  });
-}
-
-async function findOrCreatePlacementWorkspace(collection, req, timestamp) {
-  const filter = placementWorkspaceFilter(req);
-  const existing = await collection.findOne(filter);
-  if (existing) return { created: false, document: existing };
-
-  const workspaceId = new ObjectId();
-  const normalized = normalizeStoredLearningNotebook({
-    artifactKind: PLACEMENT_WORKSPACE_ARTIFACT_KIND,
-    title: "Placement preparation workspace",
-    subjectName: "Custom placement context",
-    overview: "",
-    chapters: [],
-    importantQuestions: [],
-    revisedNotes: [],
-    sources: [],
-  }, {
-    id: String(workspaceId),
-    profile: req.user,
-    sources: [],
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    model: "",
-    preserveLegacyMedicalCareer: true,
-  });
-  const document = {
-    _id: workspaceId,
-    ...persistenceDocument(
-      normalized,
-      req.user._id,
-      getRequestAcademicProfileId(req),
-      timestamp,
-    ),
-  };
-
-  try {
-    await collection.insertOne(document);
-    return { created: true, document };
-  } catch (error) {
-    if (Number(error?.code) !== 11000) throw error;
-    const racedWorkspace = await collection.findOne(filter);
-    if (racedWorkspace) return { created: false, document: racedWorkspace };
-    throw error;
-  }
-}
-
-function medicalTrainingWorkspaceFilter(req) {
-  return academicProfileFilter(req, {
-    artifactKind: MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND,
-  });
-}
-
-async function findOrCreateMedicalTrainingWorkspace(collection, req, timestamp) {
-  const filter = medicalTrainingWorkspaceFilter(req);
-  const existing = await collection.findOne(filter);
-  if (existing) return { created: false, document: existing };
-
-  const workspaceId = new ObjectId();
-  const normalized = normalizeStoredLearningNotebook({
-    artifactKind: MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND,
-    title: "Medical training workspace",
-    subjectName: "Custom medical training context",
-    overview: "",
-    chapters: [],
-    importantQuestions: [],
-    revisedNotes: [],
-    sources: [],
-  }, {
-    id: String(workspaceId),
-    profile: req.user,
-    sources: [],
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    model: "",
-    preserveLegacyMedicalCareer: true,
-  });
-  const document = {
-    _id: workspaceId,
-    ...persistenceDocument(
-      normalized,
-      req.user._id,
-      getRequestAcademicProfileId(req),
-      timestamp,
-    ),
-  };
-
-  try {
-    await collection.insertOne(document);
-    return { created: true, document };
-  } catch (error) {
-    if (Number(error?.code) !== 11000) throw error;
-    const racedWorkspace = await collection.findOne(filter);
-    if (racedWorkspace) return { created: false, document: racedWorkspace };
-    throw error;
-  }
-}
-
 function learningQuotaUnavailableError(message = "AI credit tracking is temporarily unavailable.") {
   const error = new Error(message);
   error.status = 503;
@@ -2518,7 +2416,7 @@ export function registerLearningNotebookRoutes(app, {
       let payload = null;
       await assertProfileWritable(db, req);
       const committed = await withProfileWriteFence(db, req, async () => {
-        workspaceResult = await findOrCreatePlacementWorkspace(collection, req, now());
+        workspaceResult = await findOrCreatePreparationWorkspace(collection, req, now(), PLACEMENT_WORKSPACE_ARTIFACT_KIND);
         payload = {
           notebook: notebookResponse(workspaceResult.document, req.user),
           topicAnalysis,
@@ -2904,7 +2802,7 @@ export function registerLearningNotebookRoutes(app, {
       let payload = null;
       await assertProfileWritable(db, req);
       const committed = await withProfileWriteFence(db, req, async () => {
-        workspaceResult = await findOrCreateMedicalTrainingWorkspace(collection, req, now());
+        workspaceResult = await findOrCreatePreparationWorkspace(collection, req, now(), MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND);
         payload = {
           notebook: notebookResponse(workspaceResult.document, req.user),
           medicalTraining,
@@ -3969,27 +3867,6 @@ const MEDICAL_TRAINING_RESPONSE_SCHEMA = {
 
 function hasCareerTopicAnalysisShape(value, expectedTopics = [], requiredCodeTopics = []) {
   return hasPlacementPreparationOutput(value, expectedTopics, requiredCodeTopics);
-}
-
-function medicalTrainingOutputText(value) {
-  const strings = [];
-  const seen = new Set();
-  const pending = [value];
-  while (pending.length && strings.length < 1_000) {
-    const current = pending.pop();
-    if (typeof current === "string") {
-      strings.push(current);
-      continue;
-    }
-    if (!current || typeof current !== "object" || seen.has(current)) continue;
-    seen.add(current);
-    pending.push(...Object.values(current));
-  }
-  return strings.join("\n");
-}
-
-function hasUnsafeMedicalTrainingOutput(value) {
-  return hasUnsafeMedicalTrainingChatOutput(medicalTrainingOutputText(value));
 }
 
 function hasMedicalTrainingAnalysisShape(value, expectedTopics = []) {

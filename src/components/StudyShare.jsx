@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, Copy, Link2, Mail, QrCode, Share2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../utils/apiClient";
+import { studyHistories } from "../utils/studyContent";
 import "./StudyTools.css";
 
 export const sharePath = "/api/study-shares";
@@ -97,6 +98,7 @@ function ShareForm({ item, close, onCreated }) {
   const parts = item.sections.filter((_, i) => selected[i]);
   const groups = [...new Set(item.sections.map(part => part.group).filter(Boolean))];
   const medical = item.type === "medical" || item.medical;
+  const history = studyHistories[item.type];
   const valid = title.trim() && parts.length && (!medical || fictional);
   async function submit(mode) {
     setBusy(true);
@@ -149,7 +151,7 @@ function ShareForm({ item, close, onCreated }) {
     </div>
     {audience === "invite" && <AccessFields value={invite} change={setInvite}/>}
     {!room && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
-      {item.type === "notebook" ? "Allow friends to save independent copies in Notebook Preparation and Study Hub, even after link removal." : "Allow independent copies that survive link removal"}
+      {history ? `Allow friends to save independent copies in ${history.name} and Study Hub, even after link removal.` : "Allow independent copies that survive link removal"}
     </label>}
     {error && <p role="alert">{error}</p>}
     <div className="study-actions">
