@@ -84,6 +84,7 @@ export function Expiry({ days, setDays }) {
 function ShareForm({ item, close, onCreated }) {
   const room = item.type === "room";
   const [title, setTitle] = useState(item.title || "");
+  const [subject, setSubject] = useState(item.subject || "");
   const [audience, setAudience] = useState(room ? "link" : "invite");
   const [invite, setInvite] = useState({ account: "", role: room ? "contributor" : "viewer" });
   const [days, setDays] = useState(7);
@@ -102,7 +103,7 @@ function ShareForm({ item, close, onCreated }) {
     setError("");
     try {
       const doc = await api.post(sharePath, {
-        type: item.type, title, sections: parts, audience: mode, ...invite, days, allowCopy, fictional,
+        type: item.type, title, subject, sections: parts, audience: mode, ...invite, days, allowCopy, fictional,
       });
       setResult(doc);
       onCreated?.(doc);
@@ -117,6 +118,8 @@ function ShareForm({ item, close, onCreated }) {
   </StudyDialog>;
   return <StudyDialog title={room ? "Start a study room" : "Share " + item.type} close={close}>
     <input aria-label="Shared title" maxLength={180} value={title} onChange={e => setTitle(e.target.value)}/>
+    {item.type === "notebook" && <input aria-label="Shared subject" placeholder="Subject" maxLength={140}
+      value={subject} onChange={e => setSubject(e.target.value)}/>}
     <div className="study-row"><strong>Preview · {parts.length} selected</strong>
       <button type="button" onClick={() => setSelected(item.sections.map(s => !s.answer && !selected.some(Boolean)))}>
         {selected.some(Boolean) ? "Clear" : "Select all"}
@@ -145,7 +148,9 @@ function ShareForm({ item, close, onCreated }) {
       <Expiry days={days} setDays={setDays}/>
     </div>
     {audience === "invite" && <AccessFields value={invite} change={setInvite}/>}
-    {!room && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/> Allow independent copies that survive link removal</label>}
+    {!room && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
+      {item.type === "notebook" ? "Allow friends to save independent copies in Notebook Preparation and Study Hub, even after link removal." : "Allow independent copies that survive link removal"}
+    </label>}
     {error && <p role="alert">{error}</p>}
     <div className="study-actions">
       <button className="study-primary" type="button" disabled={busy || !valid || (audience === "invite" && !invite.account.trim())} onClick={() => submit(audience)}>

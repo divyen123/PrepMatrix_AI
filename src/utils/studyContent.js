@@ -21,30 +21,56 @@ export const scheduleItem = days => ({
 });
 const lines = (...parts) => parts.flat(Infinity).filter(v => typeof v === "string" && v.trim()).join("\n");
 const bullets = (heading, items) => list(items).length ? [heading, items.map(s => "• " + s)] : [];
-const topicText = t => lines(t.explanation || t.summary, bullets("Key points", t.keyPoints), t.examples,
-  list(t.subtopics).map(s => [s.title, s.explanation || s.summary, s.keyPoints, s.examples]),
-  bullets("In practice", t.applications), bullets("Common mistakes", t.commonMistakes), bullets("Revision cues", t.revisionTips));
+
+// Use the same allowlist for the share preview and the server-side snapshot.
+// Only teaching content that appears in the preview is portable.
+const string = value => typeof value === "string" ? value.trim() : "";
+const strings = values => list(values).map(string).filter(Boolean);
+const teachingText = t => ({
+  explanation: string(t.explanation) || string(t.summary),
+  keyPoints: strings(t.keyPoints),
+  examples: strings(t.examples),
+});
+export function sharedTopic(t) {
+  const topic = {
+    ...teachingText(t),
+    learningObjectives: strings(t.learningObjectives),
+    applications: strings(t.applications),
+    commonMistakes: strings(t.commonMistakes),
+    revisionTips: strings(t.revisionTips),
+    subtopics: list(t.subtopics).filter(s => string(s?.title)).map(s => ({
+      title: string(s.title), ...teachingText(s),
+    })),
+  };
+  const text = lines(topic.explanation, bullets("Learning objectives", topic.learningObjectives),
+    bullets("Key points", topic.keyPoints), topic.examples,
+    topic.subtopics.map(s => [s.title, s.explanation, s.keyPoints, s.examples]),
+    bullets("In practice", topic.applications), bullets("Common mistakes", topic.commonMistakes),
+    bullets("Revision cues", topic.revisionTips));
+  return { topic, text };
+}
 const plan = items => list(items).map(p => ({ title: p.title, text: lines(p.description, p.actions), group: "Study plan" }));
 export function notebookItem(book, map = false) {
   const notes = list(book.revisedNotes).map(note => ({ note, ids: getRevisedNoteTopicIds(note, book) }));
   const sections = list(book.chapters).flatMap(c => list(c.topics).map(t => {
     const legacy = notes.filter(v => v.ids.length === 1 && v.ids[0] === t.id).map(v => v.note);
-    const text = map ? lines(t.summary, t.keyPoints, list(t.subtopics).map(s => s.title))
-      : topicText({
-        ...t, explanation: t.explanation || lines(legacy.map(n => n.content)),
-        keyPoints: [...new Set([...list(t.keyPoints), ...legacy.flatMap(n => list(n.keyPoints))])],
-        revisionTips: [...new Set([...list(t.revisionTips), ...legacy.flatMap(n => list(n.revisionTips))])],
-      });
-    return { title: t.title, group: c.title, text: text || t.title };
+    const section = { title: t.title, group: c.title };
+    if (map) return { ...section, text: lines(t.summary, t.keyPoints, list(t.subtopics).map(s => s.title)) || t.title };
+    const { text, topic } = sharedTopic({
+      ...t, explanation: t.explanation || lines(legacy.map(n => n.content)),
+      keyPoints: [...new Set([...list(t.keyPoints), ...legacy.flatMap(n => list(n.keyPoints))])],
+      revisionTips: [...new Set([...list(t.revisionTips), ...legacy.flatMap(n => list(n.revisionTips))])],
+    });
+    return { ...section, kind: "topic", topic, text: text || t.title };
   }));
   if (!map) {
     for (const { note, ids } of notes) {
       if (ids.length !== 1 && note.content) sections.push({
-        group: "Saved notes", title: note.title || "Study notes", text: lines(note.content, note.keyPoints, note.revisionTips),
+        kind: "note", group: "Saved notes", title: note.title || "Study notes", text: lines(note.content, note.keyPoints, note.revisionTips),
       });
     }
     for (const q of list(book.importantQuestions)) {
-      if (q.question && q.answer) sections.push({ group: "Practice", title: q.question, text: q.answer });
+      if (q.question && q.answer) sections.push({ kind: "question", group: "Practice", title: q.question, text: q.answer });
     }
   }
   return { type: map ? "map" : "notebook", title: book.title, subject: book.subjectName, sections };

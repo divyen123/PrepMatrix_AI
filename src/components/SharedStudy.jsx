@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ChevronLeft, Star } from "lucide-react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { BookOpen, BookPlus, ChevronLeft, Star } from "lucide-react";
 import api from "../utils/apiClient";
 import { buildLoginRedirect } from "../utils/authReturnTo";
 import { addCards, personalizeSchedule, readStudy, saveStudy } from "../utils/studyProgress";
@@ -19,6 +19,14 @@ function Management({ doc, manage, busy }) {
     <div className="study-stack">
       {!privateItem && <>
         <LinkActions {...doc}/>
+        {doc.type === "notebook" && <div className="study-stack">
+          <small>{doc.allowCopy
+            ? "Friends can save independent copies in Notebook Preparation and Study Hub. Disabling copying keeps existing copies intact."
+            : "Friends need permission to save this notebook in Notebook Preparation or Study Hub."}</small>
+          <button type="button" disabled={busy} onClick={() => manage({ action: "notebookCopying", allowCopy: !doc.allowCopy })}>
+            {doc.allowCopy ? "Disable notebook copies" : "Allow notebook copies"}
+          </button>
+        </div>}
         <p>{doc.audience === "invite" ? "Invited accounts only" : doc.audience === "link" ? "Signed-in accounts with this link" : "Public read access"} · {doc.expiresAt ? "Expires " + new Date(doc.expiresAt).toLocaleString() : "No expiry"}</p>
         <div className="study-actions">
           <button disabled={busy} onClick={() => manage({ action: "access", audience: doc.audience === "invite" ? "link" : "invite" })}>
@@ -40,6 +48,34 @@ function Management({ doc, manage, busy }) {
         : <button onClick={() => setConfirm(true)}>{privateItem ? "Delete private copy" : "Revoke link and delete shared copy"}</button>}
     </div>
   </details>;
+}
+
+function SaveNotebook({ doc, profile, canCopy }) {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [error, setError] = useState("");
+  const destination = id => "/learn?" + new URLSearchParams({ resume: id, view: "notebook", history: "" });
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      const result = await api.post(sharePath + "/" + doc.id + "/notebook", {}, { academicProfileId: profile });
+      setSaved(result.notebookId);
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  }
+  if (saved) return <Navigate to={destination(saved)}/>;
+  if (doc.notebookId) return <Link to={destination(doc.notebookId)}><BookOpen size={16}/> Open my notebook</Link>;
+  if (!canCopy) return <small>To save this in Notebook Preparation, ask the owner to allow independent copies.</small>;
+  return <>
+    <button className="study-primary" type="button" disabled={saving} onClick={save}
+      title="Save a personal copy in Notebook Preparation with your own recall sessions and mastery map">
+      <BookPlus size={16}/> {saving ? "Saving notebook…" : "Save to my notebooks"}
+    </button>
+    {error && <small role="alert">{error}</small>}
+  </>;
 }
 
 function ScheduleImport({ doc, schedule, setSchedule, scheduleStartDate, setScheduleStartDate }) {
@@ -280,10 +316,12 @@ export default function SharedStudy(props) {
       <header className="study-stack study-panel">
         <small>{doc.type.toUpperCase()} · {doc.ownerName} · {doc.role}</small>
         <h2>{doc.title}</h2>
+        {doc.type === "notebook" && doc.subject && <small>{doc.subject}</small>}
         {doc.type === "medical" && <small>Fictional training cases for educational practice only</small>}
         {!guest && <div className="study-actions">
+          {doc.type === "notebook" && <SaveNotebook doc={doc} profile={profile} canCopy={canCopy}/>}
           {canCopy && doc.type !== "room" && <>
-            <button disabled={busy} onClick={copy}>{doc.type === "chat" ? "Continue in my AI Chat" : "Make a private copy"}</button>
+            <button disabled={busy} onClick={copy}>{doc.type === "chat" ? "Continue in my AI Chat" : doc.type === "notebook" ? "Copy to Study Hub" : "Make a private copy"}</button>
             <button onClick={() => { try { setNotice(addCards(profile, doc) + " review cards added to Practice."); } catch (e) { setNotice(e.message); } }}>Create flashcards</button>
             {doc.audience === "private" && <StudyShare item={doc}/>}
           </>}

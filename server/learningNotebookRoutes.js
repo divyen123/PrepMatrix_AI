@@ -69,7 +69,9 @@ import {
   withAcademicProfileWriteFence,
 } from "./profileDataScope.js";
 
-export const LEARNING_NOTEBOOKS_COLLECTION = "learningNotebooks";
+import { LEARNING_NOTEBOOKS_COLLECTION, notebookLimitError, persistenceDocument } from "./learningNotebookStorage.js";
+
+export { LEARNING_NOTEBOOKS_COLLECTION };
 export const MAX_LEARNING_TEXT_SOURCE_CHARS = 30_000;
 export const MAX_LEARNING_TEXT_TOTAL_CHARS = 60_000;
 export const MAX_LEARNING_PROMPT_CHARS = 3_000;
@@ -1431,27 +1433,6 @@ function notebookResponse(document, profile) {
   });
 }
 
-function persistenceDocument(notebook, userId, academicProfileId, now, existingCreatedAt) {
-  const bounded = { ...notebook };
-  delete bounded.id;
-  delete bounded.createdAt;
-  delete bounded.updatedAt;
-  // Learner requests shape generation but are intentionally not stored as raw fields.
-  delete bounded.learningPrompt;
-  delete bounded.requestedOutline;
-  if (![PLACEMENT_WORKSPACE_ARTIFACT_KIND, MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND]
-    .includes(bounded.artifactKind)) {
-    delete bounded.artifactKind;
-  }
-  return {
-    ...bounded,
-    userId,
-    academicProfileId,
-    createdAt: existingCreatedAt ? new Date(existingCreatedAt) : new Date(now),
-    updatedAt: new Date(now),
-  };
-}
-
 function placementHistoryRows(value) {
   return Array.isArray(value) ? value.filter((entry) => (
     entry && typeof entry === "object" && !Array.isArray(entry)
@@ -2200,23 +2181,8 @@ export function registerLearningNotebookRoutes(app, {
       const db = await getDb();
       const academicProfileId = getRequestAcademicProfileId(req);
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
-      const notebookCount = await collection.countDocuments(
-        academicProfileFilter(req, {
-          artifactKind: {
-            $nin: [
-              PLACEMENT_WORKSPACE_ARTIFACT_KIND,
-              MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND,
-            ],
-          },
-        }),
-        { limit: MAX_LEARNING_NOTEBOOKS_PER_USER },
-      );
-      if (notebookCount >= MAX_LEARNING_NOTEBOOKS_PER_USER) {
-        return res.status(409).json({
-          code: "LEARNING_NOTEBOOK_LIMIT_REACHED",
-          error: `Save up to ${MAX_LEARNING_NOTEBOOKS_PER_USER} learning notebooks. Delete one before creating another.`,
-        });
-      }
+      const limitError = await notebookLimitError(collection, req);
+      if (limitError) return res.status(409).json(limitError);
       const quotaResult = await reserveLearningAiAction(
         aiQuota,
         req,

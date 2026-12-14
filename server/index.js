@@ -361,6 +361,10 @@ async function getDb() {
         db.collection(LEARNING_NOTEBOOKS_COLLECTION).createIndex({ userId: 1, academicProfileId: 1, updatedAt: -1 }),
         db.collection(LEARNING_NOTEBOOKS_COLLECTION).createIndex({ userId: 1, academicProfileId: 1, subjectName: 1 }),
         db.collection(LEARNING_NOTEBOOKS_COLLECTION).createIndex(
+          { userId: 1, academicProfileId: 1, importedShareHash: 1 },
+          { unique: true, partialFilterExpression: { importedShareHash: { $exists: true } } },
+        ),
+        db.collection(LEARNING_NOTEBOOKS_COLLECTION).createIndex(
           { userId: 1, academicProfileId: 1, artifactKind: 1 },
           {
             unique: true,

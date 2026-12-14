@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { sharedTopic } from "../src/utils/studyContent.js";
+import { savedNotebookId, saveSharedNotebook } from "./sharedNotebook.js";
 import { getRequestAcademicProfileId, withAcademicProfileWriteFence } from "./profileDataScope.js";
 
 const base = "/api/study-shares";
@@ -10,8 +12,8 @@ const failure = (res, message, code = 400) => res.status(code).json({ error: mes
 const missing = res => failure(res, "This link is unavailable, expired or restricted to another account.", 404);
 const active = () => ({ revoked: false, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] });
 const isOwner = (doc, owner) => String(doc.userId) === String(owner.userId) && doc.academicProfileId === owner.academicProfileId;
-const summary = ({ _id, title, type, ownerName, createdAt, expiresAt, revoked, audience, allowCopy, revision }) =>
-  ({ id: _id, title, type, ownerName, createdAt, expiresAt, revoked, audience, allowCopy, revision });
+const summary = ({ _id, title, type, subject, ownerName, createdAt, expiresAt, revoked, audience, allowCopy, revision }) =>
+  ({ id: _id, title, type, subject, ownerName, createdAt, expiresAt, revoked, audience, allowCopy, revision });
 
 export function studyRole(doc, owner) {
   if (isOwner(doc, owner)) return "owner";
@@ -23,15 +25,22 @@ export function studyRole(doc, owner) {
 }
 
 // Store an explicit text snapshot. Do not copy arbitrary source records or profile data.
-export function studySections(sections) {
+export function studySections(sections, type) {
   if (!Array.isArray(sections) || !sections.length || sections.length > 300) return null;
   let length = 0;
   const result = [];
   for (const part of sections) {
-    const title = text(part?.title, 300);
+    const title = text(part?.title, type === "notebook" && part?.kind === "question" ? 600 : 300);
     const body = text(part?.text, 30000);
     if (!title || !body || part.text.trim().length > 30000 || (length += title.length + body.length) > 450000) return null;
     const section = { title, text: body, version: 1 };
+    if (type === "notebook") {
+      if (["topic", "question", "note"].includes(part.kind)) section.kind = part.kind;
+      if (part.kind === "topic" && part.topic) {
+        const detail = sharedTopic(part.topic);
+        if (detail.text === body) section.topic = detail.topic;
+      }
+    }
     if (part.href) {
       try {
         const url = new URL(part.href);
@@ -105,7 +114,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
   app.post(base, mutationSecurity, route(async ({ db, req, owner, name, shares, body, res }) => {
     const title = text(body.title);
     const type = body.type;
-    const sections = studySections(body.sections);
+    const sections = studySections(body.sections, type);
     if (!types.includes(type) || !title || !sections) return failure(res, "Select up to 300 nonempty sections, with at most 30,000 characters each and 450,000 in total. Use HTTPS links.");
     if (type === "medical" && body.fictional !== true) return failure(res, "Only fictional training cases can be shared.");
     const audience = ["private", "invite", "link", "public"].includes(body.audience) ? body.audience : "private";
@@ -119,6 +128,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     const days = audience === "private" ? 0 : [0, 1, 7, 30].includes(body.days) ? body.days : 7;
     const doc = {
       _id: token(), ...owner, ownerName: name, title, type, sections, createdAt: new Date(),
+      ...(type === "notebook" && { subject: text(body.subject, 140) }),
       expiresAt: days ? new Date(Date.now() + days * 86400000) : null, audience, invites,
       allowCopy: body.allowCopy === true && type !== "room", revoked: false, revision: 1, messages: [], history: [],
       clock: null,
@@ -137,7 +147,9 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     }
     if (doc.audience === "private") return missing(res);
     let update;
-    if (body.action === "access" && ["invite", "link"].includes(body.audience)) {
+    if (body.action === "notebookCopying" && doc.type === "notebook" && typeof body.allowCopy === "boolean") {
+      update = { allowCopy: body.allowCopy };
+    } else if (body.action === "access" && ["invite", "link"].includes(body.audience)) {
       update = { audience: body.audience };
     } else if (body.action === "expiry" && [0, 1, 7, 30].includes(body.days)) {
       update = { expiresAt: body.days ? new Date(Date.now() + body.days * 86400000) : null };
@@ -156,6 +168,21 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     res.json({ ok: true });
   }));
 
+  app.post(base + "/:id/notebook", mutationSecurity, route(async ({ db, req, shares, owner, res, id }) => {
+    const result = await withAcademicProfileWriteFence(db, req, async () => {
+      // Permissions or the shared text may have changed while waiting for the lock.
+      const share = await shares.findOne({ _id: id, type: "notebook", ...active() });
+      const role = share && studyRole(share, owner);
+      if (!role) return null;
+      if (!share.allowCopy && role !== "owner") return {
+        status: 403, body: { error: "The owner has disabled independent copies of this notebook." },
+      };
+      return saveSharedNotebook(db, req, owner, share);
+    });
+    if (!result) return missing(res);
+    res.status(result.status).json(result.body);
+  }));
+
   app.post(base + "/:id/session", mutationSecurity, route(async ({ db, req, doc, role, name, owner, visits, shares, body, res, id }) => {
     const mine = { ...owner, share: id };
     const personal = { opened: new Date(), expiresAt: doc.expiresAt };
@@ -170,6 +197,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
       if ((!doc.allowCopy && role !== "owner") || doc.type === "room") return missing(res);
       const copy = {
         _id: token(), ...owner, ownerName: name, title: text(doc.title + " (copy)"), type: doc.type,
+        ...(doc.type === "notebook" && { subject: doc.subject }),
         sections: doc.sections, createdAt: new Date(), expiresAt: null, audience: "private",
         invites: [], allowCopy: true, revoked: false, revision: 1, messages: [], history: [], clock: null,
       };
@@ -191,6 +219,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
         if (currentSize - section.text.length + next.length > 450000) return failure(res, "The full shared document is limited to 450,000 characters.");
         const field = "sections." + body.index;
         change.$set = { [field + ".text"]: next };
+        if (section.topic && next !== section.text) change.$unset = { [field + ".topic"]: "" };
         change.$inc[field + ".version"] = 1;
         change.$push = { history: { $each: [{ name, at: new Date(), index: body.index, previous: section.text }], $slice: -20 } };
       } else if (role === "owner" && doc.type === "room" && body.action === "clock") {
@@ -205,6 +234,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
       { projection: { _id: 0, name: 1, section: 1, progress: 1 } }).limit(40).toArray();
     const result = { ...summary(doc), role, favorite: !!visit.favorite, participants, clock: doc.clock, now: Date.now() };
     if (body.revision !== doc.revision || body.role !== role) {
+      if (doc.type === "notebook") result.notebookId = await savedNotebookId(db, owner, id);
       result.sections = doc.sections;
       result.messages = doc.messages;
       if (["owner", "editor"].includes(role)) result.history = doc.history;
