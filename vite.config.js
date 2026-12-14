@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFile, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
+import { env } from "node:process"
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -122,14 +123,19 @@ function codeMatrixRuntimeCors(server) {
   });
 }
 
+// The SSR test fixtures do not need a development file watcher or browser dependency scan.
+const testRunner = Boolean(env.NODE_TEST_CONTEXT)
+
 // https://vite.dev/config/
 export default defineConfig({
+  ...(testRunner && { optimizeDeps: { noDiscovery: true } }),
   plugins: [react(), prepmatrixPwaBuildPlugin(), {
     name: 'code-matrix-runtime-cors',
     configureServer: codeMatrixRuntimeCors,
     configurePreviewServer: codeMatrixRuntimeCors,
   }],
   server: {
+    ...(testRunner && { watch: null }),
     proxy: {
       "/api": {
         target: "http://localhost:8787",

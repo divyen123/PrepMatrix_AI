@@ -1,3 +1,5 @@
+import StudyShare from "../components/StudyShare";
+import { paperItem } from "../utils/studyContent";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -1066,6 +1068,7 @@ function OfflineExamTimer({ academicProfileDataId = "", migrateLegacy = false, p
 }
 
 function PaperBuilder({
+  allowSharing,
   academicProfileDataId,
   subjects,
   schedule,
@@ -1411,6 +1414,7 @@ function PaperBuilder({
           <h3>{generatedPaper.paperTitle || generatedPaper.title}</h3>
           <p>{generatedPaper.totalMarks} marks | {generatedPaper.recommendedTimeMinutes || generatedPaper.durationMinutes} minutes | {(generatedPaper.questions || []).length} questions</p>
           <div>
+            {allowSharing && <StudyShare label="Share practice paper" item={() => paperItem(generatedPaper)}/>}
             <button className="exam-compact-btn is-primary" onClick={() => exportQuestionPaperPdf(generatedPaper)} type="button"><Download size={15} /> Export paper</button>
             {generatedPaper.includeAnswerKey !== false && (
               <button className="exam-compact-btn" onClick={() => exportQuestionPaperPdf(generatedPaper, { answerKey: true })} type="button"><FileCheck2 size={15} /> Answer key</button>
@@ -1618,7 +1622,7 @@ function ResultsPanel({ results, onRefresh, userProfile }) {
   );
 }
 
-function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPaperLoaded, onPaperDeleted }) {
+function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPaperLoaded, onPaperDeleted, allowSharing }) {
   const [search, setSearch] = useState("");
   const [loadingId, setLoadingId] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
@@ -1702,6 +1706,10 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
               <div className="exam-heading-icon"><FilePlus2 size={17} /></div>
               <div><strong>{paperLabel}</strong><span>{(paper.subjectNames || []).join(", ")}</span><small>{paper.totalMarks} marks | {paper.recommendedTimeMinutes || paper.durationMinutes} min | {formatDate(paper.createdAt, false)}</small></div>
               <div>
+                {allowSharing && <StudyShare compact label={"Share " + paperLabel} item={async () => {
+                  const data = await api.get("/api/question-papers/" + paperId, { academicProfileId: academicProfileDataId });
+                  return paperItem(unwrapOne(data, ["paper"]));
+                }}/>}
                 <button aria-label="Export paper" disabled={loadingId === paperId || isDeleting} onClick={() => loadPaper(paper, "paper")} title="Export paper" type="button"><Download size={14} /></button>
                 {paper.includeAnswerKey !== false && (
                   <button aria-label="Export answer key" disabled={loadingId === paperId || isDeleting} onClick={() => loadPaper(paper, "answer")} title="Export answer key" type="button"><FileCheck2 size={14} /></button>
@@ -2308,6 +2316,7 @@ function ExamPage({
       {section === "paper" && (
         <>
           <PaperBuilder
+            allowSharing={!youngKidsMode}
             key={academicProfileDataId || userProfile?.id || "default-profile"}
             academicProfileDataId={academicProfileDataId}
             academicLevel={academicLevel}
@@ -2324,6 +2333,7 @@ function ExamPage({
             userProfile={userProfile}
           />
           <PaperHistory
+            allowSharing={!youngKidsMode}
             academicProfileDataId={academicProfileDataId}
             onPaperDeleted={(id) => {
               setPapers((current) => current.filter((paper) => getId(paper) !== id));

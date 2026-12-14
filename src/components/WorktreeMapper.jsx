@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
+import StudyShare from "./StudyShare";
+import { worktreeItem } from "../utils/studyContent";
 import { 
   Maximize2, 
   Minimize2, 
@@ -162,9 +164,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
   // Set default parent dropdown value when nodes update
   useEffect(() => {
-    if (nodes.length > 0 && !newNodeParentId) {
-      setNewNodeParentId(nodes[0].id);
-    }
+    if (nodes.length > 0) setNewNodeParentId(current => current || nodes[0].id);
   }, [nodes]);
 
   // Canvas Pan Handlers
@@ -669,6 +669,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
                 <span className="btn-text">Add Node</span>
               </button>
               
+              {variant !== "kids" && <StudyShare label="Share map" item={() => worktreeItem(worktreeName, nodes)}/>}
               <button className="secondary-btn" onClick={handleSaveWorktree} type="button">
                 <Save size={16} />
                 <span className="btn-text">Save Plan</span>

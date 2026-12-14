@@ -80,7 +80,7 @@ function loadPlayerApi() {
 }
 
 export function trackLecturePlayback(frame, profile, videoId, {
-  runtime = window, loadApi = loadPlayerApi, onStalled,
+  runtime = window, loadApi = loadPlayerApi, onStalled, onPlayer,
 } = {}) {
   let disposed = false;
   let player;
@@ -124,6 +124,7 @@ export function trackLecturePlayback(frame, profile, videoId, {
 
   function onReady(event) {
     if (disposed) return;
+    onPlayer?.(event.target);
     onStateChange(event);
     if (started || !onStalled || !new URL(frame.src).searchParams.has("start")) return;
     resumeTimer = runtime.setTimeout(() => {
@@ -154,6 +155,7 @@ export function trackLecturePlayback(frame, profile, videoId, {
     runtime.removeEventListener("pagehide", flush);
     runtime.document.removeEventListener("visibilitychange", flush);
     flush();
+    onPlayer?.(null);
     player?.destroy();
   };
 }

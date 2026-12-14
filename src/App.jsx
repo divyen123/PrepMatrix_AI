@@ -1,3 +1,4 @@
+import { StudyTimer } from "./components/StudyFocus";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LogOut,
@@ -202,6 +203,7 @@ const NearbyButton = lazyRetry(() => import("./components/NearbyButton"));
 const NearbyPage = lazyRetry(() => import("./pages/NearbyPage"));
 const AnalyticsPage = lazyRetry(() => import("./pages/AnalyticsPage"));
 const AuthPage = lazyRetry(() => import("./pages/AuthPage"));
+const StudyHub = lazyRetry(() => import("./pages/StudyHub"));
 const DashboardPage = lazyRetry(() => import("./pages/DashboardPage"));
 const NotesPage = lazyRetry(() => import("./pages/NotesPage"));
 const StartLearningPage = lazyRetry(() => import("./pages/StartLearningPage"));
@@ -330,6 +332,7 @@ const NAV_ITEMS = [
   { to: "/subjects", label: "Subjects", helper: "Manage chapters and load", icon: BookOpen },
   { to: "/learn", label: "Start Learning", helper: "Upload, map, and revise", icon: BookOpenCheck },
   { to: "/planner", label: "Planner", helper: "Generate and rebalance work", icon: Calendar },
+  { to: "/shared", label: "Study Hub", helper: "Shared resources, rooms and practice", icon: Library },
   { to: "/analytics", label: "Analytics", helper: "Progress, readiness, patterns", icon: TrendingUp },
   { to: "/notes", label: "Notes", helper: "Doubts and left topics", icon: StickyNote },
   { to: "/quiz", label: "Quiz", helper: "Topic-level checks", icon: Trophy },
@@ -4251,11 +4254,18 @@ function App() {
                           )}
                           path="/settings"
                         />
+                        {!learnerRoutePolicy.isYoungKidsLearner && <Route path="/shared/:id?" element={
+                          <StudyHub key={activeAcademicProfileDataId} profile={activeAcademicProfileDataId}
+                            schedule={schedule} setSchedule={setSchedule} scheduleStartDate={scheduleStartDate}
+                            setScheduleStartDate={setScheduleStartDate} saveBookmark={saveMaterialBookmark}/>
+                        }/>}
                         <Route element={<AboutPage academicProfile={learnerRoutePolicy.academicProfile} />} path="/about" />
                           </>
                         )}
                         <Route element={<Navigate replace to={learnerRoutePolicy.homeRoute} />} path="*" />
                       </>
+                    ) : location.pathname.startsWith("/shared/") ? (
+                      <Route path="/shared/:id" element={<StudyHub guest/>}/>
                     ) : (
                       <Route
                         element={(
@@ -4319,6 +4329,9 @@ function App() {
         open={keyboardShortcutGuideOpen && Boolean(userProfile) && !isAuthRoute && !appLocked}
       />
 
+      {userProfile && activeAcademicProfileDataId && !isAuthRoute && !appLocked && !learnerRoutePolicy.isYoungKidsLearner && !location.pathname.startsWith("/exam") && (
+        <StudyTimer key={activeAcademicProfileDataId} profile={activeAcademicProfileDataId}/>
+      )}
       {codeMatrixWindow && userProfile && !isAuthRoute && !appLocked && (
         <CodeMatrixWindow key={codeMatrixWindow.instanceId} onClose={closeCodeMatrixWindow}>
           <Suspense fallback={<section className="cmx-page cmx-loading" role="status">Opening CodeMatrix…</section>}>

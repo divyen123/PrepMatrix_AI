@@ -1036,7 +1036,7 @@ function Timetable({
     }
   };
 
-  if (subjects.length === 0) {
+  if (subjects.length === 0 && schedule.length === 0) {
     return (
       <section className="planner-empty-schedule">
         <div className="planner-subjects-empty is-standalone" role="note">
@@ -1182,12 +1182,13 @@ function Timetable({
                   requestParentAccess();
                   return;
                 }
+                if (!subjects.length) return onOpenSubjects?.();
                 setShowGenerateForm(true);
               }}
               type="button"
             >
-              <span className="desktop-only-text">New schedule</span>
-              <span className="mobile-only-text">New schedule</span>
+              <span className="desktop-only-text">{subjects.length ? "New schedule" : "Add subject"}</span>
+              <span className="mobile-only-text">{subjects.length ? "New schedule" : "Add subject"}</span>
             </button>
           </div>
         )}

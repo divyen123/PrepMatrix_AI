@@ -1,3 +1,4 @@
+import { StudyProgress } from "../components/StudyFocus";
 import { useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { FileText, History, LoaderCircle } from "lucide-react";
@@ -129,6 +130,7 @@ function AnalyticsPage({ academicProfileDataId = "", subjects = [], schedule, co
 
   return (
     <section className="page-stack analytics-page">
+      {!historical && <StudyProgress detailed profile={academicProfileDataId}/>}
       <div className="section-intro analytics-page-intro">
         <div>
           <h2>Performance signals and study patterns</h2>

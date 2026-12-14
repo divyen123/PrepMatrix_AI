@@ -28,12 +28,12 @@ export function registerSharedResumeRoutes(
     });
   app.get(
     path,
-    route(async ({ collection, access, res }) => {
+    route(async ({ collection, access, owner, res }) => {
       const docs = await collection
-        .find(access, { projection: { name: 1 } })
+        .find(access, { projection: { name: 1, userId: 1 } })
         .sort({ _id: -1 })
         .toArray();
-      res.json({ documents: docs.map((doc) => ({ id: String(doc._id), name: doc.name })) });
+      res.json({ documents: docs.map((doc) => ({ id: String(doc._id), name: doc.name, role: String(doc.userId) === String(owner.userId) ? "owner" : "editor" })) });
     }),
   );
   async function findEditor(db, req) {

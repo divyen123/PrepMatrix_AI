@@ -1,5 +1,6 @@
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
 import dotenv from "dotenv";
+import { registerStudyShareRoutes } from "./studyShareRoutes.js";
 import { registerSharedResumeRoutes } from "./sharedResumeRoutes.js";
 import dns from "node:dns";
 import express from "express";
@@ -344,6 +345,13 @@ async function getDb() {
         ),
         db.collection(RESUME_GENERATION_LOCKS_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection(RESUME_HISTORY_COLLECTION).createIndex({ userId: 1, academicProfileId: 1, updatedAt: -1, _id: -1 }),
+        db.collection("studyShares").createIndex({ userId: 1, academicProfileId: 1 }),
+        db.collection("studyShares").createIndex({ "invites.id": 1 }),
+        db.collection("studyShares").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection("studyVisits").createIndex({ userId: 1, academicProfileId: 1, share: 1 }, { unique: true }),
+        db.collection("studyVisits").createIndex({ share: 1, active: -1 }),
+        db.collection("studyVisits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection("studyBuddies").createIndex({ pair: 1 }, { unique: true }),
         db.collection("sharedResumes").createIndex({ userId: 1, academicProfileId: 1 }),
         db.collection("sharedResumes").createIndex({ "editor.id": 1 }, { sparse: true }),
         db.collection("scheduledReminderDeliveries").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -1282,6 +1290,10 @@ app.delete("/api/auth/account", requireAuth(async (req, res) => {
         db.collection(ACADEMIC_PROFILE_DELETION_TOMBSTONES_COLLECTION).deleteMany({ userId }),
         db.collection("worktrees").deleteMany({ userId }),
         db.collection("chatSessions").deleteMany({ userId }),
+        db.collection("studyShares").deleteMany({ userId }),
+        db.collection("studyShares").updateMany({ "invites.id": userId }, { $pull: { invites: { id: userId } } }),
+        db.collection("studyVisits").deleteMany({ userId }),
+        db.collection("studyBuddies").deleteMany({ $or: [{ userId }, { "friend.id": userId }] }),
         db.collection("sharedResumes").deleteMany({ userId }),
         db.collection("sharedResumes").updateMany({ "editor.id": userId }, { $unset: { editor: "", "seen.editor": "" } }),
         db.collection("exams").deleteMany({ userId }),
@@ -1908,6 +1920,11 @@ registerAppUsageRoutes(app, {
 });
 
 registerSharedResumeRoutes(app, { getDb, requireAuth });
+registerStudyShareRoutes(app, {
+  getDb,
+  requireAuth: handler => requireParentGuidedFeature("study sharing", handler),
+  mutationSecurity: requireNotificationMutationSecurity,
+});
 registerResumeBuilderRoutes(app, {
   getDb,
   requireAuth,

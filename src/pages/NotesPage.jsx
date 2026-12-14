@@ -1,3 +1,5 @@
+import StudyShare from "../components/StudyShare";
+import { noteItem } from "../utils/studyContent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -393,6 +395,10 @@ function NotesPage({
     setNotification?.("Stored notes cleared.");
   };
 
+  const plannerStates = useMemo(() => new Map(notes.map((note) => [
+    note.id,
+    getNotePlannerState(note, schedule, completed, scheduleStartDate),
+  ])), [completed, notes, schedule, scheduleStartDate]);
   const planNoteForDate = (note, dateKey) => {
     const currentNote = notes.find((item) => item.id === note.id);
     if (!currentNote || currentNote.status === "Resolved" || plannerStates.get(note.id)?.state === "completed") {
@@ -648,10 +654,6 @@ function NotesPage({
     };
   }, [academicProfileDataId, setNotification]);
 
-  const plannerStates = useMemo(() => new Map(notes.map((note) => [
-    note.id,
-    getNotePlannerState(note, schedule, completed, scheduleStartDate),
-  ])), [completed, notes, schedule, scheduleStartDate]);
   const scheduleDateOptions = useMemo(
     () => getScheduleDateOptions(schedule, scheduleStartDate),
     [schedule, scheduleStartDate],
@@ -1124,6 +1126,7 @@ function NotesPage({
               aria-labelledby="note-details-content-title"
             >
               <div className="note-details-content-head">
+                {!kidsMode && !isNoteDialogEditing && <StudyShare item={noteItem(selectedNote)}/>}
                 <h3 id="note-details-content-title">{isNoteDialogEditing ? "Edit note" : "Details"}</h3>
                 {!isNoteDialogEditing ? (
                   <button

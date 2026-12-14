@@ -1,3 +1,5 @@
+import StudyShare from "../components/StudyShare";
+import { scheduleItem } from "../utils/studyContent";
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import CodeMatrixSetupReturn from "../components/CodeMatrixSetupReturn";
@@ -333,6 +335,7 @@ function PlannerPage({
                 <h2>{kidsMode && plannerView === "schedule"
                 ? "See today's learning path and mark each win"
                 : subpageCopy.title}</h2>
+                {!kidsMode && plannerView === "schedule" && schedule.length > 0 && <StudyShare item={() => scheduleItem(schedule)}/>}
                 {plannerView === "recall" && <div id="planner-recall-badge-target" />}
               </div>
               {subpageCopy.description && <p>{subpageCopy.description}</p>}

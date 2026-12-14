@@ -1,3 +1,5 @@
+import StudyShare from "./StudyShare";
+import { chatItem } from "../utils/studyContent";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -1944,6 +1946,7 @@ function Chatbot({
                   </div>
                 </div>
 
+                {!childMode && messages.some(m => m.text?.trim()) && <StudyShare compact label="Share AI chat" item={() => chatItem(activeSessionTitle, messages)}/>}
                 <button aria-label="Close study assistant chat" className="chat-close-btn" onClick={closeChat} type="button">
                   <X size={16} />
                 </button>

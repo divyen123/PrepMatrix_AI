@@ -1,3 +1,5 @@
+import StudyShare from "./StudyShare";
+import { materialItem } from "../utils/studyContent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Search, ShoppingBag, Trash2, X } from "lucide-react";
@@ -238,6 +240,7 @@ function ResourcesHub({
                   value={bookmarkSearchQuery}
                 />
               </label>
+              {safeMaterialBookmarks.length > 0 && <StudyShare label="Share collection" item={() => materialItem(safeMaterialBookmarks)}/>}
               <span className="resources-bookmark-count">{safeMaterialBookmarks.length} saved</span>
               {confirmClearAllBookmarks ? (
                 <div
@@ -306,6 +309,7 @@ function ResourcesHub({
                     <strong>{bookmark.title}</strong>
                     <p>{isBook ? bookmark.author : bookmark.provider}</p>
                     <div className="bookmark-actions">
+                      <StudyShare compact label={"Share " + bookmark.title} item={() => materialItem([bookmark])}/>
                       {isBook ? <button onClick={() => setOpenBook(bookmark)} type="button">Open</button> : <a href={bookmark.href} rel="noreferrer" target="_blank">Open</a>}
                       {pendingBookmarkRemovalId === removalId ? (
                         <div className="bookmark-remove-confirm" role="group" aria-label={`Confirm removing ${bookmark.title}`}>
@@ -379,6 +383,7 @@ function ResourcesHub({
             </div>
 
             <p className="card-desc">{activeResource.spotlight}</p>
+            <StudyShare label="Share subject materials" item={() => materialItem(activeResource.lanes.map(lane => ({ ...lane, subject: activeResource.subject })))}/>
 
             <div className="resource-lane-grid">
               {activeResource.lanes.map((lane) => {
@@ -409,6 +414,7 @@ function ResourcesHub({
                     >
                       {saved ? "Saved" : "Save"}
                     </button>
+                    <StudyShare item={() => materialItem([{ ...lane, subject: activeResource.subject }])}/>
                   </div>
                 );
               })}

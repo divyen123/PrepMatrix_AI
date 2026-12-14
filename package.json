@@ -52,6 +52,7 @@
     "ogl": "^1.0.11",
     "parse5": "^8.0.1",
     "pdf-parse": "^2.4.5",
+    "qrcode": "^1.5.4",
     "quickjs-emscripten": "0.32.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

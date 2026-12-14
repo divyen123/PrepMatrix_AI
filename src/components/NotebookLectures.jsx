@@ -1,3 +1,4 @@
+import LectureNotes from "./LectureNotes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ExternalLink, GripVertical, Maximize2, Minus, Play, RotateCcw, X } from "lucide-react";
@@ -15,6 +16,7 @@ export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) 
   const ref = useRef(null);
   const frame = useRef(null);
   // Read the start time once. Updating the iframe URL while watching would restart it.
+  const livePlayer = useRef(null);
   const [embedUrl] = useState(() => lectureEmbedUrl(profile, video.id, window.location.origin));
   const [startOver, setStartOver] = useState(null);
   const drag = useRef(null);
@@ -22,6 +24,7 @@ export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) 
   const toggleLabel = minimized ? "Restore video" : "Minimize video";
 
   useLayoutEffect(() => trackLecturePlayback(frame.current, profile, video.id, {
+    onPlayer: player => { livePlayer.current = player; },
     onStalled: (restart) => setStartOver(() => restart),
   }), [profile, video.id]);
 
@@ -142,6 +145,7 @@ export function LecturePlayer({ profile, video, minimized, onToggle, onClose }) 
             <RotateCcw size={16} aria-hidden="true" />{!minimized && "Start over"}
           </button>
         )}
+        <LectureNotes player={livePlayer} profile={profile} video={video}/>
         <button type="button" aria-label={toggleLabel} title={toggleLabel} onClick={toggleSize}>
           {minimized ? <Maximize2 size={16} aria-hidden="true" /> : <Minus size={19} aria-hidden="true" />}
         </button>

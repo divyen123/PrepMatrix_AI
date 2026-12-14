@@ -51,6 +51,12 @@ test("requires a subject before enabling schedule generation", async () => {
     assert.match(configuredMarkup, /Exam date|Exam strategy/u);
     assert.match(configuredMarkup, /No timetable generated yet/u);
     assert.doesNotMatch(findGenerateButton(configuredMarkup), /disabled=/u);
+    const importedMarkup = renderToStaticMarkup(React.createElement(Timetable, {
+      ...baseProps, subjects: [],
+      schedule: [{ day: 1, date: "2026-12-01", tasks: [{ task: "Shared review", time: "Morning" }] }],
+    }));
+    assert.match(importedMarkup, /Shared review/u);
+    assert.doesNotMatch(importedMarkup, /Add a subject first/u);
   } finally {
     await vite.close();
   }

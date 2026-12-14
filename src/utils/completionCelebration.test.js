@@ -8,7 +8,8 @@ let fixture;
 const previousAudio = Object.getOwnPropertyDescriptor(globalThis, 'Audio');
 before(async () => {
   vite = await createServer({
-    configFile: false, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true },
+    configFile: false, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: 'completion-celebration-test-fixtures', enforce: 'pre',
       resolveId(id) { return id === 'virtual:celebration-confetti' ? `\0${id}` : null; },
