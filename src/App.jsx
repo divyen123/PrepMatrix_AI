@@ -1757,7 +1757,7 @@ function App() {
     scheduleStartDate,
   });
 
-  const savePlannerBeforeExam = async () => {
+  const flushWorkspace = async () => {
     const scope = activeAcademicProfileDataId;
     const epoch = workspaceScopeEpochRef.current;
     const snapshot = workspaceSnapshot();
@@ -1772,6 +1772,36 @@ function App() {
     await request;
     if (scope !== getApiAcademicProfileScope() || epoch !== workspaceScopeEpochRef.current) {
       throw new Error("Your academic profile changed. Open the planner again to continue.");
+    }
+  };
+
+  const importSharedSchedule = async (shareId, options) => {
+    if (!workspaceLoaded || workspaceTransitioning || workspaceMutationInFlightRef.current) {
+      throw new Error("Your planner is still updating. Please try again in a moment.");
+    }
+    const scope = activeAcademicProfileDataId;
+    const epoch = workspaceScopeEpochRef.current;
+    const checkProfile = () => {
+      if (!scope || scope !== getApiAcademicProfileScope() || epoch !== workspaceScopeEpochRef.current) {
+        throw new Error("Your academic profile changed. Reopen the shared schedule.");
+      }
+    };
+    workspaceMutationInFlightRef.current = true;
+    try {
+      // Finish any unsaved edits before the server merges into the current planner.
+      if (saveTimeoutRef.current) await flushWorkspace();
+      else await workspaceSavePromiseRef.current;
+      checkProfile();
+      const request = api.post("/api/study-shares/" + shareId + "/schedule", options, { academicProfileId: scope });
+      workspaceSavePromiseRef.current = request.catch(() => undefined);
+      const planner = await request;
+      checkProfile();
+      setSchedule(planner.schedule);
+      setScheduleStartDate(planner.scheduleStartDate);
+      setCompleted(planner.completed);
+      setMemoryReviewData(planner.memoryReviewData);
+    } finally {
+      workspaceMutationInFlightRef.current = false;
     }
   };
 
@@ -4027,7 +4057,7 @@ function App() {
                               kidsMode={learnerRoutePolicy.isYoungKidsLearner}
                               parentAccessGranted={kidsParentAccess.unlocked}
                               plannerAttention={plannerAttention}
-                              onBeforeAttendExam={savePlannerBeforeExam}
+                              onBeforeAttendExam={flushWorkspace}
                               memoryReviewData={memoryReviewData}
                               setMemoryReviewData={setMemoryReviewData}
                               onClearSchedule={clearPlannerSchedule}
@@ -4256,8 +4286,8 @@ function App() {
                         />
                         {!learnerRoutePolicy.isYoungKidsLearner && <Route path="/shared/:id?" element={
                           <StudyHub key={activeAcademicProfileDataId} profile={activeAcademicProfileDataId}
-                            schedule={schedule} setSchedule={setSchedule} scheduleStartDate={scheduleStartDate}
-                            setScheduleStartDate={setScheduleStartDate} saveBookmark={saveMaterialBookmark}/>
+                            schedule={schedule} scheduleStartDate={scheduleStartDate} onImportSchedule={importSharedSchedule}
+                            saveBookmark={saveMaterialBookmark}/>
                         }/>}
                         <Route element={<AboutPage academicProfile={learnerRoutePolicy.academicProfile} />} path="/about" />
                           </>

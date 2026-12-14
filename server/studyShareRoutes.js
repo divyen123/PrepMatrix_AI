@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { sharedGuideDetail, sharedTopic } from "../src/utils/studyContent.js";
 import { savedNotebookId, saveSharedNotebook } from "./sharedNotebook.js";
 import { savedPreparation, saveSharedPreparation } from "./sharedPreparation.js";
+import { saveSharedSchedule, sharedScheduleKey } from "./sharedSchedule.js";
 import { getRequestAcademicProfileId, withAcademicProfileWriteFence } from "./profileDataScope.js";
 
 const base = "/api/study-shares";
@@ -157,6 +158,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     if (doc.audience === "private") return missing(res);
     let update;
     const copyPermission = (body.action === "notebookCopying" && doc.type === "notebook")
+      || (body.action === "scheduleCopying" && doc.type === "schedule")
       || (body.action === "preparationCopying" && preparationTypes.includes(doc.type));
     if (copyPermission && typeof body.allowCopy === "boolean") {
       update = { allowCopy: body.allowCopy };
@@ -179,7 +181,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     res.json({ ok: true });
   }));
 
-  const saveToHistory = allowedTypes => route(async ({ db, req, shares, owner, res, id, doc }) => {
+  const saveCopy = allowedTypes => route(async ({ db, req, shares, owner, res, id, doc, body }) => {
     if (!allowedTypes.includes(doc.type)) return missing(res);
     const result = await withAcademicProfileWriteFence(db, req, async () => {
       // Permissions or the shared text may have changed while waiting for the lock.
@@ -187,15 +189,17 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
       const role = share && studyRole(share, owner);
       if (!role) return null;
       if (!share.allowCopy && role !== "owner") return {
-        status: 403, body: { error: "The owner has disabled independent copies of this " + (share.type === "notebook" ? "notebook." : "guide.") },
+        status: 403, body: { error: "The owner has disabled independent copies of this item." },
       };
+      if (share.type === "schedule") return saveSharedSchedule(db, owner, share, body);
       return share.type === "notebook" ? saveSharedNotebook(db, req, owner, share) : saveSharedPreparation(db, req, share);
     });
     if (!result) return missing(res);
     res.status(result.status).json(result.body);
   });
-  app.post(base + "/:id/notebook", mutationSecurity, saveToHistory(["notebook"]));
-  app.post(base + "/:id/preparation", mutationSecurity, saveToHistory(preparationTypes));
+  app.post(base + "/:id/notebook", mutationSecurity, saveCopy(["notebook"]));
+  app.post(base + "/:id/preparation", mutationSecurity, saveCopy(preparationTypes));
+  app.post(base + "/:id/schedule", mutationSecurity, saveCopy(["schedule"]));
 
   app.post(base + "/:id/session", mutationSecurity, route(async ({ db, req, doc, role, name, owner, visits, shares, body, res, id }) => {
     const mine = { ...owner, share: id };
@@ -250,6 +254,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     const result = { ...summary(doc), role, favorite: !!visit.favorite, participants, clock: doc.clock, now: Date.now() };
     if (body.revision !== doc.revision || body.role !== role) {
       if (doc.type === "notebook") result.notebookId = await savedNotebookId(db, owner, id);
+      if (doc.type === "schedule") result.scheduleKey = sharedScheduleKey(id);
       if (preparationTypes.includes(doc.type)) Object.assign(result, await savedPreparation(db, req, doc));
       result.sections = doc.sections;
       result.messages = doc.messages;

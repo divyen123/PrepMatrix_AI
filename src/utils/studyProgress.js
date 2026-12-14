@@ -1,5 +1,6 @@
+import { mergeSharedSchedule, shiftedSchedule } from "./sharedSchedule.js";
 import { academicProfileStorageKey } from "./academicProfileScope.js";
-import { addDaysToDateKey, getScheduleDateKey, toLocalDateKey } from "./scheduleDates.js";
+import { addDaysToDateKey, toLocalDateKey } from "./scheduleDates.js";
 
 export function readStudy(profile, kind, fallback = null) {
   const key = academicProfileStorageKey(profile, "study-" + kind);
@@ -54,25 +55,6 @@ export function addCards(profile, item) {
 
 // Merge by calendar date. Existing tasks, completed labels and linked source IDs stay untouched.
 export function personalizeSchedule(schedule, base, sections, start, hours, minutes, preserveDays = false) {
-  if (!toLocalDateKey(start) || !(hours >= 1 && hours <= 12) || ![20, 30, 45, 60].includes(minutes)) return [];
-  const days = new Map(schedule.map((d, i) => {
-    const date = getScheduleDateKey(d, i, base);
-    return [date, { ...d, date, tasks: [...(d.tasks || [])] }];
-  }));
-  if (days.size !== schedule.length || days.has("")) return [];
-  const names = new Set(schedule.flatMap(d => (d.tasks || []).map(t => t.task)));
-  const labels = [...new Set(sections.map(s => s.group))];
-  sections.forEach((part, i) => {
-    const n = preserveDays ? labels.indexOf(part.group) : Math.floor(i / Math.floor(hours * 60 / minutes));
-    const date = addDaysToDateKey(start, n);
-    const day = days.get(date) || { date, tasks: [] };
-    const label = part.text.slice(0, 300);
-    let task = label;
-    for (let j = 2; names.has(task); j++) task = label + " (" + j + ")";
-    names.add(task);
-    day.tasks.push({ task, time: preserveDays ? part.title : "Morning",
-      topic: label, unitType: "topic", durationMinutes: minutes });
-    days.set(date, day);
-  });
-  return Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date)).map((d, i) => ({ ...d, day: i + 1 }));
+  const shifted = shiftedSchedule(sections, { start, hours, minutes, keep: preserveDays });
+  return mergeSharedSchedule(schedule, base, shifted);
 }

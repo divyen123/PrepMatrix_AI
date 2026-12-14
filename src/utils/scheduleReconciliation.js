@@ -14,6 +14,7 @@ function normalizeLabel(value) {
 
 function isExternallyManagedTask(task) {
   return task?.source === "note"
+    || task?.source === "shared-schedule"
     || task?.source === "learning"
     || task?.source === "answer-coach"
     || Boolean(cleanText(task?.sourceNoteId))

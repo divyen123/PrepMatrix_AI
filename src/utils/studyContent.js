@@ -1,9 +1,12 @@
 import { getRevisedNoteTopicIds } from "./learningRevisedNoteActions.js";
+import { getScheduleDateKey } from "./scheduleDates.js";
+import { scheduleSectionTime } from "./sharedSchedule.js";
 
 export const studyHistories = {
-  notebook: { name: "Notebook Preparation", view: "notebook", open: "Open my notebook" },
-  placement: { name: "Placement Preparation", view: "career", open: "Open my placement guide" },
-  medical: { name: "Medical Training", view: "medical", open: "Open my medical training" },
+  notebook: { name: "Notebook Preparation", view: "notebook", open: "Open my notebook", item: "notebook", action: "notebookCopying" },
+  placement: { name: "Placement Preparation", view: "career", open: "Open my placement guide", item: "guide", action: "preparationCopying" },
+  medical: { name: "Medical Training", view: "medical", open: "Open my medical training", item: "guide", action: "preparationCopying" },
+  schedule: { name: "Planner", item: "schedule", action: "scheduleCopying" },
 };
 
 const list = items => Array.isArray(items) ? items : [];
@@ -18,12 +21,14 @@ export function worktreeItem(name, nodes) {
     })),
   };
 }
-export const scheduleItem = days => ({
+export const scheduleItem = (days, startDate) => ({
   type: "schedule", title: "Study schedule",
-  sections: days.flatMap((day, i) => list(day.tasks).filter(task => task.task && !task.examId && !task.secureExamId).map(task => ({
-    group: "Day " + (i + 1) + (day.date ? " · " + day.date : ""),
-    title: task.time || "Morning", text: task.task,
-  }))),
+  sections: days.flatMap((day, i) => {
+    const date = getScheduleDateKey(day, i, startDate);
+    const group = "Day " + (day.day || i + 1) + (date ? " · " + date : "");
+    return list(day.tasks).filter(task => task.task && !task.examId && !task.secureExamId)
+      .map(task => ({ group, title: scheduleSectionTime(task), text: task.task }));
+  }),
 });
 const lines = (...parts) => parts.flat(Infinity).filter(v => typeof v === "string" && v.trim()).join("\n");
 const bullets = (heading, items) => list(items).length ? [heading, items.map(s => "• " + s)] : [];

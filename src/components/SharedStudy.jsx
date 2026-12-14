@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { BookOpen, BookPlus, ChevronLeft, Star } from "lucide-react";
+import { BookOpen, BookPlus, CalendarDays, CalendarPlus, ChevronLeft, Star } from "lucide-react";
 import api from "../utils/apiClient";
 import { buildLoginRedirect } from "../utils/authReturnTo";
-import { addCards, personalizeSchedule, readStudy, saveStudy } from "../utils/studyProgress";
-import { toLocalDateKey } from "../utils/scheduleDates";
+import { addCards, readStudy, saveStudy } from "../utils/studyProgress";
+import { formatScheduleDate, getScheduleDateKey, toLocalDateKey } from "../utils/scheduleDates";
+import { hasSharedSchedule, shiftedSchedule } from "../utils/sharedSchedule";
 import { studyHistories } from "../utils/studyContent";
-import StudyShare, { AccessFields, Expiry, LinkActions, sharePath } from "./StudyShare";
+import StudyShare, { AccessFields, Expiry, LinkActions, sharePath, StudyDialog } from "./StudyShare";
 import { StudyButtons } from "./StudyFocus";
 import { Explain } from "./StudyPractice";
 
@@ -16,7 +17,6 @@ function Management({ doc, manage, busy }) {
   const [confirm, setConfirm] = useState(false);
   const privateItem = doc.audience === "private";
   const history = studyHistories[doc.type];
-  const notebook = doc.type === "notebook";
   return <details className="study-panel">
     <summary>{privateItem ? "Manage private copy" : "Share and manage access"}</summary>
     <div className="study-stack">
@@ -25,11 +25,11 @@ function Management({ doc, manage, busy }) {
         {history && <div className="study-stack">
           <small>{doc.allowCopy
             ? `Friends can save independent copies in ${history.name} and Study Hub. Disabling copying keeps existing copies intact.`
-            : `Friends need permission to save this ${notebook ? "notebook" : "guide"} in ${history.name} or Study Hub.`}</small>
+            : `Friends need permission to save this ${history.item} in ${history.name} or Study Hub.`}</small>
           <button type="button" disabled={busy} onClick={() => manage({
-            action: notebook ? "notebookCopying" : "preparationCopying", allowCopy: !doc.allowCopy,
+            action: history.action, allowCopy: !doc.allowCopy,
           })}>
-            {doc.allowCopy ? "Disable" : "Allow"} {notebook ? "notebook" : "guide"} copies
+            {doc.allowCopy ? "Disable" : "Allow"} {history.item} copies
           </button>
         </div>}
         <p>{doc.audience === "invite" ? "Invited accounts only" : doc.audience === "link" ? "Signed-in accounts with this link" : "Public read access"} · {doc.expiresAt ? "Expires " + new Date(doc.expiresAt).toLocaleString() : "No expiry"}</p>
@@ -91,30 +91,72 @@ function SaveToHistory({ doc, profile, canCopy }) {
   </>;
 }
 
-function ScheduleImport({ doc, schedule, setSchedule, scheduleStartDate, setScheduleStartDate }) {
+function ScheduleImport({ doc, schedule, scheduleStartDate, onImportSchedule, canCopy }) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
   const [start, setStart] = useState(toLocalDateKey(new Date()));
   const [hours, setHours] = useState(2);
   const [minutes, setMinutes] = useState(30);
   const [keep, setKeep] = useState(true);
-  const [done, setDone] = useState(false);
-  const next = personalizeSchedule(schedule, scheduleStartDate, doc.sections, start, hours, minutes, keep);
-  if (done) return <Link to="/planner/schedule">View imported tasks in Planner</Link>;
-  return <details className="study-panel">
-    <summary>Add a copy to my planner</summary>
-    <div className="study-stack">
-      <label>Start date <input type="date" value={start} onChange={e => setStart(e.target.value)}/></label>
-      <label><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)}/> Keep the original daily groups and time slots</label>
+  if (saved) return <Navigate to="/planner/schedule"/>;
+  if (hasSharedSchedule(schedule, doc.scheduleKey)) return <Link to="/planner/schedule"><CalendarDays size={16}/> Open in Planner</Link>;
+  if (!canCopy) return <small>To save this in Planner, ask the owner to allow independent copies.</small>;
+  if (!open) return <button type="button" className="study-primary" onClick={() => { setError(""); setOpen(true); }}>
+    <CalendarPlus size={16}/> Save to Planner
+  </button>;
+
+  const options = { start, keep, hours, minutes };
+  const preview = shiftedSchedule(doc.sections, options);
+  const taskCounts = new Map(schedule.map((day, i) => [getScheduleDateKey(day, i, scheduleStartDate), day.tasks?.length]));
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await onImportSchedule(doc.id, options);
+      setSaved(true);
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  }
+  return <StudyDialog title="Save to Planner" close={event => {
+    if (saving) event?.preventDefault();
+    else setOpen(false);
+  }}>
+      <label className="study-row">Start date <input type="date" required value={start} disabled={saving}
+        onChange={e => { setError(""); setStart(e.target.value); }}/></label>
+      <label><input type="checkbox" checked={keep} disabled={saving} onChange={e => setKeep(e.target.checked)}/> Keep the original time slots and gaps between study days</label>
       {!keep && <div className="study-actions">
-        <label>Hours per day <input min={1} max={12} type="number" value={hours} onChange={e => setHours(Number(e.target.value))}/></label>
-        <select aria-label="Study pace" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+        <label>Hours per day <input min={1} max={12} type="number" value={hours || ""} disabled={saving} onChange={e => setHours(Number(e.target.value))}/></label>
+        <select aria-label="Study pace" value={minutes} disabled={saving} onChange={e => setMinutes(Number(e.target.value))}>
           <option value={20}>Quick revision · 20 min</option><option value={30}>Standard · 30 min</option>
           <option value={45}>Challenging · 45 min</option><option value={60}>Deep practice · 60 min</option>
         </select>
       </div>}
-      <p>Add {doc.sections.length} {doc.sections.length === 1 ? "task" : "tasks"} from {start}. Your existing tasks and completion records will stay in place.</p>
-      <button disabled={!next.length} onClick={() => { setSchedule(next); setScheduleStartDate(next[0].date); setDone(true); }}>Add to planner</button>
-    </div>
-  </details>;
+      {preview.length ? <>
+        <div className="study-row" aria-live="polite">
+          <strong>{doc.sections.length} {doc.sections.length === 1 ? "task" : "tasks"}</strong>
+          <small>{formatScheduleDate(start)}{preview.length > 1 && " – " + formatScheduleDate(preview.at(-1).date)}</small>
+        </div>
+        <div className="study-parts" aria-label="Adjusted schedule" role="region">
+          {preview.map(day => <div className="study-part" key={day.date}>
+            <details>
+              <summary>{formatScheduleDate(day.date)} · {day.tasks.length} {day.tasks.length === 1 ? "new task" : "new tasks"}
+                {taskCounts.get(day.date) > 0 && <small> · {taskCounts.get(day.date)} existing</small>}
+              </summary>
+              {day.tasks.map((task, index) => <p key={index}><small>{task.time}</small> · {task.task}</p>)}
+            </details>
+          </div>)}
+        </div>
+        <small>Your existing tasks and completion records will stay in place.</small>
+      </> : <small role="alert">Choose a valid start date{!keep && " and 1 to 12 whole hours per day"}.</small>}
+      {error && <small role="alert">{error}</small>}
+      <button type="button" className="study-primary" disabled={saving || !preview.length} onClick={save}>
+        <CalendarPlus size={16}/> {saving ? "Saving…" : "Add to Planner"}
+      </button>
+  </StudyDialog>;
 }
 
 function Room({ doc, act, busy }) {
@@ -332,7 +374,8 @@ export default function SharedStudy(props) {
         {doc.type === "notebook" && doc.subject && <small>{doc.subject}</small>}
         {doc.type === "medical" && <small>Fictional training cases for educational practice only</small>}
         {!guest && <div className="study-actions">
-          {studyHistories[doc.type] && <SaveToHistory doc={doc} profile={profile} canCopy={canCopy}/>}
+          {doc.type === "schedule" && <ScheduleImport doc={doc} canCopy={canCopy} {...props}/>}
+          {studyHistories[doc.type]?.view && <SaveToHistory doc={doc} profile={profile} canCopy={canCopy}/>}
           {canCopy && doc.type !== "room" && <>
             <button disabled={busy} onClick={copy}>{doc.type === "chat" ? "Continue in my AI Chat" : studyHistories[doc.type] ? "Copy to Study Hub" : "Make a private copy"}</button>
             <button onClick={() => { try { setNotice(addCards(profile, doc) + " review cards added to Practice."); } catch (e) { setNotice(e.message); } }}>Create flashcards</button>
@@ -343,7 +386,6 @@ export default function SharedStudy(props) {
         {!!doc.participants?.length && <div className="study-actions">{doc.participants.map((p, i) => <small className="study-presence" key={i}>{p.name} {p.section} {p.progress}</small>)}</div>}
       </header>
       {doc.role === "owner" && <Management doc={doc} manage={manage} busy={busy}/>}
-      {canCopy && doc.type === "schedule" && <ScheduleImport doc={doc} {...props}/>}
       {doc.type === "room" && <Room doc={doc} act={act} busy={busy}/>}
       {!guest && doc.audience !== "private" && <Discussion doc={doc} busy={busy} act={act} section={section} setSection={setSection}/>}
       <StudyOutline doc={doc} profile={profile} editable={editable} act={act} busy={busy}
