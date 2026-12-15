@@ -1,4 +1,4 @@
-import StudyShare from "./StudyShare";
+import StudyShare, { ShareForm, StudyDialog } from "./StudyShare";
 import { chatItem } from "../utils/studyContent";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -53,6 +53,7 @@ import {
   Plus,
   Trash2,
   Edit2,
+  Share2,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -155,6 +156,31 @@ function getChatFocusableElements(container) {
   if (!container) return [];
   return Array.from(container.querySelectorAll(CHAT_FOCUSABLE_SELECTOR)).filter(
     (element) => !element.closest('[aria-hidden="true"]') && !element.hasAttribute("hidden"),
+  );
+}
+
+function ChatHistoryShare({ sessionId, close, onView }) {
+  const [item, setItem] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.getChatSession(sessionId, { signal: controller.signal }).then(({ session }) => {
+      if (controller.signal.aborted) return;
+      const content = chatItem(session.title, session.messages || []);
+      if (content.sections.length) setItem(content);
+      else setError("This chat has no messages to share.");
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("Could not load this chat. Please try again.");
+    });
+    return () => controller.abort();
+  }, [sessionId]);
+
+  if (item) return <ShareForm item={item} close={close} onView={onView} />;
+  return (
+    <StudyDialog title="Share chat" close={close}>
+      {error ? <p role="alert">{error}</p> : <p role="status">Loading conversation…</p>}
+    </StudyDialog>
   );
 }
 
@@ -273,6 +299,8 @@ function Chatbot({
   const [deletingSessionBusyId, setDeletingSessionBusyId] = useState(null);
   const [pinningSessionId, setPinningSessionId] = useState(null);
   const [sessionContextMenu, setSessionContextMenu] = useState(null);
+  const [shareSessionId, setShareSessionId] = useState(null);
+  const sessionMenuHeight = childMode ? 132 : 172;
   const [renameTitle, setRenameTitle] = useState("");
 
   const [assistantStatus, setAssistantStatus] = useState({
@@ -304,6 +332,7 @@ function Chatbot({
     if (!open || isClosing) return;
 
     setOpen(false);
+    setShareSessionId(null);
     const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     if (prefersReducedMotion) {
       setIsClosing(false);
@@ -487,7 +516,8 @@ function Chatbot({
     const keepFocusInsideChat = (event) => {
       const dialog = chatDialogRef.current;
       const menu = sessionContextMenuRef.current;
-      if (!dialog || dialog.contains(event.target) || menu?.contains(event.target)) return;
+      if (!dialog || dialog.contains(event.target) || menu?.contains(event.target)
+        || event.target.closest?.("dialog.study-dialog[open]")) return;
       dialog.focus({ preventScroll: true });
     };
 
@@ -714,7 +744,6 @@ function Chatbot({
     event.preventDefault();
     event.stopPropagation();
     const menuWidth = 164;
-    const menuHeight = 132;
     const viewportPadding = 8;
     const left = Math.max(
       viewportPadding,
@@ -722,11 +751,11 @@ function Chatbot({
     );
     const top = Math.max(
       viewportPadding,
-      Math.min(event.clientY, window.innerHeight - menuHeight - viewportPadding),
+      Math.min(event.clientY, window.innerHeight - sessionMenuHeight - viewportPadding),
     );
 
     openSessionActionsMenu(session, left, top);
-  }, [openSessionActionsMenu]);
+  }, [openSessionActionsMenu, sessionMenuHeight]);
 
   const handleToggleSessionActionsMenu = useCallback((event, session) => {
     event.preventDefault();
@@ -738,7 +767,6 @@ function Chatbot({
     }
 
     const menuWidth = 164;
-    const menuHeight = 132;
     const menuGap = 6;
     const viewportPadding = 8;
     const triggerRect = event.currentTarget.getBoundingClientRect();
@@ -747,12 +775,12 @@ function Chatbot({
       Math.min(triggerRect.right - menuWidth, window.innerWidth - menuWidth - viewportPadding),
     );
     const belowTop = triggerRect.bottom + menuGap;
-    const top = belowTop + menuHeight <= window.innerHeight - viewportPadding
+    const top = belowTop + sessionMenuHeight <= window.innerHeight - viewportPadding
       ? belowTop
-      : Math.max(viewportPadding, triggerRect.top - menuHeight - menuGap);
+      : Math.max(viewportPadding, triggerRect.top - sessionMenuHeight - menuGap);
 
     openSessionActionsMenu(session, left, top, event.currentTarget);
-  }, [closeSessionContextMenu, openSessionActionsMenu, sessionContextMenu]);
+  }, [closeSessionContextMenu, openSessionActionsMenu, sessionContextMenu, sessionMenuHeight]);
 
   const handleSessionMenuKeyDown = useCallback((event) => {
     if (event.key === "Escape") {
@@ -1946,10 +1974,15 @@ function Chatbot({
                   </div>
                 </div>
 
-                {!childMode && messages.some(m => m.text?.trim()) && <StudyShare compact label="Share AI chat" item={() => chatItem(activeSessionTitle, messages)}/>}
-                <button aria-label="Close study assistant chat" className="chat-close-btn" onClick={closeChat} type="button">
-                  <X size={16} />
-                </button>
+                <div className="chat-header-actions">
+                  {!childMode && messages.some(m => m.text?.trim()) && (
+                    <StudyShare compact className="chat-close-btn" iconSize={16} label="Share AI chat" onView={closeChat}
+                      item={() => chatItem(activeSessionTitle, messages)} />
+                  )}
+                  <button aria-label="Close study assistant chat" className="chat-close-btn" onClick={closeChat} type="button">
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               <div className="chat-messages" ref={scrollRef}>
@@ -2191,6 +2224,17 @@ function Chatbot({
             </div>
             </div>
           </section>
+          {!childMode && shareSessionId && (
+            <ChatHistoryShare
+              key={shareSessionId}
+              sessionId={shareSessionId}
+              onView={closeChat}
+              close={() => {
+                setShareSessionId(null);
+                restoreSessionActionFocus(shareSessionId);
+              }}
+            />
+          )}
           {sessionContextMenu ? (
             <div
               aria-label={`Chat actions for ${sessionContextMenu.title}`}
@@ -2222,6 +2266,19 @@ function Chatbot({
                 <Edit2 aria-hidden="true" size={15} />
                 <span>Edit</span>
               </button>
+              {!childMode && (
+                <button
+                  onClick={() => {
+                    setShareSessionId(sessionContextMenu.sessionId);
+                    closeSessionContextMenu();
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <Share2 aria-hidden="true" size={15} />
+                  <span>Share</span>
+                </button>
+              )}
               <div aria-hidden="true" className="chat-session-menu-separator" role="separator" />
               <button
                 className="is-danger"

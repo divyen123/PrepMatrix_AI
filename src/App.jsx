@@ -26,7 +26,7 @@ import {
   PanelLeftClose,
   ChevronLeft,
 } from "lucide-react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchPath, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Notification from "./components/Notification";
 import FirstLoginGuideCoordinator from "./components/FirstLoginGuideCoordinator";
 import { mergeOnboardingProfile } from "./utils/studentOnboarding.js";
@@ -203,7 +203,7 @@ const NearbyButton = lazyRetry(() => import("./components/NearbyButton"));
 const NearbyPage = lazyRetry(() => import("./pages/NearbyPage"));
 const AnalyticsPage = lazyRetry(() => import("./pages/AnalyticsPage"));
 const AuthPage = lazyRetry(() => import("./pages/AuthPage"));
-const StudyHub = lazyRetry(() => import("./pages/StudyHub"));
+const SharedStudy = lazyRetry(() => import("./components/SharedStudy"));
 const DashboardPage = lazyRetry(() => import("./pages/DashboardPage"));
 const NotesPage = lazyRetry(() => import("./pages/NotesPage"));
 const StartLearningPage = lazyRetry(() => import("./pages/StartLearningPage"));
@@ -332,7 +332,6 @@ const NAV_ITEMS = [
   { to: "/subjects", label: "Subjects", helper: "Manage chapters and load", icon: BookOpen },
   { to: "/learn", label: "Start Learning", helper: "Upload, map, and revise", icon: BookOpenCheck },
   { to: "/planner", label: "Planner", helper: "Generate and rebalance work", icon: Calendar },
-  { to: "/shared", label: "Study Hub", helper: "Shared resources, rooms and practice", icon: Library },
   { to: "/analytics", label: "Analytics", helper: "Progress, readiness, patterns", icon: TrendingUp },
   { to: "/notes", label: "Notes", helper: "Doubts and left topics", icon: StickyNote },
   { to: "/quiz", label: "Quiz", helper: "Topic-level checks", icon: Trophy },
@@ -396,7 +395,7 @@ function getCompletionReward(schedule = [], previousCompleted = [], nextComplete
   return {
     icon: "GO",
     eyebrow: `Day ${completedDay.day} complete`,
-    title: "Daily streak unlocked",
+    title: "All tasks for the day complete",
     detail: `You completed all ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"} for Day ${completedDay.day}. Momentum is active.`,
     tone: "daily",
   };
@@ -1354,6 +1353,7 @@ function App() {
   };
   const activeRoute = visibleNavItems.find((item) => location.pathname.startsWith(item.to));
   const titleLabel = location.pathname === "/learn/code-matrix" ? "CodeMatrix" : activeRoute?.label || (
+    location.pathname.startsWith("/shared/") ? "Shared content" :
     location.pathname.startsWith("/nearby") ? "Nearby" :
     location.pathname.startsWith("/exam/about") ? "Exam Guide" :
     location.pathname.startsWith("/exam") ? "Exam" :
@@ -4284,8 +4284,8 @@ function App() {
                           )}
                           path="/settings"
                         />
-                        {!learnerRoutePolicy.isYoungKidsLearner && <Route path="/shared/:id?" element={
-                          <StudyHub key={activeAcademicProfileDataId} profile={activeAcademicProfileDataId}
+                        {!learnerRoutePolicy.isYoungKidsLearner && <Route path="/shared/:id" element={
+                          <SharedStudy key={activeAcademicProfileDataId} profile={activeAcademicProfileDataId}
                             schedule={schedule} scheduleStartDate={scheduleStartDate} onImportSchedule={importSharedSchedule}
                             saveBookmark={saveMaterialBookmark}/>
                         }/>}
@@ -4294,8 +4294,8 @@ function App() {
                         )}
                         <Route element={<Navigate replace to={learnerRoutePolicy.homeRoute} />} path="*" />
                       </>
-                    ) : location.pathname.startsWith("/shared/") ? (
-                      <Route path="/shared/:id" element={<StudyHub guest/>}/>
+                    ) : matchPath("/shared/:id", location.pathname) ? (
+                      <Route path="/shared/:id" element={<SharedStudy guest/>}/>
                     ) : (
                       <Route
                         element={(

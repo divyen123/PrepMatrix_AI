@@ -463,6 +463,13 @@ body .planner-route-page .schedule-card.is-unplanned .empty-state {
   line-height: 1.65;
 }
 
+.timetable-actions .schedule-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .planner-empty-schedule .planner-subjects-empty .action-btn {
   align-self: center;
 }

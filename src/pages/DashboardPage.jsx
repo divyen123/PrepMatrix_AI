@@ -1,4 +1,3 @@
-import { StudyProgress } from "../components/StudyFocus";
 import { createElement, useState, useRef, useCallback, useEffect, useId, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Search, Lightbulb, BarChart2, CalendarCheck, Mic, Paperclip, Send, UploadCloud, X } from "lucide-react";
@@ -638,7 +637,6 @@ function DashboardPage({
 
   return (
     <section className="db-page">
-      <StudyProgress profile={academicProfileDataId}/>
       {/* ── Welcome + Search ────────────────────────────────── */}
       <div className="db-hero">
         <DashboardGreeting

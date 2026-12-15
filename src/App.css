@@ -1523,6 +1523,14 @@ body.dark .landscape-panel--suggestion {
   font-size: 0.9rem;
 }
 
+.chat-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: auto;
+  gap: 8px;
+}
+
 .chat-close-btn {
   display: inline-flex !important;
   align-items: center !important;
@@ -1665,7 +1673,6 @@ body.dark .landscape-panel--suggestion {
   }
 
   .assistant-header,
-  .chat-header,
   .header {
     flex-direction: column;
   }
@@ -5031,7 +5038,7 @@ body.dark .report-hero-card {
 
 .momentum-stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -5048,10 +5055,6 @@ body.dark .report-hero-card {
 
 .momentum-stats-grid article:nth-child(2) {
   animation-delay: 0.08s;
-}
-
-.momentum-stats-grid article:nth-child(3) {
-  animation-delay: 0.16s;
 }
 
 .momentum-stats-grid strong {
@@ -12422,7 +12425,7 @@ body.popover-open .app-sidebar {
   }
 
   .momentum-stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
   .momentum-stats-grid article {
@@ -16747,7 +16750,8 @@ body:has(.app-lock-backdrop) .custom-cursor-dot.cursor-blob-dot {
   .sidebar-chatbot-portal .chat-header,
   .chatbot .chat-header {
     position: relative !important;
-    padding-right: 54px !important;
+    padding-right: 18px !important;
+    gap: 8px;
     min-height: 84px !important;
   }
 
@@ -16758,9 +16762,7 @@ body:has(.app-lock-backdrop) .custom-cursor-dot.cursor-blob-dot {
 
   .sidebar-chatbot-portal .chat-close-btn,
   .chatbot .chat-close-btn {
-    position: absolute !important;
-    top: 18px !important;
-    right: 18px !important;
+    position: static !important;
     width: 36px !important;
     height: 36px !important;
     min-width: 36px !important;
@@ -18621,6 +18623,7 @@ body .sidebar-chatbot-portal .chat-header .history-toggle-btn:focus-visible {
 
 /* Companion floats outside the AI chat panel. */
 .chat-header {
+  align-items: center;
   min-height: 72px;
   padding: 16px 20px 12px;
   overflow: visible;

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Mic, Square } from "lucide-react";
+import { BriefcaseBusiness, Mic, Square } from "lucide-react";
 import api from "../utils/apiClient";
 import { createAiIdempotencyKey } from "../utils/aiQuota";
 import { createDashboardChatVoiceCapture } from "../utils/dashboardChatVoiceCapture";
-import { readStudy, reviewCard, saveStudy } from "../utils/studyProgress";
-import { toLocalDateKey } from "../utils/scheduleDates";
-import StudyShare from "./StudyShare";
+import { readStudy, saveStudy } from "../utils/studyProgress";
+import { StudyDialog } from "./StudyShare";
 
 async function ask(message) {
   const result = await api.post("/api/study-assistant/chat", { message: message.slice(0, 3800) },
@@ -34,63 +32,24 @@ export function Explain({ section }) {
   </>;
 }
 
-function Flashcards({ profile }) {
-  const [cards, setCards] = useState(() => readStudy(profile, "cards", []));
-  const [reveal, setReveal] = useState(false);
-  const [deck, setDeck] = useState("");
-  const [error, setError] = useState("");
-  const today = toLocalDateKey(new Date());
-  const inDeck = cards.filter(c => !deck || c.deck === deck);
-  const due = inDeck.filter(c => c.due <= today);
-  const weak = inDeck.filter(c => c.missed && c.level < 3).sort((a,b) => b.missed - a.missed);
-  const current = due[0];
-  function commit(next) {
-    if (!saveStudy(profile, "cards", next)) return setError("Could not save your review on this device.");
-    setCards(next);
-    setReveal(false);
-  }
-  function grade(remembered) {
-    commit(cards.map(c => c === current ? reviewCard(c, remembered) : c));
-  }
-  return <article className="study-stack study-panel">
-    <div className="study-row">
-      <h3>Spaced review · {due.length} due</h3>
-      <select aria-label="Choose deck" value={deck} onChange={e => { setDeck(e.target.value); setReveal(false); }}>
-        <option value="">All decks</option>
-        {[...new Set(cards.map(c => c.deck))].map(d => <option key={d}>{d}</option>)}
-      </select>
-    </div>
-    <small>Correct answers return in 1, 3, 7, 14 and 30 days. Missed cards return tomorrow. Reviews are private to this profile on this device.</small>
-    {current ? <div className="study-stack">
-      <strong>{current.deck} · {current.title}</strong>
-      {!reveal ? <button onClick={() => setReveal(true)}>Reveal answer</button> : <>
-        <p>{current.text}</p>
-        <div className="study-actions">
-          <button onClick={() => grade(false)}>Review again</button>
-          <button onClick={() => grade(true)}>Remembered</button>
-          <Explain key={current.title} section={current}/>
-        </div>
-      </>}
-      <button onClick={() => commit(cards.filter(c => c !== current))}>Remove card</button>
-    </div> : <p>{inDeck.length ? "Next review on " + inDeck.map(c => c.due).sort()[0] : "Choose Flashcards in a notebook or preparation guide to create your first deck."}</p>}
-    {!!weak.length && <details>
-      <summary>Topics to revisit · {weak.length}</summary>
-      {weak.map(c => <div key={c.deck + c.title} className="study-line">
-        <strong>{c.title} · missed {c.missed}</strong>
-        <div className="study-actions"><Explain section={c}/></div>
-      </div>)}
-    </details>}
-    {error && <p role="alert">{error}</p>}
-  </article>;
-}
-
 const questions = {
   HR: "Tell me about a challenge you faced on a team. What did you do, and what was the result?",
   Technical: "Walk me through a technical decision in a recent project. What alternatives and trade-offs did you consider?",
 };
-function Interview({ profile }) {
-  const [params] = useSearchParams();
-  const [role, setRole] = useState(() => (params.get("role") || "").slice(0, 150));
+export function MockInterview({ profile, targetRole }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="study-trigger" onClick={() => setOpen(true)}>
+      <BriefcaseBusiness size={15}/> Mock interview
+    </button>
+    {open && <StudyDialog title="Mock interview" close={() => setOpen(false)}>
+      <Interview profile={profile} targetRole={targetRole}/>
+    </StudyDialog>}
+  </>;
+}
+
+function Interview({ profile, targetRole }) {
+  const [role, setRole] = useState(() => targetRole.slice(0, 150));
   const [kind, setKind] = useState("HR");
   const [seconds, setSeconds] = useState(120);
   const [left, setLeft] = useState(0);
@@ -151,8 +110,7 @@ function Interview({ profile }) {
       if (!saveStudy(profile, "interviews", next)) setError("Device storage is full. This review is available until you leave.");
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  return <article className="study-stack study-panel">
-    <h3>Mock interview</h3>
+  return <article className="study-stack">
     <small>Use a practice prompt or ask AI Chat. AI questions and feedback use chat credits and are saved in your AI Chat. Interview history stays on this device.</small>
     {!question || feedback ? <>
       <div className="study-actions">
@@ -163,9 +121,6 @@ function Interview({ profile }) {
       <div className="study-actions">
         <button disabled={busy} onClick={() => begin(false)}>Practice now</button>
         <button disabled={busy} onClick={() => begin(true)}>AI question · uses credits</button>
-        <StudyShare label="Invite an interviewer" item={{ type: "room", title: (role || "Graduate") + " · mock interview", sections: [
-          { title: kind + " interview", text: "Interviewer, post one question at a time in the discussion. Allow " + seconds + " seconds per answer, then give specific feedback." },
-        ] }}/>
       </div>
     </> : <div className="study-stack">
       <strong>{question}</strong>
@@ -188,8 +143,4 @@ function Interview({ profile }) {
       </div>)}
     </details>}
   </article>;
-}
-
-export default function StudyPractice({ profile }) {
-  return <div className="study-stack"><Flashcards profile={profile}/><Interview profile={profile}/></div>;
 }

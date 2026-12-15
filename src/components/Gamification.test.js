@@ -45,7 +45,8 @@ test("keeps both sets of Study metrics and opens accessible battle details", () 
   const actionsIndex = source.indexOf('className="momentum-action-grid"');
 
   assert.ok(dialIndex >= 0 && dialIndex < summaryIndex && summaryIndex < actionsIndex);
-  assert.match(source, /className="xp-ring-wrap"[\s\S]*?className="momentum-stats-grid"[\s\S]*?<span>Level<\/span>[\s\S]*?<span>Streak<\/span>[\s\S]*?'Final day' : 'Today'/u);
+  assert.doesNotMatch(source, /streak/i);
+  assert.match(source, /className="xp-ring-wrap"[\s\S]*?className="momentum-stats-grid"[\s\S]*?<span>Level<\/span>[\s\S]*?'Final day' : 'Today'/u);
   assert.match(source, /className="battle-summary-grid"[\s\S]*?<span>Planner XP<\/span>[\s\S]*?<span>Battle XP<\/span>[\s\S]*?<span>Battles played<\/span>/u);
   assert.match(styles, /\.battle-summary-grid\s*\{[\s\S]*?grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/u);
   assert.match(styles, /\.gamification-card \.xp-ring-wrap > \.momentum-stats-grid\s*\{[\s\S]*?flex: 1/u);

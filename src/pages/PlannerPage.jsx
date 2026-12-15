@@ -335,7 +335,6 @@ function PlannerPage({
                 <h2>{kidsMode && plannerView === "schedule"
                 ? "See today's learning path and mark each win"
                 : subpageCopy.title}</h2>
-                {!kidsMode && plannerView === "schedule" && schedule.length > 0 && <StudyShare item={() => scheduleItem(schedule, scheduleStartDate)}/>}
                 {plannerView === "recall" && <div id="planner-recall-badge-target" />}
               </div>
               {subpageCopy.description && <p>{subpageCopy.description}</p>}
@@ -376,6 +375,10 @@ function PlannerPage({
                 )}
 
                 <Timetable
+                  shareAction={!kidsMode && schedule.length > 0 && (
+                    <StudyShare className="secondary-btn action-btn schedule-share-btn"
+                      item={() => scheduleItem(schedule, scheduleStartDate)} />
+                  )}
                   onClearSchedule={onClearSchedule}
                   academicProfile={academicProfile}
                   academicProfileDataId={academicProfileDataId}

@@ -104,7 +104,7 @@ function Gamification({
     .filter(Boolean)
     .sort()
     .at(-1) || "";
-  const { todayCompleted, todayTotal, todayProgress, streak } = getStudyMomentumDailyMetrics({
+  const { todayCompleted, todayTotal, todayProgress } = getStudyMomentumDailyMetrics({
     schedule,
     completed,
     scheduleStartDate,
@@ -214,13 +214,6 @@ function Gamification({
             <article>
               <span>Level</span>
               <strong>{level}</strong>
-            </article>
-            <article
-              aria-label={`Scheduled-task streak: ${streak} ${streak === 1 ? "day" : "days"}. Based on scheduled dates, not completion timestamps.`}
-              title={historical ? 'Consecutive scheduled days with a completed task at the end of this previous schedule' : 'Consecutive scheduled days with a completed task, ending today or yesterday'}
-            >
-              <span>Streak</span>
-              <strong>{streak}d</strong>
             </article>
             <article aria-label={`${historical ? 'Previous schedule reference day' : "Today's scheduled tasks"}: ${todayCompleted} of ${todayTotal} completed (${todayProgress}%).`}>
               <span>{historical ? 'Final day' : 'Today'}</span>

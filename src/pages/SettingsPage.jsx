@@ -376,14 +376,6 @@ function getNotificationErrorDisposition(error) {
   };
 }
 
-// Helper to convert hex to rgb string: "#0d9488" -> "13, 148, 136"
-function hexToRgb(hex) {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result
-    ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`
-    : null;
-}
-
 function ToggleSwitch({
   checked,
   onChange,
@@ -742,7 +734,7 @@ function SettingsPage({
       try {
         const data = await api.post("/api/auth/check-password", { password: currentPassword });
         setIsCurrentPasswordCorrect(!!data.correct);
-      } catch (err) {
+      } catch {
         setIsCurrentPasswordCorrect(false);
       }
     }, 250);
@@ -1014,10 +1006,10 @@ function SettingsPage({
   );
 
   // Background presets and custom state
-  const [bgLight, setBgLight] = useState(
+  const [bgLight] = useState(
     localStorage.getItem("prepmatrix_bg_light") || "#e2e8f0"
   );
-  const [bgDark, setBgDark] = useState(
+  const [bgDark] = useState(
     localStorage.getItem("prepmatrix_bg_dark") || "#070b15"
   );
 
@@ -1026,7 +1018,7 @@ function SettingsPage({
     const stored = localStorage.getItem("prepmatrix_glassy_panels");
     return stored === null ? true : stored === "true";
   });
-  const [glassyButtons, setGlassyButtons] = useState(() => {
+  const [glassyButtons] = useState(() => {
     const stored = localStorage.getItem("prepmatrix_glassy_buttons");
     return stored === null ? true : stored === "true";
   });
@@ -1076,18 +1068,16 @@ function SettingsPage({
     : BACKGROUND_PRESETS;
 
   // Color Palette state
-  const [customColorLight, setCustomColorLight] = useState("#078f78");
-  const [customColorDark, setCustomColorDark] = useState("#24c7b1");
   const [accentRgbLight, setAccentRgbLight] = useState(
     localStorage.getItem("prepmatrix_accent_rgb_light") || "7, 143, 120"
   );
   const [accentRgbDark, setAccentRgbDark] = useState(
     localStorage.getItem("prepmatrix_accent_rgb_dark") || "36, 199, 177"
   );
-  const [transparency, setTransparency] = useState(
+  const [transparency] = useState(
     parseFloat(localStorage.getItem("prepmatrix_accent_opacity") || "0.16")
   );
-  const [contrast, setContrast] = useState(
+  const [contrast] = useState(
     parseFloat(localStorage.getItem("prepmatrix_border_opacity") || "0.3")
   );
 
@@ -1696,7 +1686,7 @@ function SettingsPage({
   // Send OTP for forgot password
   const handleSendOtp = async () => {
     try {
-      const response = await api.post("/api/auth/send-otp");
+      await api.post("/api/auth/send-otp");
       setShowOtpInput(true);
       setIsOtpVerified(false);
       setIsOtpLimitReached(false);
@@ -2261,19 +2251,6 @@ function SettingsPage({
     setAccentRgbDark(preset.dark);
   };
 
-  const handleCustomColorChange = (hex, mode) => {
-    const rgb = hexToRgb(hex);
-    if (rgb) {
-      if (mode === "light") {
-        setCustomColorLight(hex);
-        setAccentRgbLight(rgb);
-      } else {
-        setCustomColorDark(hex);
-        setAccentRgbDark(rgb);
-      }
-    }
-  };
-
   const isButtonDisabled = (() => {
     if (password || confirmPassword) {
       return !password || !confirmPassword || password !== confirmPassword;
@@ -2650,7 +2627,7 @@ function SettingsPage({
                   checked={soundEnabled}
                   onChange={setSoundEnabled}
                   label="Completion Sound Effects"
-                  subtitle="Play audio chimes when clearing scheduled days or unlocking streaks"
+                  subtitle="Play audio chimes when completing scheduled days"
                 />
 
 

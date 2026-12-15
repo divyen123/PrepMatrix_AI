@@ -1,31 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import { BookOpen, BookPlus, CalendarDays, CalendarPlus, ChevronLeft, Star } from "lucide-react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { BookOpen, BookPlus, CalendarDays, CalendarPlus, ChevronLeft } from "lucide-react";
 import api from "../utils/apiClient";
 import { buildLoginRedirect } from "../utils/authReturnTo";
-import { addCards, readStudy, saveStudy } from "../utils/studyProgress";
+import { readStudy, saveStudy } from "../utils/studyProgress";
 import { formatScheduleDate, getScheduleDateKey, toLocalDateKey } from "../utils/scheduleDates";
 import { hasSharedSchedule, shiftedSchedule } from "../utils/sharedSchedule";
 import { studyHistories } from "../utils/studyContent";
-import StudyShare, { AccessFields, Expiry, LinkActions, sharePath, StudyDialog } from "./StudyShare";
-import { StudyButtons } from "./StudyFocus";
+import { AccessFields, Expiry, LinkActions, sharePath, StudyDialog } from "./StudyShare";
+import { FocusButton } from "./StudyFocus";
 import { Explain } from "./StudyPractice";
 
 function Management({ doc, manage, busy }) {
-  const [access, setAccess] = useState({ account: "", role: "viewer" });
+  const [account, setAccount] = useState("");
   const [days, setDays] = useState(7);
   const [confirm, setConfirm] = useState(false);
-  const privateItem = doc.audience === "private";
   const history = studyHistories[doc.type];
   return <details className="study-panel">
-    <summary>{privateItem ? "Manage private copy" : "Share and manage access"}</summary>
+    <summary>Share and manage access</summary>
     <div className="study-stack">
-      {!privateItem && <>
+      {doc.audience !== "private" && <>
         <LinkActions {...doc}/>
         {history && <div className="study-stack">
           <small>{doc.allowCopy
-            ? `Friends can save independent copies in ${history.name} and Study Hub. Disabling copying keeps existing copies intact.`
-            : `Friends need permission to save this ${history.item} in ${history.name} or Study Hub.`}</small>
+            ? `Friends can save independent copies in ${history.name}. Disabling copying keeps existing copies intact.`
+            : `Friends need permission to save this ${history.item} in ${history.name}.`}</small>
           <button type="button" disabled={busy} onClick={() => manage({
             action: history.action, allowCopy: !doc.allowCopy,
           })}>
@@ -40,17 +39,17 @@ function Management({ doc, manage, busy }) {
           <Expiry days={days} setDays={setDays}/>
           <button disabled={busy} onClick={() => manage({ action: "expiry", days })}>Update expiry</button>
         </div>
-        <AccessFields value={access} change={setAccess}/>
-        <button disabled={busy || !access.account.trim()} onClick={() => manage({ action: "invite", ...access })}>Invite or update access</button>
+        <AccessFields value={account} change={setAccount}/>
+        <button disabled={busy || !account.trim()} onClick={() => manage({ action: "invite", account })}>Invite viewer</button>
         {doc.invites?.map(i => <div key={i.name} className="study-row">
-          <span>{i.name} · {i.role}</span><button disabled={busy} onClick={() => manage({ action: "remove", name: i.name })}>Remove invitation</button>
+          <span>{i.name} · Viewer</span><button disabled={busy} onClick={() => manage({ action: "remove", name: i.name })}>Remove invitation</button>
         </div>)}
         {doc.audience !== "invite" && <small>Removing an invitation leaves general link access in place.</small>}
       </>}
       {confirm ? <div className="study-actions"><span>Delete this shared copy and end access? Independent copies stay available.</span>
         <button disabled={busy} onClick={() => manage({ action: "revoke" })}>Confirm deletion</button>
         <button onClick={() => setConfirm(false)}>Cancel</button></div>
-        : <button onClick={() => setConfirm(true)}>{privateItem ? "Delete private copy" : "Revoke link and delete shared copy"}</button>}
+        : <button onClick={() => setConfirm(true)}>Revoke link and delete shared copy</button>}
     </div>
   </details>;
 }
@@ -159,58 +158,7 @@ function ScheduleImport({ doc, schedule, scheduleStartDate, onImportSchedule, ca
   </StudyDialog>;
 }
 
-function Room({ doc, act, busy }) {
-  const [now, setNow] = useState(() => Date.now());
-  const [progress, setProgress] = useState("");
-  const [minutes, setMinutes] = useState(25);
-  useEffect(() => {
-    if (!doc.clock) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [doc.clock]);
-  const seconds = Math.max(0, Math.ceil((Date.parse(doc.clock) - now - doc.offset) / 1000));
-  return <div className="study-stack study-panel">
-    <div className="study-row">
-      <strong>{doc.clock ? seconds ? Math.floor(seconds / 60) + "m " + seconds % 60 + "s" : "Session complete" : "Waiting to start"}</strong>
-      <small>Room code · {doc.id}</small>
-    </div>
-    {doc.role === "owner" && <div className="study-actions">
-      <select aria-label="Focus minutes" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[15,25,50,90].map(n => <option key={n} value={n}>{n} min</option>)}</select>
-      <button disabled={busy} onClick={() => act({ action: "clock", minutes: seconds ? 0 : minutes })}>{seconds ? "Stop timer" : "Start together"}</button>
-    </div>}
-    <form className="study-actions" onSubmit={e => { e.preventDefault(); act({ progress }); }}>
-      <input aria-label="My progress" placeholder="Optional progress update" maxLength={100} value={progress} onChange={e => setProgress(e.target.value)}/>
-      <button disabled={busy}>Share progress</button>
-      <Link to="/quiz?tab=battles">Create quiz battle</Link>
-    </form>
-    <small>Post a 10-character battle invite code in the discussion so others can join.</small>
-  </div>;
-}
-
-function Discussion({ doc, busy, act, section, setSection }) {
-  const [message, setMessage] = useState("");
-  return <div className="study-panel study-stack">
-    <strong>Discussion</strong>
-    {section && <div className="study-row"><small>Commenting on {section}</small><button onClick={() => setSection("")}>Clear topic</button></div>}
-    {doc.role !== "viewer" && <form className="study-actions" onSubmit={async e => {
-      e.preventDefault();
-      if (await act({ action: "comment", message })) setMessage("");
-    }}>
-      <input aria-label="Discussion message" maxLength={1200} placeholder={section ? "Comment on " + section : "Write a message"} value={message} onChange={e => setMessage(e.target.value)}/>
-      <button disabled={busy || !message.trim()}>Post</button>
-    </form>}
-    <div className="study-scroll" aria-live="polite">
-      {[...doc.messages].reverse().map((m, i) => <div className="study-line" key={m.at + i}>
-        <small>{m.name} · {m.section || "General"} · {new Date(m.at).toLocaleString()}</small>
-        <p>{m.message}</p>
-        {doc.type === "room" && /^[A-Z2-9]{10}$/.test(m.message) && <Link to={"/quiz#battle-invite=" + m.message}>Join quiz battle</Link>}
-      </div>)}
-    </div>
-  </div>;
-}
-
-function StudySection({ doc, section, index, profile, editable, act, busy, setSection, saveBookmark, canCopy }) {
-  const [draft, setDraft] = useState(null);
+function StudySection({ doc, section, index, profile, saveBookmark, canCopy }) {
   const key = "annotation-" + doc.id + "-" + index;
   const [mark, setMark] = useState(() => readStudy(profile, key, {}));
   const [failed, setFailed] = useState(false);
@@ -221,7 +169,6 @@ function StudySection({ doc, section, index, profile, editable, act, busy, setSe
     setFailed(!saveStudy(profile, key, next));
   };
   const start = mark.quote ? section.text.indexOf(mark.quote) : -1;
-  const history = doc.history?.filter(h => h.index === index) || [];
   const body = <div className="study-stack">
     <p ref={content}>{start < 0 ? section.text : <>{section.text.slice(0, start)}<mark>{mark.quote}</mark>{section.text.slice(start + mark.quote.length)}</>}</p>
     {section.href && <div className="study-actions">
@@ -230,32 +177,9 @@ function StudySection({ doc, section, index, profile, editable, act, busy, setSe
     </div>}
     {doc.role !== "guest" && <>
       <div className="study-actions">
-        {editable && <button onClick={() => { setDraft(section); setSection(section.title); }}>Edit</button>}
-        {doc.role !== "viewer" && doc.audience !== "private" && <button onClick={() => {
-          setSection(section.title);
-          document.querySelector('[aria-label="Discussion message"]')?.focus();
-        }}>Comment</button>}
         <button aria-pressed={!!mark.done} onClick={() => update({ done: !mark.done })}>{mark.done ? "Studied" : "Mark studied"}</button>
         <Explain section={section}/>
       </div>
-      {draft && <div className="study-stack">
-        <textarea aria-label="Section text" rows={7} maxLength={30000} value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })}/>
-        {draft.version !== section.version && <p role="alert">A newer edit is shown above. Copy any changes you want to keep before reopening the editor.</p>}
-        <div className="study-actions">
-          <button disabled={busy || draft.version !== section.version || !draft.text.trim()} onClick={async () => {
-            if (await act({ action: "edit", index, version: draft.version, text: draft.text })) {
-              setDraft(null);
-              setSection("");
-            }
-          }}>Save section</button>
-          <button onClick={() => { setDraft(null); setSection(""); }}>Cancel</button>
-        </div>
-      </div>}
-      {!!history.length && <details><summary>Versions · {history.length}</summary>
-        {history.map(h => <div key={h.at} className="study-line"><small>Before {h.name} edited · {new Date(h.at).toLocaleString()}</small>
-          <p>{h.previous}</p><button onClick={() => setDraft({ ...section, text: h.previous })}>Restore to editor</button>
-        </div>)}
-      </details>}
       <details><summary>Private notes and highlight {mark.note || mark.quote ? "· Saved on this device" : ""}</summary>
         <textarea aria-label="Private note" rows={3} maxLength={4000} value={mark.note || ""} onChange={e => update({ note: e.target.value })}/>
         <button onMouseDown={e => e.preventDefault()} onClick={() => {
@@ -274,6 +198,11 @@ function StudySection({ doc, section, index, profile, editable, act, busy, setSe
 }
 
 export default function SharedStudy(props) {
+  const { id } = useParams();
+  return <SharedLink key={id} id={id} {...props}/>;
+}
+
+function SharedLink(props) {
   const { id, guest, profile } = props;
   const navigate = useNavigate();
   const [doc, setDoc] = useState(null);
@@ -281,19 +210,18 @@ export default function SharedStudy(props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState("");
   const path = sharePath + "/" + encodeURIComponent(id);
   const state = useRef({});
   const latest = useRef(0);
-  const refresh = useCallback(async (body = {}) => {
+  const refresh = useCallback(async () => {
     const request = ++latest.current;
     try {
       const result = guest ? await api.get(path + "/public") : await api.post(path + "/session", {
-        revision: state.current.revision, role: state.current.role, section, ...body,
+        revision: state.current.revision, role: state.current.role,
       });
       if (request !== latest.current) return;
       state.current = { revision: result.revision, role: result.role };
-      setDoc(old => ({ ...(result.sections ? {} : old), ...result, offset: result.now - Date.now() }));
+      setDoc(old => ({ ...(result.sections ? {} : old), ...result }));
       setError("");
       return true;
     } catch (e) {
@@ -303,12 +231,11 @@ export default function SharedStudy(props) {
           setUnavailable(true);
           state.current = {};
         }
-        if (body.action) setNotice(e.message);
         setError(e.message);
       }
       return false;
     }
-  }, [path, guest, section]);
+  }, [path, guest]);
   useEffect(() => {
     if (busy || unavailable) return;
     let canceled = false;
@@ -330,38 +257,27 @@ export default function SharedStudy(props) {
     }
     return () => { canceled = true; clearTimeout(timer); document.removeEventListener("visibilitychange", resume); };
   }, [refresh, busy, guest, unavailable]);
-  async function act(body) {
-    setBusy(true);
-    try { return await refresh(body); } finally { setBusy(false); }
-  }
   async function manage(body) {
     setBusy(true);
     try {
       await api.post(path + "/manage", body);
-      if (body.action === "revoke") navigate("/shared", { replace: true });
+      if (body.action === "revoke") navigate("/", { replace: true });
       else setNotice("Access updated.");
     } catch (e) { setNotice(e.message); } finally { setBusy(false); }
   }
-  async function copy() {
+  async function continueChat() {
     setBusy(true);
     try {
-      if (doc.type === "chat") {
-        const result = await api.createChatSession({ title: doc.title, messages: doc.sections.map(s => ({
-          id: crypto.randomUUID(), role: s.role === "assistant" ? "assistant" : "user", text: s.text,
-        })) });
-        window.dispatchEvent(new CustomEvent("prepmatrixOpenChatSession", { detail: { sessionId: result.session.id } }));
-      } else {
-        const result = await api.post(path + "/session", { action: "copy" });
-        navigate("/shared/" + result.id);
-      }
+      const result = await api.createChatSession({ title: doc.title, messages: doc.sections.map(s => ({
+        id: crypto.randomUUID(), role: s.role === "assistant" ? "assistant" : "user", text: s.text,
+      })) });
+      window.dispatchEvent(new CustomEvent("prepmatrixOpenChatSession", { detail: { sessionId: result.session.id } }));
     } catch (e) { setNotice(e.message); } finally { setBusy(false); }
   }
   const canCopy = !guest && (doc?.role === "owner" || doc?.allowCopy);
-  const editable = ["owner", "editor"].includes(doc?.role);
   return <section className="study-ui study-stack">
     <div className="study-row">
-      {guest ? <Link to={buildLoginRedirect("/shared/" + id)}>Sign in to PrepMatrix to open private links</Link> : <Link to="/shared"><ChevronLeft size={16}/> Study Hub</Link>}
-      {doc && !guest && <button disabled={busy} aria-pressed={doc.favorite} onClick={() => act({ favorite: !doc.favorite })}><Star size={16}/> Favorite</button>}
+      {guest ? <Link to={buildLoginRedirect("/shared/" + id)}>Sign in to PrepMatrix to open private links</Link> : <Link to="/"><ChevronLeft size={16}/> Dashboard</Link>}
     </div>
     {error && <p role="alert">{guest ? "Sign in with the invited account, or ask the owner for a current link." : error}</p>}
     {unavailable && <button type="button" onClick={() => setUnavailable(false)}>Check access again</button>}
@@ -369,27 +285,19 @@ export default function SharedStudy(props) {
     {!doc && !error && <p>Opening shared study…</p>}
     {doc && <>
       <header className="study-stack study-panel">
-        <small>{doc.type.toUpperCase()} · {doc.ownerName} · {doc.role}</small>
+        <small>{doc.type.toUpperCase()} · {doc.ownerName} · {doc.role === "owner" ? "Owner" : "Viewer"}</small>
         <h2>{doc.title}</h2>
         {doc.type === "notebook" && doc.subject && <small>{doc.subject}</small>}
         {doc.type === "medical" && <small>Fictional training cases for educational practice only</small>}
         {!guest && <div className="study-actions">
           {doc.type === "schedule" && <ScheduleImport doc={doc} canCopy={canCopy} {...props}/>}
           {studyHistories[doc.type]?.view && <SaveToHistory doc={doc} profile={profile} canCopy={canCopy}/>}
-          {canCopy && doc.type !== "room" && <>
-            <button disabled={busy} onClick={copy}>{doc.type === "chat" ? "Continue in my AI Chat" : studyHistories[doc.type] ? "Copy to Study Hub" : "Make a private copy"}</button>
-            <button onClick={() => { try { setNotice(addCards(profile, doc) + " review cards added to Practice."); } catch (e) { setNotice(e.message); } }}>Create flashcards</button>
-            {doc.audience === "private" && <StudyShare item={doc}/>}
-          </>}
-          <StudyButtons profile={profile} item={doc} focusOnly/>
+          {canCopy && doc.type === "chat" && <button disabled={busy} onClick={continueChat}>Continue in my AI Chat</button>}
+          <FocusButton profile={profile} item={doc}/>
         </div>}
-        {!!doc.participants?.length && <div className="study-actions">{doc.participants.map((p, i) => <small className="study-presence" key={i}>{p.name} {p.section} {p.progress}</small>)}</div>}
       </header>
       {doc.role === "owner" && <Management doc={doc} manage={manage} busy={busy}/>}
-      {doc.type === "room" && <Room doc={doc} act={act} busy={busy}/>}
-      {!guest && doc.audience !== "private" && <Discussion doc={doc} busy={busy} act={act} section={section} setSection={setSection}/>}
-      <StudyOutline doc={doc} profile={profile} editable={editable} act={act} busy={busy}
-        setSection={setSection} canCopy={canCopy} saveBookmark={props.saveBookmark}/>
+      <StudyOutline doc={doc} profile={profile} canCopy={canCopy} saveBookmark={props.saveBookmark}/>
     </>}
   </section>;
 }

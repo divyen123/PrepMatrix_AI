@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Copy, Link2, Mail, QrCode, Share2, X } from "lucide-react";
+import { Copy, Link2, Mail, QrCode, Share2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../utils/apiClient";
 import { studyHistories } from "../utils/studyContent";
@@ -18,6 +18,7 @@ export function StudyDialog({ title, close, children }) {
   }, []);
   return createPortal(
     <dialog aria-label={title} className="study-ui study-dialog" ref={ref} onCancel={close}
+      onKeyDown={event => event.stopPropagation()}
       onClick={e => { e.stopPropagation(); if (e.target === ref.current) close(); }}>
       <div className="study-stack">
         <div className="study-row">
@@ -63,13 +64,9 @@ export function LinkActions({ id, title }) {
 
 export function AccessFields({ value, change }) {
   return <div className="study-actions">
-    <input aria-label="Invite account" placeholder="Username or email" maxLength={160} value={value.account}
-      onChange={e => change({ ...value, account: e.target.value })}/>
-    <select aria-label="Permission" value={value.role} onChange={e => change({ ...value, role: e.target.value })}>
-      <option value="viewer">Viewer</option>
-      <option value="contributor">Contributor · comment</option>
-      <option value="editor">Editor · edit and comment</option>
-    </select>
+    <input aria-label="Invite account" placeholder="Username or email" maxLength={160} value={value}
+      onChange={e => change(e.target.value)}/>
+    <span aria-label="Permission">Viewer</span>
   </div>;
 }
 
@@ -82,12 +79,11 @@ export function Expiry({ days, setDays }) {
   </select>;
 }
 
-function ShareForm({ item, close, onCreated }) {
-  const room = item.type === "room";
+export function ShareForm({ item, close, onView }) {
   const [title, setTitle] = useState(item.title || "");
   const [subject, setSubject] = useState(item.subject || "");
-  const [audience, setAudience] = useState(room ? "link" : "invite");
-  const [invite, setInvite] = useState({ account: "", role: room ? "contributor" : "viewer" });
+  const [audience, setAudience] = useState("invite");
+  const [account, setAccount] = useState("");
   const [days, setDays] = useState(7);
   const [allowCopy, setAllowCopy] = useState(false);
   const [fictional, setFictional] = useState(false);
@@ -97,28 +93,27 @@ function ShareForm({ item, close, onCreated }) {
   const [error, setError] = useState("");
   const parts = item.sections.filter((_, i) => selected[i]);
   const groups = [...new Set(item.sections.map(part => part.group).filter(Boolean))];
-  const medical = item.type === "medical" || item.medical;
+  const medical = item.type === "medical";
   const history = studyHistories[item.type];
   const valid = title.trim() && parts.length && (!medical || fictional);
-  async function submit(mode) {
+  async function submit() {
     setBusy(true);
     setError("");
     try {
       const doc = await api.post(sharePath, {
-        type: item.type, title, subject, sections: parts, audience: mode, ...invite, days, allowCopy, fictional,
+        type: item.type, title, subject, sections: parts, audience, account, days, allowCopy, fictional,
       });
       setResult(doc);
-      onCreated?.(doc);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  if (result) return <StudyDialog title={result.audience === "private" ? "Saved to your library" : "Ready to share"} close={close}>
-    {result.audience !== "private" && <>
-      <p>{result.audience === "invite" ? "Only invited accounts can open this link." : result.audience === "public" ? "Anyone with the link can read this snapshot." : "Anyone signed in with this link can join."}</p>
-      <LinkActions {...result}/>
-    </>}
-    <Link to={"/shared/" + result.id} onClick={close}><Link2 size={16}/> Open in Study Hub</Link>
+  if (result) return <StudyDialog title="Ready to share" close={close}>
+    <p>{result.audience === "invite" ? "Only invited accounts can view this link." : result.audience === "public" ? "Anyone with the link can view this snapshot." : "Anyone signed in with this link can view it."}</p>
+    <LinkActions {...result}/>
+    <Link to={"/shared/" + result.id} onClick={() => { close(); onView?.(); }}>
+      <Link2 size={16}/> View shared link
+    </Link>
   </StudyDialog>;
-  return <StudyDialog title={room ? "Start a study room" : "Share " + item.type} close={close}>
+  return <StudyDialog title={"Share " + item.type} close={close}>
     <input aria-label="Shared title" maxLength={180} value={title} onChange={e => setTitle(e.target.value)}/>
     {item.type === "notebook" && <input aria-label="Shared subject" placeholder="Subject" maxLength={140}
       value={subject} onChange={e => setSubject(e.target.value)}/>}
@@ -139,31 +134,30 @@ function ShareForm({ item, close, onCreated }) {
         <details><summary>{part.group && part.group + " · "}{part.title}</summary><p>{part.text}</p>{part.href && <small>{part.href}</small>}</details>
       </div>)}
     </div>
-    <small>{room ? "Members can see each other’s usernames, messages and any progress they choose to post." : "Your username, title and selected text appear in the shared copy. Check them for personal details. Files, scores and future edits to the original stay private."}</small>
+    <small>Viewers can read your username, title and selected text. Check them for personal details. Files, scores and future changes stay private.</small>
     {medical && <label><input type="checkbox" checked={fictional} onChange={e => setFictional(e.target.checked)}/> Only fictional training cases, with no patient information</label>}
     <div className="study-actions">
       <select aria-label="Who can open" value={audience} onChange={e => setAudience(e.target.value)}>
         <option value="invite">Invited accounts only</option>
-        <option value="link">{room ? "Link · signed-in participants" : "Link · signed-in viewers"}</option>
-        {!room && <option value="public">Anyone with link · public view</option>}
+        <option value="link">Link · signed-in viewers</option>
+        <option value="public">Anyone with link · public view</option>
       </select>
       <Expiry days={days} setDays={setDays}/>
     </div>
-    {audience === "invite" && <AccessFields value={invite} change={setInvite}/>}
-    {!room && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
-      {history ? `Allow friends to save independent copies in ${history.name} and Study Hub, even after link removal.` : "Allow independent copies that survive link removal"}
+    {audience === "invite" && <AccessFields value={account} change={setAccount}/>}
+    {(history || item.type === "chat" || item.type === "materials") && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
+      {history ? `Allow friends to save independent copies in ${history.name}, even after link removal.` : item.type === "chat" ? "Allow viewers to continue a copy in their AI Chat." : "Allow viewers to save materials to their own library."}
     </label>}
     {error && <p role="alert">{error}</p>}
     <div className="study-actions">
-      <button className="study-primary" type="button" disabled={busy || !valid || (audience === "invite" && !invite.account.trim())} onClick={() => submit(audience)}>
-        <Share2 size={15}/> {busy ? "Saving…" : room ? "Create room" : "Create link"}
+      <button className="study-primary" type="button" disabled={busy || !valid || (audience === "invite" && !account.trim())} onClick={submit}>
+        <Share2 size={15}/> {busy ? "Saving…" : "Create link"}
       </button>
-      {!room && <button type="button" disabled={busy || !valid} onClick={() => submit("private")}><Check size={15}/> Save privately for a pack</button>}
     </div>
   </StudyDialog>;
 }
 
-export default function StudyShare({ item, label = "Share", onCreated, compact = false }) {
+export default function StudyShare({ item, label = "Share", compact = false, className = "study-trigger", iconSize = 15, onView }) {
   const [open, setOpen] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -178,11 +172,11 @@ export default function StudyShare({ item, label = "Share", onCreated, compact =
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   return <>
-    <button className="study-trigger" type="button" aria-label={label} title={label}
+    <button className={className} type="button" aria-label={label} aria-haspopup="dialog" title={label}
       onClick={show} disabled={loading}>
-      <Share2 size={15}/>{!compact && label}
+      <Share2 aria-hidden="true" size={iconSize}/>{!compact && label}
     </button>
-    {error && <small role="alert">{error}</small>}
-    {open && <ShareForm item={open} close={() => setOpen(null)} onCreated={onCreated}/>}
+    {error && <StudyDialog title={label} close={() => setError("")}><p role="alert">{error}</p></StudyDialog>}
+    {open && <ShareForm item={open} close={() => setOpen(null)} onView={onView}/>}
   </>;
 }

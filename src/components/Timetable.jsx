@@ -232,6 +232,7 @@ export function PlannerScheduleDay({
   );
 }
 function Timetable({
+  shareAction,
   onClearSchedule,
   onAttendExam,
   academicProfile = {},
@@ -1190,6 +1191,7 @@ function Timetable({
               <span className="desktop-only-text">{subjects.length ? "New schedule" : "Add subject"}</span>
               <span className="mobile-only-text">{subjects.length ? "New schedule" : "Add subject"}</span>
             </button>
+            {shareAction}
           </div>
         )}
       </div>

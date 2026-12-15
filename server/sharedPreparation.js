@@ -129,8 +129,11 @@ export async function saveSharedPreparation(db, req, share) {
   if (!analysis) return { status: 422, body: {
     error: "This selection is too large for one guide. Ask the owner to share fewer sections.",
   } };
-  if (share.type === "medical" && (hasUnsafeMedicalTrainingOutput(analysis)
-    || share.sections.some(part => hasUnsafeMedicalTrainingChatOutput(part.text)))) {
+  // Hashes generated above can contain phone-length runs of digits.
+  // Check all shared text and the normalized content without those internal IDs.
+  if (share.type === "medical" && (hasUnsafeMedicalTrainingOutput({
+    ...analysis, modules: analysis.modules.map(module => ({ ...module, id: undefined })),
+  }) || share.sections.some(part => hasUnsafeMedicalTrainingChatOutput(part.text)))) {
     return { status: 422, body: {
       code: "LEARNING_MEDICAL_TRAINING_UNSAFE",
       error: "Medical training must contain only fictional, de-identified educational cases. Ask the owner to review this guide.",

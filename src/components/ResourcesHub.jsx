@@ -309,7 +309,7 @@ function ResourcesHub({
                     <strong>{bookmark.title}</strong>
                     <p>{isBook ? bookmark.author : bookmark.provider}</p>
                     <div className="bookmark-actions">
-                      <StudyShare compact label={"Share " + bookmark.title} item={() => materialItem([bookmark])}/>
+                      <StudyShare compact className="bookmark-share-btn" label={"Share " + bookmark.title} item={() => materialItem([bookmark])}/>
                       {isBook ? <button onClick={() => setOpenBook(bookmark)} type="button">Open</button> : <a href={bookmark.href} rel="noreferrer" target="_blank">Open</a>}
                       {pendingBookmarkRemovalId === removalId ? (
                         <div className="bookmark-remove-confirm" role="group" aria-label={`Confirm removing ${bookmark.title}`}>
@@ -338,13 +338,15 @@ function ResourcesHub({
                       ) : (
                         <button
                           aria-label={`Remove ${bookmark.title} from saved library`}
+                          className="bookmark-remove-btn"
+                          title="Remove from saved materials"
                           onClick={() => {
                             setConfirmClearAllBookmarks(false);
                             setPendingBookmarkRemovalId(removalId);
                           }}
                           type="button"
                         >
-                          Remove
+                          <Trash2 aria-hidden="true" size={14} />
                         </button>
                       )}
                     </div>
@@ -383,7 +385,6 @@ function ResourcesHub({
             </div>
 
             <p className="card-desc">{activeResource.spotlight}</p>
-            <StudyShare label="Share subject materials" item={() => materialItem(activeResource.lanes.map(lane => ({ ...lane, subject: activeResource.subject })))}/>
 
             <div className="resource-lane-grid">
               {activeResource.lanes.map((lane) => {

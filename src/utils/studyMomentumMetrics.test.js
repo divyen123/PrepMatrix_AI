@@ -4,7 +4,7 @@ import { getStudyMomentumDailyMetrics } from "./studyMomentumMetrics.js";
 
 const task = (id, name, extra = {}) => ({ id, task: name, ...extra });
 
-test("a future first day does not count as today or start a streak", () => {
+test("a future first day does not count as today", () => {
   assert.deepEqual(getStudyMomentumDailyMetrics({
     schedule: [{ day: 1, tasks: [task("future", "Future study")] }],
     completed: ["future"],
@@ -14,7 +14,6 @@ test("a future first day does not count as today or start a streak", () => {
     todayCompleted: 0,
     todayTotal: 0,
     todayProgress: 0,
-    streak: 0,
   });
 });
 
@@ -30,7 +29,6 @@ test("today uses the matching schedule date rather than the first day", () => {
     todayCompleted: 1,
     todayTotal: 2,
     todayProgress: 50,
-    streak: 2,
   });
 });
 
@@ -46,11 +44,10 @@ test("ID-based completions count while pending rechecks do not", () => {
     todayCompleted: 1,
     todayTotal: 2,
     todayProgress: 50,
-    streak: 1,
   });
 });
 
-test("the streak counts consecutive completed scheduled dates from yesterday", () => {
+test("completed tasks on other days leave today’s progress unchanged", () => {
   assert.deepEqual(getStudyMomentumDailyMetrics({
     schedule: [
       { day: 1, tasks: [task("gap", "Gap day")] },
@@ -67,6 +64,5 @@ test("the streak counts consecutive completed scheduled dates from yesterday", (
     todayCompleted: 0,
     todayTotal: 1,
     todayProgress: 0,
-    streak: 3,
   });
 });

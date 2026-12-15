@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { focusSummary, personalizeSchedule, reviewCard } from "./studyProgress.js";
+import { personalizeSchedule } from "./studyProgress.js";
 import { chatItem, notebookItem, scheduleItem, paperItem, medicalItem, guideItem, materialItem, noteItem, worktreeItem } from "./studyContent.js";
 
 test("sharing previews exclude private state, sensitive attachments and exam access", () => {
@@ -49,20 +49,4 @@ test("a legacy notebook shares saved content with its topic, omitting recall att
   const item = notebookItem(book);
   assert.equal(item.sections.length, 1);
   assert.equal(item.sections[0].text, "A period of history.");
-});
-test("spaced review advances interval and resets missed cards", () => {
-  let card = { level: 0 };
-  for (const expected of ["02", "04", "08", "15", "31", "31"]) {
-    card = reviewCard(card, true, "2026-12-01");
-    assert.equal(card.due, "2026-12-" + expected);
-  }
-  const missed = reviewCard(card, false, "2026-12-31");
-  assert.equal(missed.due, "2027-01-01");
-  assert.equal(missed.missed, 1);
-  assert.equal(missed.level, 0);
-});
-test("focus analytics count local calendar days and multiple sessions", () => {
-  const result = focusSummary([1,2,2,3,5].map(d => ({ date: "2026-12-0" + d, minutes: 15 })), "2026-12-04");
-  assert.equal(result.streak, 3);
-  assert.equal(result.minutes, 60);
 });

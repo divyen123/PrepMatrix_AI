@@ -688,10 +688,37 @@ body.dark .resources-page .material-book-card__button--buy:hover {
 }
 
 .resources-page .bookmark-card--book:has(> .bookmark-card__book-image) .bookmark-actions a,
-.resources-page .bookmark-card--book:has(> .bookmark-card__book-image) .bookmark-actions button:not(.compact-confirm-btn) {
+.resources-page .bookmark-card--book:has(> .bookmark-card__book-image) .bookmark-actions button:not(.compact-confirm-btn, .bookmark-remove-btn) {
   border-color: rgba(255, 255, 255, 0.25) !important;
   background: rgba(12, 22, 40, 0.72) !important;
   color: #f8fafc !important;
+}
+
+.resources-page .bookmark-card .bookmark-actions :is(.bookmark-share-btn, .bookmark-remove-btn) {
+  flex: 0 0 28px !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 50%;
+}
+
+.resources-page .bookmark-card .bookmark-actions .bookmark-remove-btn {
+  background: rgba(239, 68, 68, 0.09) !important;
+  border-color: rgba(239, 68, 68, 0.28) !important;
+  color: #bf3043 !important;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+body.dark .resources-page .bookmark-card .bookmark-remove-btn,
+.resources-page .bookmark-card--book:has(> .bookmark-card__book-image) .bookmark-actions .bookmark-remove-btn {
+  color: #fda4af !important;
+  background: rgba(75, 19, 33, 0.6) !important;
+}
+
+.resources-page .bookmark-card .bookmark-actions .bookmark-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.22) !important;
+  border-color: rgba(239, 68, 68, 0.52) !important;
 }
 
 .material-dialog-portal {

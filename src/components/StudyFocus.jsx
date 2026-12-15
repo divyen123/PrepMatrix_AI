@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, Clock3, GripVertical, Layers, Maximize2, Minus, Pause, Play, RotateCcw, SkipForward, Timer, X } from "lucide-react";
+import { GripVertical, Maximize2, Minus, Pause, Play, RotateCcw, SkipForward, Timer, X } from "lucide-react";
 import { StudyDialog } from "./StudyShare";
-import { addCards, focusSummary, readStudy, saveStudy } from "../utils/studyProgress";
-import { toLocalDateKey } from "../utils/scheduleDates";
+import { readStudy, saveStudy } from "../utils/studyProgress";
 
-const practice = "/shared?tab=Practice";
 const time = seconds => [Math.floor(seconds / 60), seconds % 60].map(v => String(v).padStart(2,"0")).join(":");
 function useStored(profile, kind, fallback) {
   const [value, setValue] = useState(() => readStudy(profile, kind, fallback));
@@ -23,7 +21,7 @@ function useStored(profile, kind, fallback) {
   return value;
 }
 
-export function StudyButtons({ profile, item, focusOnly = false, resume }) {
+export function FocusButton({ profile, item, resume }) {
   const [setup, setSetup] = useState(false);
   const [work, setWork] = useState(25);
   const [rest, setRest] = useState(5);
@@ -32,9 +30,8 @@ export function StudyButtons({ profile, item, focusOnly = false, resume }) {
   const [notify, setNotify] = useState(false);
   const [notice, setNotice] = useState("");
   const current = useStored(profile, "timer", null);
-  const source = () => typeof item === "function" ? item() : item;
   const start = () => {
-    const { title, type, subject } = source();
+    const { title, type, subject } = item;
     const ok = saveStudy(profile, "timer", {
       title, type, subject, work, rest, quiet, sound, notify, phase: "focus", end: Date.now() + work * 60000,
       resume: resume || window.location.pathname + window.location.search, rounds: 0,
@@ -44,10 +41,7 @@ export function StudyButtons({ profile, item, focusOnly = false, resume }) {
   };
   return <>
     <button className="study-trigger" type="button" onClick={() => setSetup(true)}><Timer size={16}/> Focus</button>
-    {!focusOnly && <button className="study-trigger" type="button" onClick={() => {
-      try { setNotice(addCards(profile, source()) + " new cards added."); } catch (e) { setNotice(e.message); }
-    }}><Layers size={15}/> Flashcards</button>}
-    {notice && <small role="status">{notice} <Link to={practice}>Review cards</Link></small>}
+    {notice && <small role="status">{notice}</small>}
     {setup && <StudyDialog title="Focus timer" close={() => setSetup(false)}>
       <div className="study-actions">{[[15,3],[25,5],[50,10],[90,15]].map(([a,b]) =>
         <button type="button" key={a} aria-pressed={a === work && b === rest} onClick={() => { setWork(a); setRest(b); }}>{a} / {b}</button>)}</div>
@@ -105,11 +99,6 @@ export function StudyTimer({ profile }) {
       if (timer.end > Date.now() || readStudy(profile, "timer")?.end !== timer.end) return;
       const focus = timer.phase === "focus";
       saveStudy(profile, "timer", { ...timer, end: null, finished: true, mini: false, rounds: timer.rounds + Number(focus) });
-      if (focus) {
-        const log = readStudy(profile, "log", []);
-        const entry = { title: timer.title, date: toLocalDateKey(new Date(timer.end)), minutes: timer.work, end: timer.end };
-        if (!log.some(v => v.end === timer.end)) saveStudy(profile, "log", [entry, ...log].slice(0, 800));
-      }
       alertStudent(timer);
     };
     tick();
@@ -152,27 +141,9 @@ export function StudyTimer({ profile }) {
         <button onClick={() => begin(!focus)}><SkipForward size={15}/> {focus ? "Break" : "Focus"}</button>
       </div>
       {timer.finished && <div className="study-actions">
-        <Link to={timer.type === "notebook" && timer.resume?.startsWith("/learn?") ? timer.resume + "&recall=1" : practice}>Recall</Link>
+        {timer.type === "notebook" && timer.resume?.startsWith("/learn?") && <Link to={timer.resume + "&recall=1"}>Recall</Link>}
         <Link to={timer.subject ? "/quiz?subject=" + encodeURIComponent(timer.subject) : "/quiz"}>Quiz</Link>
       </div>}
     </>}
   </aside>;
-}
-
-export function StudyProgress({ profile, detailed = false }) {
-  const log = useStored(profile, "log", null) || [];
-  const cards = useStored(profile, "cards", null) || [];
-  const last = useStored(profile, "last", null);
-  const summary = focusSummary(log);
-  const due = cards.filter(c => c.due <= toLocalDateKey(new Date())).length;
-  if (!log.length && !cards.length && !last) return null;
-  return <section className="study-ui study-panel study-stack">
-    <div className="study-row"><strong><Clock3 size={15}/> {summary.minutes} focus minutes in 7 days · {summary.streak} day streak</strong>
-      <Link to={practice}>{due} cards due</Link>
-    </div>
-    {detailed && <div className="study-grid">{summary.week.map(d => <div key={d.date} className="study-row">
-      <small>{d.date}</small><meter min={0} max={Math.max(60, ...summary.week.map(v => v.minutes))} value={d.minutes}/>{d.minutes} min
-    </div>)}</div>}
-    {last && !detailed && <Link to={last.url}><BookOpen size={15}/> Continue learning · {last.title}</Link>}
-  </section>;
 }

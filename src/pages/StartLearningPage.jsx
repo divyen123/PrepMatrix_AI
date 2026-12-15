@@ -1,6 +1,6 @@
 import { useEffectEvent } from "react";
-import { StudyButtons } from "../components/StudyFocus";
-import { saveStudy, readStudy } from "../utils/studyProgress";
+import { FocusButton } from "../components/StudyFocus";
+import { MockInterview } from "../components/StudyPractice";
 import StudyShare from "../components/StudyShare";
 import { notebookItem, guideItem, medicalItem } from "../utils/studyContent";
 import {
@@ -3290,7 +3290,6 @@ function StartLearningPage({
       : noSavedNotebooks;
   const resumeHistory = workspaceView === "medical" ? activeMedicalHistoryId : workspaceView === "career" ? activeCareerHistoryId : "";
   const resumeUrl = "/learn?" + new URLSearchParams({ resume: activeNotebook?.id || "", view: workspaceView, history: resumeHistory });
-  const resumeTitle = workspaceView === "medical" ? medicalAnalysis?.trainingTitle : workspaceView === "career" ? careerAnalysis?.targetRole : activeNotebook?.title;
   const restore = useEffectEvent(params => {
     const notebookId = params.get("resume");
     const historyId = params.get("history");
@@ -3310,36 +3309,6 @@ function StartLearningPage({
     const params = new URLSearchParams(location.search);
     if (!notebooksLoading && params.has("resume")) restore(params);
   }, [location.search, notebooksLoading]);
-  useEffect(() => {
-    if (!activeNotebook?.id || !resumeTitle || workspaceView === "intake") return;
-    const last = readStudy(academicProfileDataId, "last");
-    const restoreTop = location.search === resumeUrl.slice(6) && last?.url === resumeUrl ? last.top : 0;
-    const main = document.querySelector(".app-main-content");
-    const remember = () => saveStudy(academicProfileDataId, "last", {
-      title: resumeTitle, url: resumeUrl, top: main?.scrollTop || window.scrollY,
-    });
-    const timer = window.setTimeout(() => {
-      if (restoreTop) {
-        if (main && main.scrollHeight > main.clientHeight) main.scrollTop = restoreTop;
-        else window.scrollTo(0, restoreTop);
-      }
-      remember();
-    }, 200);
-    let timeout;
-    function scroll() {
-      clearTimeout(timeout);
-      timeout = setTimeout(remember, 250);
-    }
-    window.addEventListener("scroll", scroll);
-    main?.addEventListener("scroll", scroll);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(timeout);
-      window.removeEventListener("scroll", scroll);
-      main?.removeEventListener("scroll", scroll);
-    };
-  }, [academicProfileDataId, activeNotebook?.id, location.search, resumeTitle, resumeUrl, workspaceView]);
-
   const medicalIntakeOpen = workspaceView === "intake" && intakeMode === "medical";
   return (
     <div className={`learning-page${medicalIntakeOpen ? " is-medical-intake" : ""}`}>
@@ -3715,8 +3684,7 @@ function StartLearningPage({
                 <div className="learning-notebook-header-copy">
                   <h2>{activeNotebook.title}</h2>
                   <div className="study-actions">
-                    <StudyShare item={() => notebookItem(activeNotebook)}/>
-                    <StudyButtons profile={academicProfileDataId} item={() => notebookItem(activeNotebook)} resume={resumeUrl}/>
+                    <FocusButton profile={academicProfileDataId} item={{ type: "notebook", title: activeNotebook.title, subject: activeNotebook.subjectName }} resume={resumeUrl}/>
                     <StudyShare label="Share map" item={() => notebookItem(activeNotebook, true)}/>
                   </div>
                   <div className="learning-notebook-meta">
@@ -3738,6 +3706,7 @@ function StartLearningPage({
                   <span>Back to notebooks</span>
                 </button>
                 <div className="learning-header-actions" aria-label="Notebook actions">
+                  <StudyShare compact label="Share notebook" className="learning-share-notebook" iconSize={16} item={() => notebookItem(activeNotebook)}/>
                   <button
                     aria-label={activeNotebook.pinned ? "Unpin notebook" : "Pin notebook"}
                     aria-pressed={activeNotebook.pinned === true}
@@ -3853,7 +3822,7 @@ function StartLearningPage({
           <section className="learning-medical-workspace" aria-label="Medical training and conceptual reasoning">
             {medicalAnalysis && <div className="study-actions">
               <StudyShare item={() => medicalItem(medicalAnalysis)}/>
-              <StudyButtons profile={academicProfileDataId} item={() => medicalItem(medicalAnalysis)} resume={resumeUrl}/>
+              <FocusButton profile={academicProfileDataId} item={{ type: "medical", title: medicalAnalysis.trainingTitle }} resume={resumeUrl}/>
             </div>}
             <MedicalTrainingLab
               analysis={medicalAnalysis}
@@ -3904,14 +3873,11 @@ function StartLearningPage({
                     <span className="section-tag"><Check size={13} /> Preparation guide</span>
                     <h3>{careerAnalysis.targetRole || careerRole || "Placement preparation"}</h3>
                     <p>{careerAnalysis.overview}</p>
-                    <button type="button" className="study-trigger"
-                      onClick={() => navigate("/shared?" + new URLSearchParams({ tab: "Practice", role: careerAnalysis.targetRole || careerRole || "" }))}>
-                      <BriefcaseBusiness size={15}/> Mock interview
-                    </button>
+                    <MockInterview profile={academicProfileDataId} targetRole={careerAnalysis.targetRole || careerRole || ""}/>
                   </div>
                   <div className="learning-career-results-actions">
                     <StudyShare item={() => guideItem(careerAnalysis)}/>
-                    <StudyButtons profile={academicProfileDataId} item={() => guideItem(careerAnalysis)} resume={resumeUrl}/>
+                    <FocusButton profile={academicProfileDataId} item={{ type: "placement", title: careerAnalysis.targetRole }} resume={resumeUrl}/>
                     <button
                       aria-label={activeCareerHistoryEntry?.pinned ? "Unpin placement preparation" : "Pin placement preparation"}
                       aria-pressed={activeCareerHistoryEntry?.pinned === true}

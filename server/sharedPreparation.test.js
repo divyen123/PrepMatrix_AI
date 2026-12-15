@@ -174,6 +174,19 @@ test("an older placement workspace keeps its original guide when its first share
   assert.equal(doc.careerPreparation.history[0].id, saved.body.historyId);
 });
 
+test("generated numeric IDs do not prevent saving a text-only medical guide", async () => {
+  const db = workspaceStore();
+  const req = { user: clinician, academicProfileId: "a" };
+  const share = {
+    _id: "27", type: "medical", title: "Text-only guide",
+    sections: [{ title: "Older material", text: "Older historical notes." }],
+  };
+  assert.match(preparationFromShare(share).modules[0].id, /\d{10}/u);
+  assert.equal((await saveSharedPreparation(db, req, share)).status, 201);
+  const contact = { ...share, _id: "another", sections: [{ title: "Notes", text: "Call 1234567890" }] };
+  assert.equal((await saveSharedPreparation(db, req, contact)).body.code, "LEARNING_MEDICAL_TRAINING_UNSAFE");
+});
+
 test("incompatible profiles and unsafe medical text are rejected before creating a workspace", async () => {
   const db = workspaceStore();
   const req = { user: clinician, academicProfileId: "a" };

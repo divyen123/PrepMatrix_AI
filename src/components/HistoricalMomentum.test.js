@@ -33,7 +33,7 @@ test('previous Study momentum uses saved XP and its final scheduled day without 
     assert.match(historical, /Previous schedule · saved XP and progress/u);
     assert.match(historical, /aria-valuenow="245" aria-valuetext="245 XP"/u);
     assert.match(historical, /<span>Level<\/span><strong>3<\/strong>/u);
-    assert.match(historical, /<span>Streak<\/span><strong>3d<\/strong>/u);
+    assert.doesNotMatch(historical, /streak/i);
     assert.match(historical, /Previous schedule reference day: 1 of 1 completed \(100%\)/u);
     assert.match(historical, /<span>Final day<\/span><strong>100%<\/strong>/u);
     assert.match(historical, /<span>Planner XP<\/span><strong>30<\/strong>/u);
@@ -68,7 +68,7 @@ test('legacy archived Study momentum derives XP and reference-day progress witho
         battleStats: { played: 777 },
       })));
     assert.match(markup, /aria-valuenow="30" aria-valuetext="30 XP"/u);
-    assert.match(markup, /<span>Streak<\/span><strong>3d<\/strong>/u);
+    assert.doesNotMatch(markup, /streak/i);
     assert.match(markup, /<span>Battles played<\/span><strong>0<\/strong>/u);
     assert.doesNotMatch(markup, /777|Attend Exam|Attend quiz/u);
   } finally {

@@ -544,6 +544,7 @@ function NotesPage({
     const focusFrame = window.requestAnimationFrame(() => noteDetailsCloseRef.current?.focus());
 
     const handleDialogKeyDown = (event) => {
+      if (event.target.closest?.("dialog.study-dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
 
@@ -1126,7 +1127,6 @@ function NotesPage({
               aria-labelledby="note-details-content-title"
             >
               <div className="note-details-content-head">
-                {!kidsMode && !isNoteDialogEditing && <StudyShare item={noteItem(selectedNote)}/>}
                 <h3 id="note-details-content-title">{isNoteDialogEditing ? "Edit note" : "Details"}</h3>
                 {!isNoteDialogEditing ? (
                   <button
@@ -1245,6 +1245,10 @@ function NotesPage({
                 </div>
               ) : (
                 <div className="note-dialog-actions">
+                  {!kidsMode && (
+                    <StudyShare compact className="note-dialog-button is-edit" iconSize={14}
+                      label="Share note" item={() => noteItem(selectedNote)} />
+                  )}
                   <button
                     aria-label="Edit note"
                     className="note-dialog-button is-edit"
