@@ -5,6 +5,12 @@ import test from "node:test";
 const componentSource = readFileSync(new URL("./Chatbot.jsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../App.css", import.meta.url), "utf8");
 
+test("keeps chat sharing beside Close with its own neutral button colors", () => {
+  const header = componentSource.slice(componentSource.indexOf('className="chat-header-actions"'), componentSource.indexOf('className="chat-messages"'));
+  assert.match(header, /className="chat-share-btn"[\s\S]*?className="chat-close-btn"/u);
+  assert.match(stylesheet, /\.chat-header-actions \.chat-share-btn\s*\{[^}]*var\(--surface-muted\)[^}]*var\(--border\)[^}]*var\(--text\)/u);
+});
+
 test("places the history heading below search and hides the composer credit price", () => {
   const searchFieldIndex = componentSource.indexOf('className="chat-history-search-field"');
   const historyHeadingIndex = componentSource.indexOf("<h3>Chat History</h3>");

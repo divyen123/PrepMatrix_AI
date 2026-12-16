@@ -1976,7 +1976,7 @@ function Chatbot({
 
                 <div className="chat-header-actions">
                   {!childMode && messages.some(m => m.text?.trim()) && (
-                    <StudyShare compact className="chat-close-btn" iconSize={16} label="Share AI chat" onView={closeChat}
+                    <StudyShare compact className="chat-share-btn" iconSize={16} label="Share AI chat" onView={closeChat}
                       item={() => chatItem(activeSessionTitle, messages)} />
                   )}
                   <button aria-label="Close study assistant chat" className="chat-close-btn" onClick={closeChat} type="button">

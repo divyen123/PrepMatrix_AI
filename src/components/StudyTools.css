@@ -138,21 +138,11 @@
 body.study-quiet .app-sidebar { display: none !important; }
 body.study-quiet .app-shell-layout.has-sidebar { grid-template-columns: minmax(0,1fr) !important; }
 body.study-quiet .app-main-content { margin-left: 0 !important; width: 100% !important; }
-.learning-notebook-header-copy .study-actions { margin-top: 12px; }
 .learning-workspace.is-medical .study-actions { margin-bottom: 12px; }
-.learning-page .learning-panel-heading > .learning-career-results-actions {
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.learning-career-results .learning-panel-heading > div:first-child { min-width: min(100%, 240px); }
-body .learning-page .learning-career-results-actions button.study-trigger { font-size: .78rem; padding: 7px 10px !important; }
 .resource-save-card > .study-trigger { align-self: stretch; }
 @keyframes study-appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .study-dialog, .study-float { animation: none; } }
 @media (max-width: 620px) {
-  .learning-page .learning-panel-heading > .learning-career-results-actions { justify-content: flex-start; }
   .study-ui .study-actions > :is(input:not([type="checkbox"]),select) { flex: 1 1 100%; }
   .study-float { right: 12px; }
   .study-actions { gap: 6px; }

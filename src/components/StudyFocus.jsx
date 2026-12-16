@@ -21,7 +21,7 @@ function useStored(profile, kind, fallback) {
   return value;
 }
 
-export function FocusButton({ profile, item, resume }) {
+export function FocusButton({ profile, item, resume, compact = false }) {
   const [setup, setSetup] = useState(false);
   const [work, setWork] = useState(25);
   const [rest, setRest] = useState(5);
@@ -40,8 +40,16 @@ export function FocusButton({ profile, item, resume }) {
     else setSetup(false);
   };
   return <>
-    <button className="study-trigger" type="button" onClick={() => setSetup(true)}><Timer size={16}/> Focus</button>
-    {notice && <small role="status">{notice}</small>}
+    <button
+      aria-haspopup="dialog"
+      aria-label={compact ? "Focus timer" : undefined}
+      className={compact ? undefined : "study-trigger"}
+      title="Focus timer"
+      type="button"
+      onClick={() => { setNotice(""); setSetup(true); }}
+    >
+      <Timer aria-hidden="true" size={16}/>{!compact && "Focus"}
+    </button>
     {setup && <StudyDialog title="Focus timer" close={() => setSetup(false)}>
       <div className="study-actions">{[[15,3],[25,5],[50,10],[90,15]].map(([a,b]) =>
         <button type="button" key={a} aria-pressed={a === work && b === rest} onClick={() => { setWork(a); setRest(b); }}>{a} / {b}</button>)}</div>
@@ -55,6 +63,7 @@ export function FocusButton({ profile, item, resume }) {
         setNotify(e.target.checked && await Notification.requestPermission() === "granted");
       }}/> Desktop notification</label>}
       {current && <small>Starting a new timer will replace your session for {current.title}.</small>}
+      {notice && <small role="alert">{notice}</small>}
       <button type="button" className="study-primary" disabled={![work, rest].every(Number.isInteger) || work < 1 || work > 180 || rest < 1 || rest > 60} onClick={start}>
         <Play size={16}/> {current ? "Replace session" : "Start focus"}
       </button>

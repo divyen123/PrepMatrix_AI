@@ -1031,13 +1031,9 @@ body .learning-notebook-select {
 }
 
 .learning-header-actions {
-  display: grid;
   grid-area: actions;
-  grid-template-columns: repeat(2, minmax(130px, 1fr));
-  gap: 8px;
 }
 
-body .learning-header-actions button,
 body .learning-outline-toolbar button,
 body .learning-map-focus button,
 body .learning-dialog-actions button {
@@ -2154,9 +2150,6 @@ body .learning-dialog-header > button {
     grid-template-columns: 1fr;
   }
 
-  .learning-header-actions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 900px) {
@@ -2190,10 +2183,6 @@ body .learning-dialog-header > button {
     grid-template-columns: 1fr;
   }
 
-  .learning-header-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .learning-outline-toolbar,
   .learning-map-toolbar {
     align-items: stretch;
@@ -2225,16 +2214,6 @@ body .learning-dialog-header > button {
   .learning-content-card {
     padding: 15px;
     border-radius: 18px;
-  }
-
-  .learning-header-actions {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  body .learning-header-actions button {
-    min-width: 0;
-    padding: 8px;
-    font-size: 0.64rem;
   }
 
   .learning-tablist {
@@ -2813,12 +2792,16 @@ body .learning-page .learning-saved-panel.card:hover::before {
 /* Compact secondary controls */
 .learning-header-actions {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
 
-body .learning-header-actions button {
+body .learning-page :is(.learning-header-actions, .learning-career-results-actions) > button,
+body .learning-page .learning-career-intro > .learning-workspace-return-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   width: 38px;
   min-width: 38px;
   height: 38px;
@@ -2830,11 +2813,11 @@ body .learning-header-actions button {
   border-radius: 11px;
 }
 
-body .learning-header-actions button svg {
+body :is(.learning-header-actions, .learning-career-results-actions) button svg {
   flex: 0 0 auto;
 }
 
-body .learning-header-actions button.is-career {
+body .learning-career-results-actions .learning-career-save[aria-pressed="true"] {
   color: var(--accent) !important;
   background: var(--accent-soft) !important;
   border-color: rgba(var(--accent-rgb), 0.22) !important;
@@ -3142,8 +3125,14 @@ body .learning-map-focus > button {
 
 .learning-career-intro-copy {
   display: grid;
+  min-width: 0;
   max-width: 780px;
   gap: 8px;
+}
+
+.learning-career-intro > .study-trigger {
+  flex: none;
+  white-space: nowrap;
 }
 
 .learning-career-intro h2 {
@@ -3381,35 +3370,7 @@ body .learning-page .learning-career-workspace :is(.learning-career-results.card
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
-}
-
-body .learning-page .learning-career-results-actions .learning-workspace-return-button {
-  min-height: 34px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  font-size: 0.68rem;
-  font-weight: 800;
-}
-
-body .learning-career-save {
-  display: inline-flex;
-  min-height: 34px;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  color: var(--accent) !important;
-  background: var(--accent-soft) !important;
-  border-color: rgba(var(--accent-rgb), 0.24) !important;
-  border-radius: 10px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  box-shadow: none !important;
-}
-
-body .learning-career-save:hover:not(:disabled) {
-  background: rgba(var(--accent-rgb), 0.18) !important;
-  border-color: rgba(var(--accent-rgb), 0.36) !important;
+  gap: 6px;
 }
 
 .learning-career-analysis-grid {
@@ -3772,11 +3733,6 @@ body .learning-career-code-action svg {
     grid-template-columns: 1fr;
   }
 
-  .learning-career-intro {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .learning-career-primer,
   .learning-career-analysis-grid {
     grid-template-columns: 1fr;
@@ -3832,8 +3788,17 @@ body .learning-career-code-action svg {
     flex-direction: column;
   }
 
-  .learning-panel-heading > .learning-career-results-actions {
-    justify-content: space-between;
+  .learning-career-intro {
+    gap: 10px;
+  }
+
+  .learning-career-intro h2 {
+    font-size: 1.25rem;
+  }
+
+  body .learning-career-intro > button.study-trigger {
+    font-size: .78rem;
+    padding-inline: 9px !important;
   }
 
   .learning-page .learning-outline-chapter-row {

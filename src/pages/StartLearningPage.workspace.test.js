@@ -237,7 +237,7 @@ test("places the centered Practice more topic panels at the end of Placement Pre
   assert.ok(codingTopicsIndex > practiceTitleIndex);
 });
 
-test("keeps the placement guide header focused on its pin action and content cards static", () => {
+test("places Mock interview beside the placement title and groups the four guide icons", () => {
   const placementHeaderStart = pageSource.indexOf('className="learning-career-intro"');
   const placementHeaderEnd = pageSource.indexOf("</header>", placementHeaderStart);
   const placementHeaderSource = pageSource.slice(placementHeaderStart, placementHeaderEnd);
@@ -247,9 +247,12 @@ test("keeps the placement guide header focused on its pin action and content car
 
   assert.ok(placementHeaderStart >= 0 && placementHeaderEnd > placementHeaderStart);
   assert.ok(placementHeaderSource.includes("Prepare for the questions that matter"));
+  assert.ok(placementHeaderSource.includes("<MockInterview"));
   assert.equal(placementHeaderSource.includes("Career preparation"), false);
   assert.equal(placementHeaderSource.includes("Start with role fundamentals"), false);
   assert.ok(resultsActionsStart >= 0 && resultsActionsEnd > resultsActionsStart);
+  assert.match(resultsActionsSource, /<StudyShare\s+compact[\s\S]*?toggleCareerHistoryPin[\s\S]*?<FocusButton\s+compact[\s\S]*?returnToPreparationChoice/u);
+  assert.doesNotMatch(resultsActionsSource, /<span>|<MockInterview/u);
   assert.ok(resultsActionsSource.includes('className="learning-career-save"'));
   assert.ok(resultsActionsSource.includes("toggleCareerHistoryPin"));
   assert.ok(resultsActionsSource.includes("Pin"));
@@ -382,6 +385,8 @@ test("returns opened notebooks to their library and placement guides to Start Le
   assert.ok(resultsActionsStart >= 0, "expected the opened placement results actions");
   assert.ok(notebookHeaderSource.includes('className="learning-workspace-return-button is-inside-card"'));
   assert.ok(notebookHeaderSource.includes("Back to notebooks"));
+  assert.match(notebookHeaderSource, /className="learning-header-actions"[\s\S]*?<FocusButton\s+compact[\s\S]*?<StudyShare compact label="Share notebook"/u);
+  assert.doesNotMatch(notebookHeaderSource, /Share map/u);
   assert.ok(resultsActionsSource.includes('className="learning-workspace-return-button"'));
   assert.ok(resultsActionsSource.includes("Back to Start Learning"));
 });

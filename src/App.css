@@ -1531,6 +1531,7 @@ body.dark .landscape-panel--suggestion {
   gap: 8px;
 }
 
+.chat-share-btn,
 .chat-close-btn {
   display: inline-flex !important;
   align-items: center !important;
@@ -1541,11 +1542,26 @@ body.dark .landscape-panel--suggestion {
   min-height: 32px !important;
   padding: 0 !important;
   border-radius: 50% !important;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.chat-header-actions .chat-share-btn {
+  background: var(--surface-muted) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+}
+
+.chat-header-actions .chat-share-btn:hover {
+  background: var(--surface-strong) !important;
+  border-color: var(--text-muted) !important;
+  transform: scale(1.08) !important;
+}
+
+.chat-close-btn {
   background: rgba(239, 68, 68, 0.08) !important;
   border: 1px solid rgba(239, 68, 68, 0.22) !important;
   color: #ef4444 !important;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .chat-close-btn:hover {
@@ -16760,8 +16776,7 @@ body:has(.app-lock-backdrop) .custom-cursor-dot.cursor-blob-dot {
     align-items: flex-start !important;
   }
 
-  .sidebar-chatbot-portal .chat-close-btn,
-  .chatbot .chat-close-btn {
+  .chat-header-actions :is(.chat-share-btn, .chat-close-btn) {
     position: static !important;
     width: 36px !important;
     height: 36px !important;
@@ -20927,6 +20942,7 @@ button:where(:not(.floating-analytics-btn):not(.exam-widget-btn)) {
   .theme-icon-btn,
   .logout-icon-btn,
   .settings-icon-btn,
+  .chat-share-btn,
   .chat-close-btn,
   .exam-icon-btn,
   .exam-close-btn,

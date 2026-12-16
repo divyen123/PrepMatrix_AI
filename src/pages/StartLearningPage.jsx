@@ -3683,10 +3683,6 @@ function StartLearningPage({
               <section className="card learning-notebook-header">
                 <div className="learning-notebook-header-copy">
                   <h2>{activeNotebook.title}</h2>
-                  <div className="study-actions">
-                    <FocusButton profile={academicProfileDataId} item={{ type: "notebook", title: activeNotebook.title, subject: activeNotebook.subjectName }} resume={resumeUrl}/>
-                    <StudyShare label="Share map" item={() => notebookItem(activeNotebook, true)}/>
-                  </div>
                   <div className="learning-notebook-meta">
                     <span>{activeNotebook.subjectName}</span>
                     <span>{getNotebookCompletionSummary(activeNotebook).totalTopics} topics</span>
@@ -3705,7 +3701,13 @@ function StartLearningPage({
                   <ArrowLeft aria-hidden="true" size={16} />
                   <span>Back to notebooks</span>
                 </button>
-                <div className="learning-header-actions" aria-label="Notebook actions">
+                <div className="learning-header-actions" role="group" aria-label="Notebook actions">
+                  <FocusButton
+                    compact
+                    profile={academicProfileDataId}
+                    item={{ type: "notebook", title: activeNotebook.title, subject: activeNotebook.subjectName }}
+                    resume={resumeUrl}
+                  />
                   <StudyShare compact label="Share notebook" className="learning-share-notebook" iconSize={16} item={() => notebookItem(activeNotebook)}/>
                   <button
                     aria-label={activeNotebook.pinned ? "Unpin notebook" : "Pin notebook"}
@@ -3852,7 +3854,9 @@ function StartLearningPage({
               <div className="learning-career-intro-copy">
                 <h2>Prepare for the questions that matter</h2>
               </div>
-              {!careerAnalysisReady && (
+              {careerAnalysisReady ? (
+                <MockInterview profile={academicProfileDataId} targetRole={careerAnalysis.targetRole || careerRole || ""}/>
+              ) : (
                 <button
                   aria-label="Back to Start Learning home"
                   className="learning-workspace-return-button"
@@ -3861,7 +3865,6 @@ function StartLearningPage({
                   type="button"
                 >
                   <ArrowLeft aria-hidden="true" size={16} />
-                  <span>Back to Start Learning</span>
                 </button>
               )}
             </header>
@@ -3873,14 +3876,19 @@ function StartLearningPage({
                     <span className="section-tag"><Check size={13} /> Preparation guide</span>
                     <h3>{careerAnalysis.targetRole || careerRole || "Placement preparation"}</h3>
                     <p>{careerAnalysis.overview}</p>
-                    <MockInterview profile={academicProfileDataId} targetRole={careerAnalysis.targetRole || careerRole || ""}/>
                   </div>
-                  <div className="learning-career-results-actions">
-                    <StudyShare item={() => guideItem(careerAnalysis)}/>
-                    <FocusButton profile={academicProfileDataId} item={{ type: "placement", title: careerAnalysis.targetRole }} resume={resumeUrl}/>
+                  <div className="learning-career-results-actions" role="group" aria-label="Placement preparation actions">
+                    <StudyShare
+                      compact
+                      label="Share placement preparation"
+                      className="learning-share-placement"
+                      iconSize={16}
+                      item={() => guideItem(careerAnalysis)}
+                    />
                     <button
                       aria-label={activeCareerHistoryEntry?.pinned ? "Unpin placement preparation" : "Pin placement preparation"}
                       aria-pressed={activeCareerHistoryEntry?.pinned === true}
+                      aria-busy={historyMutationKey.startsWith("placement:") || historyMutationKey.startsWith("placement-pin:")}
                       className="learning-career-save"
                       disabled={saving || careerAnalyzing}
                       onClick={toggleCareerHistoryPin}
@@ -3890,12 +3898,13 @@ function StartLearningPage({
                       {historyMutationKey.startsWith("placement:") || historyMutationKey.startsWith("placement-pin:")
                         ? <LoaderCircle className="spinner" size={16} />
                         : <Pin fill={activeCareerHistoryEntry?.pinned ? "currentColor" : "none"} size={16} />}
-                      <span>
-                        {historyMutationKey.startsWith("placement:") || historyMutationKey.startsWith("placement-pin:")
-                          ? "Updating..."
-                          : activeCareerHistoryEntry?.pinned ? "Unpin" : "Pin"}
-                      </span>
                     </button>
+                    <FocusButton
+                      compact
+                      profile={academicProfileDataId}
+                      item={{ type: "placement", title: careerAnalysis.targetRole }}
+                      resume={resumeUrl}
+                    />
                     <button
                       aria-label="Back to Start Learning home"
                       className="learning-workspace-return-button"
@@ -3904,7 +3913,6 @@ function StartLearningPage({
                       type="button"
                     >
                       <ArrowLeft aria-hidden="true" size={16} />
-                      <span>Back to Start Learning</span>
                     </button>
                   </div>
                 </div>
