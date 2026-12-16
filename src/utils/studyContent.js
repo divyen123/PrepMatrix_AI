@@ -3,9 +3,10 @@ import { getScheduleDateKey } from "./scheduleDates.js";
 import { scheduleSectionTime } from "./sharedSchedule.js";
 
 export const studyHistories = {
-  notebook: { name: "Notebook Preparation", view: "notebook", open: "Open my notebook", item: "notebook", action: "notebookCopying" },
-  placement: { name: "Placement Preparation", view: "career", open: "Open my placement guide", item: "guide", action: "preparationCopying" },
-  medical: { name: "Medical Training", view: "medical", open: "Open my medical training", item: "guide", action: "preparationCopying" },
+  note: { name: "Notes", endpoint: "note", save: "Save to my notes", open: "Open my note", item: "note", action: "noteCopying" },
+  notebook: { name: "Notebook Preparation", endpoint: "notebook", save: "Save to my notebooks", view: "notebook", open: "Open my notebook", item: "notebook", action: "notebookCopying" },
+  placement: { name: "Placement Preparation", endpoint: "preparation", view: "career", open: "Open my placement guide", item: "guide", action: "preparationCopying" },
+  medical: { name: "Medical Training", endpoint: "preparation", view: "medical", open: "Open my medical training", item: "guide", action: "preparationCopying" },
   schedule: { name: "Planner", item: "schedule", action: "scheduleCopying" },
 };
 

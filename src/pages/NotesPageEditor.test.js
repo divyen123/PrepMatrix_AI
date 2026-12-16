@@ -26,3 +26,10 @@ test("note formatting offers only bold, italic, underline, and secure links", ()
   assert.match(page, /detailsRich: trimNoteRichText\(detailsRich\)/u);
   assert.match(page, /<NoteFormattedText[\s\S]*?richText=\{selectedNote\.detailsRich\}/u);
 });
+
+test("the edit button cannot be reused as the save submitter during the same click", () => {
+  const footer = page.slice(page.indexOf('className={`note-details-footer'));
+  assert.match(footer, /<div key="editing" className="note-dialog-edit-actions">/u);
+  assert.match(footer, /form="note-details-edit-form"\s+type="submit"/u);
+  assert.match(footer, /aria-label="Edit note"[^>]*?className="note-dialog-button is-edit"/u);
+});

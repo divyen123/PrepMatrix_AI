@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { sharedGuideDetail, sharedTopic } from "../src/utils/studyContent.js";
+import { savedNoteId, saveSharedNote } from "./sharedNote.js";
 import { savedNotebookId, saveSharedNotebook } from "./sharedNotebook.js";
 import { savedPreparation, saveSharedPreparation } from "./sharedPreparation.js";
 import { saveSharedSchedule, sharedScheduleKey } from "./sharedSchedule.js";
@@ -141,6 +142,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     if (doc.audience === "private") return missing(res);
     let update;
     const copyPermission = (body.action === "notebookCopying" && doc.type === "notebook")
+      || (body.action === "noteCopying" && doc.type === "note")
       || (body.action === "scheduleCopying" && doc.type === "schedule")
       || (body.action === "preparationCopying" && preparationTypes.includes(doc.type));
     if (copyPermission && typeof body.allowCopy === "boolean") {
@@ -173,12 +175,14 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
       if (!share.allowCopy && role !== "owner") return {
         status: 403, body: { error: "The owner has disabled independent copies of this item." },
       };
+      if (share.type === "note") return saveSharedNote(db, owner, share);
       if (share.type === "schedule") return saveSharedSchedule(db, owner, share, body);
       return share.type === "notebook" ? saveSharedNotebook(db, req, owner, share) : saveSharedPreparation(db, req, share);
     });
     if (!result) return missing(res);
     res.status(result.status).json(result.body);
   });
+  app.post(base + "/:id/note", mutationSecurity, saveCopy(["note"]));
   app.post(base + "/:id/notebook", mutationSecurity, saveCopy(["notebook"]));
   app.post(base + "/:id/preparation", mutationSecurity, saveCopy(preparationTypes));
   app.post(base + "/:id/schedule", mutationSecurity, saveCopy(["schedule"]));
@@ -188,6 +192,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     const result = { ...summary(doc), role };
     if (doc.sections) {
       result.sections = doc.sections;
+      if (doc.type === "note") result.noteId = await savedNoteId(db, owner, id);
       if (doc.type === "notebook") result.notebookId = await savedNotebookId(db, owner, id);
       if (doc.type === "schedule") result.scheduleKey = sharedScheduleKey(id);
       if (preparationTypes.includes(doc.type)) Object.assign(result, await savedPreparation(db, req, doc));

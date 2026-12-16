@@ -2,7 +2,7 @@ import StudyShare from "../components/StudyShare";
 import { noteItem } from "../utils/studyContent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, Copy, Pencil, Redo2, Search, Trash2, X } from "lucide-react";
 import PaperCrumple from "../components/PaperCrumple";
 import NoteRichTextEditor, { NoteFormattedText } from "../components/NoteRichTextEditor";
@@ -81,6 +81,7 @@ function NotesPage({
   setNotification,
 }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [notes, setNotes] = useState([]);
   const [topic, setTopic] = useState("");
   const [details, setDetails] = useState("");
@@ -655,6 +656,17 @@ function NotesPage({
     };
   }, [academicProfileDataId, setNotification]);
 
+  // Open the saved copy only after this profile's notes have loaded. Consume the
+  // request once so editing, closing or deleting it won't reopen the dialog.
+  useEffect(() => {
+    const noteId = searchParams.get("note");
+    if (!noteId || isNotesLoading || !notes.some(note => note.id === noteId)) return;
+    setSelectedNoteId(noteId);
+    const remaining = new URLSearchParams(searchParams);
+    remaining.delete("note");
+    setSearchParams(remaining, { replace: true });
+  }, [isNotesLoading, notes, searchParams, setSearchParams]);
+
   const scheduleDateOptions = useMemo(
     () => getScheduleDateOptions(schedule, scheduleStartDate),
     [schedule, scheduleStartDate],
@@ -1202,8 +1214,9 @@ function NotesPage({
             ) : null}
 
             <footer className={`note-details-footer${noteDialogDeletePending ? " is-confirming" : ""}${isNoteDialogEditing ? " is-editing" : ""}`}>
+              {/* Keep Edit and Save changes on different DOM nodes so opening the editor cannot submit it. */}
               {isNoteDialogEditing ? (
-                <div className="note-dialog-edit-actions">
+                <div key="editing" className="note-dialog-edit-actions">
                   <button
                     className="note-dialog-button is-cancel"
                     onClick={cancelEditingNote}

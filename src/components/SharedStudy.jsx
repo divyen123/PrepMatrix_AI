@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, BookPlus, CalendarDays, CalendarPlus, ChevronLeft } from "lucide-react";
+import { BookOpen, BookPlus, CalendarDays, CalendarPlus, ChevronLeft, FilePlus2, StickyNote } from "lucide-react";
 import api from "../utils/apiClient";
 import { buildLoginRedirect } from "../utils/authReturnTo";
 import { readStudy, saveStudy } from "../utils/studyProgress";
@@ -58,16 +58,16 @@ function SaveToHistory({ doc, profile, canCopy }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState("");
-  const notebook = doc.type === "notebook";
-  const { name, view, open } = studyHistories[doc.type];
-  const destination = item => "/learn?" + new URLSearchParams({
-    resume: item.notebookId, view, history: item.historyId || "",
-  });
+  const { name, view, open, endpoint, save: saveLabel } = studyHistories[doc.type];
+  const isNote = doc.type === "note";
+  const destination = item => isNote
+    ? "/notes?" + new URLSearchParams({ note: item.noteId })
+    : "/learn?" + new URLSearchParams({ resume: item.notebookId, view, history: item.historyId || "" });
   async function save() {
     setSaving(true);
     setError("");
     try {
-      const path = sharePath + "/" + doc.id + (notebook ? "/notebook" : "/preparation");
+      const path = sharePath + "/" + doc.id + "/" + endpoint;
       setSaved(await api.post(path, {}, { academicProfileId: profile }));
     } catch (e) {
       setError(e.message);
@@ -75,15 +75,18 @@ function SaveToHistory({ doc, profile, canCopy }) {
     }
   }
   if (saved) return <Navigate to={destination(saved)}/>;
-  if (doc.notebookId) return <Link to={destination(doc)}><BookOpen size={16}/> {open}</Link>;
+  if (isNote ? doc.noteId : doc.notebookId) return <Link to={destination(doc)}>
+    {isNote ? <StickyNote size={16}/> : <BookOpen size={16}/>} {open}
+  </Link>;
   if (doc.saveUnavailable) return <small>{doc.saveUnavailable}</small>;
   if (!canCopy) return <small>To save this in {name}, ask the owner to allow independent copies.</small>;
-  const hasTextOnlySections = !notebook && doc.sections.some(part => !part.detail && part.kind !== "overview");
+  const hasTextOnlySections = endpoint === "preparation" && doc.sections.some(part => !part.detail && part.kind !== "overview");
   return <>
     <button className="study-primary" type="button" disabled={saving} onClick={save}
-      title={notebook ? "Save a personal copy in Notebook Preparation with your own recall sessions and mastery map"
+      title={isNote ? "Open an editable copy in Notes without changing the shared note"
+        : doc.type === "notebook" ? "Save a personal copy in Notebook Preparation with your own recall sessions and mastery map"
         : `Save an independent copy in your ${name} history and open it now`}>
-      <BookPlus size={16}/> {saving ? "Saving…" : notebook ? "Save to my notebooks" : "Save to " + name}
+      {isNote ? <FilePlus2 size={16}/> : <BookPlus size={16}/>} {saving ? "Saving…" : saveLabel || "Save to " + name}
     </button>
     {hasTextOnlySections && <small>Some sections will save as plain text. Ask the owner to share the original guide again to include interactive exercises.</small>}
     {error && <small role="alert">{error}</small>}
@@ -277,7 +280,9 @@ function SharedLink(props) {
   const canCopy = !guest && (doc?.role === "owner" || doc?.allowCopy);
   return <section className="study-ui study-stack">
     <div className="study-row">
-      {guest ? <Link to={buildLoginRedirect("/shared/" + id)}>Sign in to PrepMatrix to open private links</Link> : <Link to="/"><ChevronLeft size={16}/> Dashboard</Link>}
+      {guest ? <Link to={buildLoginRedirect("/shared/" + id)}>
+        {doc?.type === "note" && doc.allowCopy ? "Sign in to save this note" : "Sign in to PrepMatrix to open private links"}
+      </Link> : <Link to="/"><ChevronLeft size={16}/> Dashboard</Link>}
     </div>
     {error && <p role="alert">{guest ? "Sign in with the invited account, or ask the owner for a current link." : error}</p>}
     {unavailable && <button type="button" onClick={() => setUnavailable(false)}>Check access again</button>}
@@ -291,7 +296,7 @@ function SharedLink(props) {
         {doc.type === "medical" && <small>Fictional training cases for educational practice only</small>}
         {!guest && <div className="study-actions">
           {doc.type === "schedule" && <ScheduleImport doc={doc} canCopy={canCopy} {...props}/>}
-          {studyHistories[doc.type]?.view && <SaveToHistory doc={doc} profile={profile} canCopy={canCopy}/>}
+          {studyHistories[doc.type]?.endpoint && <SaveToHistory doc={doc} profile={profile} canCopy={canCopy}/>}
           {canCopy && doc.type === "chat" && <button disabled={busy} onClick={continueChat}>Continue in my AI Chat</button>}
           <FocusButton profile={profile} item={doc}/>
         </div>}
