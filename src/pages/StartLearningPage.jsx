@@ -2,6 +2,7 @@ import { useEffectEvent } from "react";
 import { FocusButton } from "../components/StudyFocus";
 import { MockInterview } from "../components/StudyPractice";
 import StudyShare from "../components/StudyShare";
+import SelectionNoteButton from "../components/SelectionNoteButton";
 import { notebookItem, guideItem, medicalItem } from "../utils/studyContent";
 import {
   ArrowLeft,
@@ -130,6 +131,7 @@ import {
   sortStartLearningNotebooks,
 } from "../utils/startLearningWorkspace";
 import {
+  MAX_LEARNING_NOTEBOOK_TITLE_LENGTH,
   getLearningCareerEligibility,
   getLearningMedicalTrainingEligibility,
   getLearningPreparationMode,
@@ -372,7 +374,7 @@ function normalizeNotebook(value = {}) {
   return {
     ...source,
     id,
-    title: cleanText(source.title || source.name || source.subjectName, 180) || "Untitled learning notebook",
+    title: cleanText(source.title || source.name || source.subjectName, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH) || "Untitled learning notebook",
     subjectName: cleanText(source.subjectName || source.subject || source.title, 160) || "Learning source",
     summary: cleanText(source.summary || source.overview || source.abstract, 4000),
     sources: listFrom(source.sources || source.attachments || source.textSources).map((item, index) => ({
@@ -675,6 +677,7 @@ function StartLearningPage({
   const { acknowledgeTask, runTask, tasks: backgroundTasks } = useBackgroundTasks();
   const location = useLocation();
   const navigate = useNavigate();
+  const selectionScopeRef = useRef(null);
   const fileInputRef = useRef(null);
   const requirementsInputRef = useRef(null);
   const sourcePreparationRef = useRef(false);
@@ -2837,6 +2840,22 @@ function StartLearningPage({
     return results.every((result) => result.status === "fulfilled");
   };
 
+  const renameNotebook = async (notebook, title) => {
+    if (!notebook?.id || historyBusy) return false;
+    await flushNotebookSave(notebook.id);
+    const { notebook: saved } = await enqueueNotebookPatch(notebook, () => ({ title }));
+    if (!mountedRef.current) return true;
+    // Keep local progress intact even if the preceding autosave failed.
+    const renamed = (item) => ({ ...item, title: saved.title, updatedAt: saved.updatedAt });
+    setNotebooks((items) => items.map((item) => item.id === notebook.id ? renamed(item) : item));
+    if (activeNotebookRef.current?.id === notebook.id) {
+      activeNotebookRef.current = renamed(activeNotebookRef.current);
+      setActiveNotebook(activeNotebookRef.current);
+    }
+    setNotification?.("Notebook renamed.");
+    return true;
+  };
+
   const deleteNotebook = async (notebookId) => {
     if (careerAnalyzing || historyBusy || medicalAnalyzing || saving) return false;
     setDeletingId(notebookId);
@@ -3311,7 +3330,11 @@ function StartLearningPage({
   }, [location.search, notebooksLoading]);
   const medicalIntakeOpen = workspaceView === "intake" && intakeMode === "medical";
   return (
-    <div className={`learning-page${medicalIntakeOpen ? " is-medical-intake" : ""}`}>
+    <div className={`learning-page${medicalIntakeOpen ? " is-medical-intake" : ""}`} ref={selectionScopeRef}>
+      {activeArtifactKind && (
+        <SelectionNoteButton scopeRef={selectionScopeRef} academicProfileId={academicProfileDataId}
+          key={`${academicProfileDataId}/${workspaceView}/${activeArtifactKind}`} />
+      )}
       <CodeMatrixSetupReturn step="notebook" complete={getCodeMatrixSetupSteps({ notebooks: notebookHistory })[1].complete} subjectName={subjectName} />
       {workspaceView === "medical" && (
         <nav className="learning-workspace-compact-controls" aria-label="Opened learning workspace controls">
@@ -3330,7 +3353,7 @@ function StartLearningPage({
 
       {intakeMode === "notebook" && workspaceView === "intake" ? (
         <NotebookLibrary notebooks={notebookHistory} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
-          onOpen={selectNotebook} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
+          onOpen={selectNotebook} onRename={renameNotebook} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
           onDelete={(notebook) => deleteNotebook(notebook.id)} onDeleteAll={clearCurrentHistory} busy={historyBusy || Boolean(deletingId) || analyzing}
           completionForNotebook={getNotebookCompletionSummary} shortcutsEnabled={!newNotebookOpen && !privacyConsentOpen} />
       ) : intakeMode === "placement" && workspaceView === "intake" ? (

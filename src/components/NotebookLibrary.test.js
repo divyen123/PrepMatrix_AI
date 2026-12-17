@@ -54,7 +54,7 @@ test("renders transparent empty state and only shows library tools once notebook
     assert.match(empty, /No generated notebooks exist\./u);
     assert.match(empty, /New notebook/u);
     assert.doesNotMatch(empty, /Search notebooks|Sort and filter notebooks|Delete all notebooks/u);
-    const populated = renderToStaticMarkup(React.createElement(NotebookLibrary, { notebooks, completionForNotebook, onDeleteAll: () => {}, onDelete: () => {} }));
+    const populated = renderToStaticMarkup(React.createElement(NotebookLibrary, { notebooks, completionForNotebook, onDeleteAll: () => {}, onDelete: () => {}, onRename: () => {} }));
     assert.match(populated, /Search notebooks/u);
     assert.match(populated, /Sort and filter notebooks by completion/u);
     assert.match(populated, /Delete all notebooks/u);
@@ -62,6 +62,8 @@ test("renders transparent empty state and only shows library tools once notebook
     assert.match(populated, /1 of 2 topics completed/u);
     assert.match(populated, /is-completed/u);
     assert.match(populated, /Delete Algebra essentials/u);
+    assert.equal(populated.match(/title="Rename notebook"/gu)?.length, notebooks.length);
+    assert.match(populated, /aria-label="Rename Algebra essentials"[^]*?aria-label="Delete Algebra essentials"/u);
   } finally {
     await vite.close();
   }

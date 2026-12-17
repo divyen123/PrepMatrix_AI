@@ -173,6 +173,7 @@ test("PATCH retries a revision race and merges both writers' progress", async ()
       },
     },
   );
+  serverAfterMemoryQuiz.title = "Renamed mathematics notebook";
   const geometryClientAttempt = attempt("geometry-client", 88, "2026-07-05T10:01:00.000Z");
   const staleClientSnapshot = {
     ...initial,
@@ -231,6 +232,8 @@ test("PATCH retries a revision race and merges both writers' progress", async ()
 
   assert.equal(res.statusCode, 200);
   assert.equal(updateCalls, 2);
+  assert.equal(stored.title, serverAfterMemoryQuiz.title);
+  assert.equal(res.body.notebook.title, serverAfterMemoryQuiz.title);
   assert.equal(
     updateFilters[0].updatedAt.getTime(),
     initial.updatedAt.getTime(),

@@ -1,6 +1,7 @@
 import StudyShare from "../components/StudyShare";
+import SelectionNoteButton from "../components/SelectionNoteButton";
 import { scheduleItem } from "../utils/studyContent";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import CodeMatrixSetupReturn from "../components/CodeMatrixSetupReturn";
 import { getCodeMatrixSetupSteps } from "../utils/codeMatrixProfile.js";
@@ -97,6 +98,7 @@ function PlannerPage({
   onClearSchedule,
 }) {
   const navigate = useNavigate();
+  const selectionScopeRef = useRef(null);
   const location = useLocation();
   const plannerView = resolvePlannerView(location.pathname);
   const [showPermissionBanner, setShowPermissionBanner] = useState(() => {
@@ -260,7 +262,10 @@ function PlannerPage({
     : PLANNER_DESTINATIONS;
 
   return (
-    <section className={`page-stack planner-route-page${kidsMode ? " is-kids-planner" : ""}${isScheduleEmpty ? " has-no-subjects" : ""}`}>
+    <section className={`page-stack planner-route-page${kidsMode ? " is-kids-planner" : ""}${isScheduleEmpty ? " has-no-subjects" : ""}`} ref={selectionScopeRef}>
+      {plannerView === "schedule" && (
+        <SelectionNoteButton scopeRef={selectionScopeRef} academicProfileId={academicProfileDataId} key={academicProfileDataId} />
+      )}
       {plannerView === "schedule" && !kidsMode && (
         <PlannerExamInvitation schedule={schedule} completed={completed} setSchedule={setSchedule} onBeforeAttendExam={onBeforeAttendExam} />
       )}

@@ -39,6 +39,7 @@ import {
   MAX_LEARNING_CHAPTERS,
   MAX_LEARNING_MIND_MAP_NODES,
   MAX_LEARNING_NOTEBOOKS_PER_USER,
+  MAX_LEARNING_NOTEBOOK_TITLE_LENGTH,
   MAX_LEARNING_SOURCES,
   MAX_LEARNING_TOPICS,
   MEDICAL_TRAINING_EDUCATIONAL_NOTICE,
@@ -3036,6 +3037,15 @@ export function registerLearningNotebookRoutes(app, {
           error: "A notebook object is required.",
         });
       }
+      const isRename = Object.keys(req.body.notebook).length === 1 && Object.hasOwn(req.body.notebook, "title");
+      const newTitle = isRename && typeof req.body.notebook.title === "string"
+        ? cleanInline(req.body.notebook.title, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH + 1) : "";
+      if (isRename && (!newTitle || newTitle.length > MAX_LEARNING_NOTEBOOK_TITLE_LENGTH)) {
+        return res.status(400).json({
+          code: "LEARNING_NOTEBOOK_TITLE_INVALID",
+          error: `Enter a notebook name between 1 and ${MAX_LEARNING_NOTEBOOK_TITLE_LENGTH} characters.`,
+        });
+      }
       const notebookId = objectIdFromParam(req.params.id);
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
@@ -3053,7 +3063,7 @@ export function registerLearningNotebookRoutes(app, {
         const existing = await collection.findOne(
           academicProfileFilter(req, { _id: notebookId }),
         );
-        if (!existing) {
+        if (!existing || (isRename && [PLACEMENT_WORKSPACE_ARTIFACT_KIND, MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND].includes(existing.artifactKind))) {
           return res.status(404).json({
             code: "LEARNING_NOTEBOOK_NOT_FOUND",
             error: "Learning notebook not found.",
@@ -3068,6 +3078,8 @@ export function registerLearningNotebookRoutes(app, {
             ...existing,
             ...incomingNotebook,
             ...mergedProgress,
+            // A stale progress or pin snapshot must not undo an explicit rename.
+            title: isRename ? newTitle : existing.title,
             // Artifact identity is server-owned; a client may preserve but cannot promote it.
             artifactKind: existing.artifactKind,
           },
@@ -3105,7 +3117,7 @@ export function registerLearningNotebookRoutes(app, {
             _id: notebookId,
             ...learningNotebookRevisionFilter(existing),
           }),
-          { $set: document },
+          { $set: isRename ? { title: newTitle, updatedAt } : document },
         ));
         if (update.matchedCount !== 1) continue;
 

@@ -1,9 +1,10 @@
-import StudyShare from "../components/StudyShare";
+import StudyShare, { sharePath } from "../components/StudyShare";
+import { useSharedNotes } from "./useSharedNotes";
 import { noteItem } from "../utils/studyContent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarDays, Check, Copy, Pencil, Redo2, Search, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Copy, Pencil, Redo2, Search, Trash2, Users, X } from "lucide-react";
 import PaperCrumple from "../components/PaperCrumple";
 import NoteRichTextEditor, { NoteFormattedText } from "../components/NoteRichTextEditor";
 import NoteFormattingToolbar from "../components/NoteFormattingToolbar";
@@ -83,6 +84,7 @@ function NotesPage({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [notes, setNotes] = useState([]);
+  useSharedNotes(notes, setNotes, academicProfileDataId);
   const [topic, setTopic] = useState("");
   const [details, setDetails] = useState("");
   const [detailsRich, setDetailsRich] = useState([]);
@@ -103,6 +105,10 @@ function NotesPage({
   const [editNoteTopic, setEditNoteTopic] = useState("");
   const [editNoteDetails, setEditNoteDetails] = useState("");
   const [editNotePriority, setEditNotePriority] = useState("Medium");
+  const [editShare, setEditShare] = useState(null);
+  const [shareError, setShareError] = useState("");
+  const [savingShare, setSavingShare] = useState(false);
+  const savingShareRef = useRef(false);
   const noteDetailsModalRef = useRef(null);
   const noteDetailsCloseRef = useRef(null);
   const notesLoadMoreRef = useRef(null);
@@ -212,9 +218,9 @@ function NotesPage({
     removeNotesFromPlanner(schedule, candidateNotes).changed
   );
 
-  const saveNotes = (nextNotes) => {
+  const saveNotes = (nextNotes, removedIds = []) => {
     setNotes(nextNotes);
-    api.saveNotes(nextNotes).catch((error) => {
+    api.saveNotes(nextNotes, { academicProfileId: academicProfileDataId, removedIds }).catch((error) => {
       setNotification?.(error instanceof Error ? error.message : "Could not save notes.");
     });
   };
@@ -262,6 +268,7 @@ function NotesPage({
   };
 
   const closeNoteDetails = () => {
+    if (savingShareRef.current) return;
     setNoteDialogDeletePending(false);
     setCopiedNoteId(null);
     noteDialogEditingRef.current = false;
@@ -275,7 +282,9 @@ function NotesPage({
   const startEditingNote = (note) => {
     setNoteDialogDeletePending(false);
     setCopiedNoteId(null);
-    setEditNoteTopic(note.topic || "");
+    setEditShare(note.collaboration || null);
+    setShareError("");
+    setEditNoteTopic(note.collaboration?.title || note.topic || "");
     setEditNoteDetails(note.details || "");
     setEditNotePriority(["Low", "Medium", "High"].includes(note.priority) ? note.priority : "Medium");
     noteDialogEditingRef.current = true;
@@ -289,9 +298,9 @@ function NotesPage({
     window.requestAnimationFrame(() => noteEditTriggerRef.current?.focus());
   };
 
-  const saveEditedNote = (event) => {
+  const saveEditedNote = async (event) => {
     event.preventDefault();
-    if (!selectedNoteId) return;
+    if (!selectedNoteId || savingShareRef.current || shareChanged) return;
 
     const cleanTopic = editNoteTopic.trim();
     const cleanDetails = editNoteDetails.trim();
@@ -302,7 +311,33 @@ function NotesPage({
     }
 
     const updatedAt = new Date().toISOString();
-    saveNotes(notes.map((item) => (
+    if (editShare) {
+      savingShareRef.current = true;
+      setSavingShare(true);
+      setShareError("");
+      try {
+        const { content } = await api.post(sharePath + "/" + editShare.id + "/edit-note", {
+          title: cleanTopic, details: cleanDetails, priority: editNotePriority, revision: editShare.revision,
+        }, { academicProfileId: academicProfileDataId });
+        setNotes(current => current.map(item => {
+          if (item.id !== selectedNoteId) return item;
+          const newer = item.collaboration?.revision > content.collaboration.revision;
+          return { ...item, ...(!newer && content), priority: editNotePriority, updatedAt };
+        }));
+      } catch (error) {
+        if (error.status === 409 && error.details?.latest) {
+          const latest = error.details.latest;
+          setNotes(current => current.map(item => item.id === selectedNoteId &&
+            item.collaboration?.revision < latest.collaboration.revision ? { ...item, ...latest } : item));
+        } else {
+          setShareError(error.message || "Could not save the shared copy. Try again.");
+        }
+        return;
+      } finally {
+        savingShareRef.current = false;
+        setSavingShare(false);
+      }
+    } else saveNotes(notes.map((item) => (
       item.id === selectedNoteId
         ? {
             ...item,
@@ -318,7 +353,7 @@ function NotesPage({
     )));
     noteDialogEditingRef.current = false;
     setIsNoteDialogEditing(false);
-    setNotification?.("Note updated.");
+    setNotification?.(editShare ? "Shared copy updated." : "Note updated.");
     window.requestAnimationFrame(() => noteEditTriggerRef.current?.focus());
   };
 
@@ -366,7 +401,7 @@ function NotesPage({
     }
     const nextNotes = notes.filter((note) => note.id !== id);
     if (noteToDelete) removePlannerLinks([noteToDelete]);
-    saveNotes(nextNotes);
+    saveNotes(nextNotes, [id]);
     setPendingDeleteNoteId(null);
     setPlannerMenuNoteId((current) => (current === id ? null : current));
     setSelectedNoteId((current) => (current === id ? null : current));
@@ -390,7 +425,7 @@ function NotesPage({
     setSelectedNoteId(null);
     setNoteDialogDeletePending(false);
     setCopiedNoteId(null);
-    saveNotes([]);
+    saveNotes([], notes.map(note => note.id));
     setFilter("All");
     setNotesSearchQuery("");
     setNotification?.("Stored notes cleared.");
@@ -548,6 +583,7 @@ function NotesPage({
       if (event.target.closest?.("dialog.study-dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
+        if (savingShareRef.current) return;
 
         if (noteDialogEditingRef.current) {
           noteDialogEditingRef.current = false;
@@ -672,6 +708,8 @@ function NotesPage({
     [schedule, scheduleStartDate],
   );
   const selectedNote = notes.find((note) => note.id === selectedNoteId) || null;
+  const collaboration = selectedNote?.collaboration;
+  const shareChanged = isNoteDialogEditing && editShare && editShare.revision !== collaboration?.revision;
   const selectedPlannerState = selectedNote
     ? plannerStates.get(selectedNote.id) || { state: "unscheduled" }
     : null;
@@ -812,7 +850,7 @@ function NotesPage({
                 </button>
                 {notes.length > 0 && (confirmClearNotes ? (
                   <div className="notes-clear-confirm-inline inline-destructive-confirm" role="group" aria-label="Confirm clearing all stored notes">
-                    <span className="compact-confirm-copy">Clear all?</span>
+                    <span className="compact-confirm-copy">{notes.some(note => note.collaboration?.role === "owner") ? "Clear and stop sharing?" : "Clear all?"}</span>
                     <div className="compact-confirm-actions">
                       <button
                         aria-label="Confirm clearing all stored notes"
@@ -945,7 +983,7 @@ function NotesPage({
                         }}
                         role="group"
                       >
-                        <span className="note-delete-confirm-copy">Delete this note?</span>
+                        <span className="note-delete-confirm-copy">{note.collaboration?.role === "owner" ? "Delete and stop sharing?" : "Delete this note?"}</span>
                         <div className="compact-confirm-actions">
                           <button
                             aria-label={`Confirm deleting ${note.topic}`}
@@ -1117,6 +1155,7 @@ function NotesPage({
               <button
                 aria-label="Close note details"
                 className="note-details-close"
+                disabled={savingShare}
                 onClick={closeNoteDetails}
                 ref={noteDetailsCloseRef}
                 title="Close"
@@ -1129,9 +1168,12 @@ function NotesPage({
             <div className="note-details-heading">
               <h2 id="note-details-title">
                 {isNoteDialogEditing
-                  ? editNoteTopic.trim() || "Untitled note"
+                  ? (editNoteTopic.trim() || "Untitled note") + (editShare ? " with " + editShare.partner : "")
                   : selectedNote.topic || "Untitled note"}
               </h2>
+              {collaboration && <small className="note-shared-info">
+                <Users size={14} aria-hidden="true"/> Shared copy · Both of you can edit the title and details
+              </small>}
             </div>
 
             <section
@@ -1155,9 +1197,32 @@ function NotesPage({
 
               {isNoteDialogEditing ? (
                 <form className="note-details-edit-form" id="note-details-edit-form" onSubmit={saveEditedNote}>
+                  {shareChanged && <div className="note-revision" role="alert">
+                    {collaboration ? <>
+                      <strong>The shared copy changed. Your draft is still below.</strong>
+                      <details open>
+                        <summary>Latest version · {collaboration.title}</summary>
+                        <p>{selectedNote.details}</p>
+                      </details>
+                      <div>
+                        <button type="button" className="note-dialog-button is-cancel" onClick={() => startEditingNote(selectedNote)}>Use latest</button>
+                        <button type="button" className="note-dialog-button is-cancel" onClick={() => setEditShare(collaboration)}>Keep my draft</button>
+                      </div>
+                    </> : <>
+                      <strong>Sharing ended. Further changes will stay in your Notes.</strong>
+                      <button type="button" className="note-dialog-button is-cancel" onClick={() => {
+                        setEditNoteTopic(editNoteTopic + " with " + editShare.partner);
+                        setEditShare(null);
+                        setShareError("");
+                      }}>Continue privately</button>
+                    </>}
+                  </div>}
                   <label className="note-details-edit-field">
                     <span>Topic</span>
                     <input
+                      disabled={savingShare}
+                      maxLength={editShare ? 180 : undefined}
+                      required={!!editShare}
                       onChange={(event) => setEditNoteTopic(event.target.value)}
                       placeholder={curriculumExamples.noteTopicPlaceholder}
                       ref={noteEditTopicRef}
@@ -1169,6 +1234,9 @@ function NotesPage({
                   <label className="note-details-edit-field">
                     <span>Details</span>
                     <textarea
+                      disabled={savingShare}
+                      maxLength={editShare ? 30000 : undefined}
+                      required={!!editShare}
                       onChange={(event) => setEditNoteDetails(event.target.value)}
                       placeholder="Write what confused you, where to revise, or what to ask later"
                       rows="7"
@@ -1179,6 +1247,7 @@ function NotesPage({
                   <label className="note-details-edit-field is-priority">
                     <span>Priority</span>
                     <select
+                      disabled={savingShare}
                       onChange={(event) => setEditNotePriority(event.target.value)}
                       value={editNotePriority}
                     >
@@ -1189,8 +1258,9 @@ function NotesPage({
                   </label>
 
                   <p className="note-details-edit-help" id="note-edit-help">
-                    Status and planner details stay unchanged.
+                    {editShare ? "Priority, status and planner details are private to you." : "Status and planner details stay unchanged."}
                   </p>
+                  {shareError && !shareChanged && <p className="note-share-error" role="alert">{shareError}</p>}
                 </form>
               ) : (
                 <p className={selectedNote.details ? "" : "is-empty"} id="note-details-description">
@@ -1219,6 +1289,7 @@ function NotesPage({
                 <div key="editing" className="note-dialog-edit-actions">
                   <button
                     className="note-dialog-button is-cancel"
+                    disabled={savingShare}
                     onClick={cancelEditingNote}
                     type="button"
                   >
@@ -1226,17 +1297,18 @@ function NotesPage({
                   </button>
                   <button
                     className="note-dialog-button is-save"
-                    disabled={!editNoteTopic.trim() && !editNoteDetails.trim()}
+                    disabled={editShare ? !!shareChanged || savingShare || !editNoteTopic.trim() || !editNoteDetails.trim()
+                      : !editNoteTopic.trim() && !editNoteDetails.trim()}
                     form="note-details-edit-form"
                     type="submit"
                   >
                     <Check aria-hidden="true" size={14} />
-                    Save changes
+                    {savingShare ? "Saving…" : "Save changes"}
                   </button>
                 </div>
               ) : noteDialogDeletePending ? (
                 <div className="note-dialog-delete-confirm" role="group" aria-label={`Confirm deleting ${selectedNote.topic}`}>
-                  <span>Delete this note?</span>
+                  <span>{collaboration?.role === "owner" ? "Delete this copy and stop sharing?" : "Delete this note?"}</span>
                   <div>
                     <button
                       className="note-dialog-button is-cancel"
@@ -1258,10 +1330,20 @@ function NotesPage({
                 </div>
               ) : (
                 <div className="note-dialog-actions">
-                  {!kidsMode && (
+                  {!kidsMode && (collaboration ? (
+                    <button type="button" className="note-dialog-button is-edit"
+                      aria-label={collaboration.role === "owner" ? "Manage sharing" : "View shared link"}
+                      title={collaboration.role === "owner" ? "Manage sharing" : "View shared link"}
+                      onClick={() => navigate("/shared/" + collaboration.id)}>
+                      <Users aria-hidden="true" size={14}/>
+                    </button>
+                  ) : (
                     <StudyShare compact className="note-dialog-button is-edit" iconSize={14}
-                      label="Share note" item={() => noteItem(selectedNote)} />
-                  )}
+                      label="Share note" item={() => noteItem(selectedNote)}
+                      onCreated={({ note }) => {
+                        if (note) setNotes(current => [note, ...current]);
+                      }}/>
+                  ))}
                   <button
                     aria-label="Edit note"
                     className="note-dialog-button is-edit"

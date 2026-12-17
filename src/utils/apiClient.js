@@ -411,7 +411,9 @@ const api = {
   }),
   getNotes: (options = {}) => request("/api/notes", options),
   createNote: (note, options = {}) => request("/api/notes", { ...options, method: "POST", body: JSON.stringify({ note }) }),
-  saveNotes: (notes, options = {}) => request("/api/notes", { ...options, method: "PUT", body: JSON.stringify({ notes }) }),
+  saveNotes: (notes, { removedIds = [], ...options } = {}) => request("/api/notes", {
+    ...options, method: "PUT", body: JSON.stringify({ notes, removedIds }),
+  }),
   getQuizzes: (options = {}) => request("/api/quizzes", options),
   clearQuizHistory: (options = {}) => request("/api/quizzes", { ...options, method: "DELETE" }),
   deleteQuizAttempt: (id, options = {}) => request(`/api/quizzes/${encodeURIComponent(id)}`, { ...options, method: "DELETE" }),

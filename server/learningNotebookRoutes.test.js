@@ -4683,6 +4683,25 @@ function createCareerRouteHarness({
   };
 }
 
+test("a notebook rename only writes the cleaned title and revision to the current profile", async () => {
+  const harness = createCareerRouteHarness();
+  for (const title of ["  ", "x".repeat(181), null, { name: "Invalid" }]) {
+    const rejected = await harness.patchNotebook({ title });
+    assert.equal(rejected.statusCode, 400);
+    assert.equal(rejected.body.code, "LEARNING_NOTEBOOK_TITLE_INVALID");
+  }
+  assert.equal(harness.updates.length, 0);
+  const response = await harness.patchNotebook({ title: "  Stack  and queue   " });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.notebook.title, "Stack and queue");
+  assert.equal(harness.updates.length, 1);
+  const { filter, update } = harness.updates[0];
+  assert.equal(String(filter._id), response.body.notebook.id);
+  assert.equal(filter.userId, "user-1");
+  assert.equal(filter.academicProfileId, "legacy:user-1:profile-a");
+  assert.deepEqual(update.$set, { title: "Stack and queue", updatedAt: new Date(response.body.notebook.updatedAt) });
+});
+
 test("hides workspace artifacts from the general notebook list unless explicitly requested", async () => {
   const routes = new Map();
   const app = {};

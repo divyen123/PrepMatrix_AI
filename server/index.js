@@ -1,6 +1,7 @@
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
 import dotenv from "dotenv";
 import { registerStudyShareRoutes } from "./studyShareRoutes.js";
+import { refreshSharedNotes, saveNoteBoard } from "./sharedNote.js";
 import { registerSharedResumeRoutes } from "./sharedResumeRoutes.js";
 import dns from "node:dns";
 import express from "express";
@@ -2001,19 +2002,21 @@ app.post("/api/internal/notifications/alerts", async (req, res) => {
 
 app.get("/api/notes", requireAuth(async (req, res) => {
   const db = await getDb();
-  const doc = await db.collection("notes").findOne(academicProfileFilter(req));
-  res.json({ notes: doc?.notes || [] });
+  const profile = academicProfileFilter(req);
+  const doc = await db.collection("notes").findOne(profile);
+  res.json({ notes: await refreshSharedNotes(db, profile, doc?.notes || []) });
 }));
 
 app.put("/api/notes", requireAuth(async (req, res) => {
   const db = await getDb();
   await assertAcademicProfileWritable(db, req);
-  const notes = Array.isArray(req.body?.notes) ? req.body.notes : [];
-  await withAcademicProfileWriteFence(db, req, () => db.collection("notes").updateOne(
-    academicProfileFilter(req),
-    { $set: { notes, updatedAt: new Date() }, $setOnInsert: academicProfileFilter(req) },
-    { upsert: true },
-  ));
+  const profile = academicProfileFilter(req);
+  const incoming = req.body?.notes;
+  if (!Array.isArray(incoming) || incoming.some(note => !note || typeof note !== "object" || Array.isArray(note))) {
+    return res.status(400).json({ error: "Provide a list of notes." });
+  }
+  const removedIds = Array.isArray(req.body.removedIds) ? req.body.removedIds : undefined;
+  const notes = await withAcademicProfileWriteFence(db, req, () => saveNoteBoard(db, profile, incoming, removedIds));
   res.json({ notes });
 }));
 

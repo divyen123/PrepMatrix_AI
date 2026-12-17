@@ -91,12 +91,24 @@ body .notebook-library .notebook-library-search-clear { display: inline-flex; al
 .notebook-library-sort { position: absolute; top: calc(100% + .6rem); right: 0; width: 15rem; padding: .85rem; display: grid; gap: .75rem; background: linear-gradient(var(--surface-strong), var(--surface-strong)), var(--bg); border: 1px solid var(--border); border-radius: 1rem; box-shadow: 0 15px 40px rgba(0, 0, 0, .2); }
 .notebook-library-sort label { display: grid; gap: .35rem; color: var(--text-muted); font-size: .83rem; }
 body .notebook-library .notebook-library-sort select { width: 100%; min-height: 2.4rem; padding: .45rem .5rem; color: var(--text); font: inherit; font-size: .87rem; border: 1px solid var(--border); border-radius: .6rem; background: linear-gradient(var(--surface-muted), var(--surface-muted)), var(--bg); }
-.notebook-library-confirm { display: inline-flex; align-items: center; gap: .35rem; }
+.notebook-library-confirm, .notebook-library-card-actions, .notebook-library-rename { display: inline-flex; align-items: center; gap: .35rem; }
+.notebook-library-rename { width: 100%; min-width: 0; }
+body .notebook-library .notebook-library-rename input {
+  flex: 1;
+  min-width: 0;
+  padding: .4rem .55rem;
+  color: var(--text);
+  font: inherit;
+  font-size: .95rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+}
 .notebook-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); align-items: stretch; gap: 1rem; }
-.notebook-library-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface); transition: border-color 180ms ease, background-color 180ms ease; }
+.notebook-library-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface); transition: border-color 180ms ease, background-color 180ms ease; }
 .notebook-library-card:hover { border-color: color-mix(in srgb, var(--accent) 48%, var(--border)); }
 .notebook-library-card.is-completed { border-color: color-mix(in srgb, #22c55e 35%, var(--border)); }
-body .notebook-library .notebook-library-card-open { display: flex; flex-direction: column; align-items: stretch; gap: .6rem; width: 100%; min-height: 13rem; padding: 1.15rem 1.2rem .9rem; text-align: left; border: 0; background: transparent; border-radius: 0; }
+body .notebook-library .notebook-library-card-open { flex: 1 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: .6rem; width: 100%; min-height: 13rem; padding: 1.15rem 1.2rem .9rem; text-align: left; border: 0; background: transparent; border-radius: 0; }
 .notebook-library-card-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .25rem; }
 .notebook-library-book { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border)); border-radius: .85rem; color: var(--accent); background: var(--accent-soft); }
 .notebook-library-percent { font-size: 1.45rem; font-weight: 700; color: var(--accent); }

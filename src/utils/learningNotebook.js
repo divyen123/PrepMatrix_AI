@@ -3,6 +3,7 @@ import { normalizeLearningState } from "./learningMastery.js";
 import { normalizeLearningMemoryState } from "./learningMemoryDecay.js";
 
 export const MAX_LEARNING_NOTEBOOKS_PER_USER = 30;
+export const MAX_LEARNING_NOTEBOOK_TITLE_LENGTH = 180;
 export const MAX_LEARNING_SOURCES = 3;
 export const MAX_LEARNING_CHAPTERS = 30;
 export const MAX_LEARNING_IMPORTANT_QUESTIONS = 20;
@@ -1307,7 +1308,7 @@ export function normalizeLearningNotebook(value = {}, options = {}) {
       ...(artifactKind === PLACEMENT_WORKSPACE_ARTIFACT_KIND ? { preparationSource } : {}),
     } : {}),
     pinned: source?.pinned === true,
-    title: cleanInline(source?.title, 180)
+    title: cleanInline(source?.title, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH)
       || `${subjectName}${chapterNames.length === 1 ? ` - ${chapterNames[0]}` : ""}`,
     subjectName,
     chapterNames,

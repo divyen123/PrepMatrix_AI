@@ -140,44 +140,78 @@ test("concurrent imports of the same link save once, independent links with the 
   assert.equal(collection.document.notes.length, 2);
 });
 
-test("registers POST /api/notes and reports created versus already saved", async () => {
-  const collection = new MemoryNotesCollection();
-  let route = null;
-  const app = {
-    post(path, handler) {
-      route = { handler, path };
-    },
-  };
-  registerLearningNoteRoutes(app, {
+function noteRoutes(collection, withProfileWriteFence = async (_db, _req, write) => write()) {
+  const routes = new Map();
+  registerLearningNoteRoutes({ post: (path, handler) => routes.set(path, handler) }, {
     getDb: async () => ({ collection: () => collection }),
-    assertProfileWritable: async () => undefined,
-    withProfileWriteFence: async (_db, _req, write) => write(),
+    withProfileWriteFence,
     requireAuth: (handler) => handler,
   });
-  assert.equal(route.path, "/api/notes");
-
-  const response = {
-    body: null,
-    statusCode: 200,
-    json(body) {
-      this.body = body;
-      return this;
-    },
-    status(statusCode) {
-      this.statusCode = statusCode;
-      return this;
-    },
+  return async (path, body, academicProfileId = "profile-a") => {
+    const response = {
+      status(statusCode) { this.statusCode = statusCode; return this; },
+      json(result) { return { statusCode: this.statusCode, body: result }; },
+    };
+    const handler = routes.get(path);
+    assert.ok(handler, `Expected POST ${path}`);
+    return handler({ academicProfileId, body, user: { _id: "user-1" } }, response);
   };
-  const request = {
-    academicProfileId: "profile-a",
-    body: { note: topicNote() },
-    user: { _id: "user-1" },
-  };
-  await route.handler(request, response);
-  assert.equal(response.statusCode, 201);
-  assert.equal(response.body.created, true);
+}
 
-  await route.handler(request, response);
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.body.created, false);
+test("registers POST /api/notes and reports created versus already saved", async () => {
+  const post = noteRoutes(new MemoryNotesCollection());
+  const first = await post("/api/notes", { note: topicNote() });
+  assert.equal(first.statusCode, 201);
+  assert.equal(first.body.created, true);
+  const repeat = await post("/api/notes", { note: topicNote() });
+  assert.equal(repeat.statusCode, 200);
+  assert.equal(repeat.body.created, false);
+});
+
+test("a selection becomes a plain editable note with its exact text, independent of topic saves", async () => {
+  const collection = new MemoryNotesCollection();
+  const post = noteRoutes(collection);
+  await post("/api/notes", { note: topicNote() });
+  const text = "  AVL   Trees\n\n\tΔ ≤ 1\n" + "long passage ".repeat(1_000);
+  const body = { text, requestId: "first", status: "Resolved", academicProfileId: "other", sourceKey: "untrusted" };
+  const saved = await post("/api/notes/selection", body);
+  assert.equal(saved.statusCode, 201);
+  const { notes, userId, academicProfileId } = collection.document;
+  assert.equal(userId, "user-1");
+  assert.equal(academicProfileId, "profile-a");
+  assert.equal(notes[1].id, "learning-note-1");
+  const note = notes[0];
+  assert.equal(saved.body.noteId, note.id);
+  assert.equal(note.topic, "AVL Trees");
+  assert.equal(note.details, text);
+  assert.equal(note.status, "Open");
+  assert.equal(note.priority, "Medium");
+  assert.deepEqual(note.detailsRich, []);
+  assert.equal(note.sourceKey, "selection:first");
+
+  note.details = "My edit";
+  const retry = await post("/api/notes/selection", body);
+  assert.deepEqual(retry, { statusCode: 200, body: { created: false, noteId: note.id } });
+  assert.equal(notes[0].details, "My edit");
+  const second = await post("/api/notes/selection", { text, requestId: "second" });
+  assert.notEqual(second.body.noteId, note.id);
+  assert.equal(notes.length, 3);
+});
+
+test("selection saves reject invalid input and respect profile transitions", async () => {
+  const collection = new MemoryNotesCollection();
+  const post = noteRoutes(collection, async () => {
+    throw Object.assign(new Error("Profile changed"), { status: 409, code: "ACADEMIC_PROFILE_CONTEXT_CHANGED" });
+  });
+  const path = "/api/notes/selection";
+  const valid = { text: "Selected text", requestId: "abc" };
+  for (const input of [null, { ...valid, text: "\n  " }, { ...valid, text: {} }, { ...valid, requestId: " " }]) {
+    assert.equal((await post(path, input)).statusCode, 400);
+  }
+  assert.equal((await post(path, { ...valid, text: "A".repeat(450_001) })).statusCode, 413);
+  assert.equal((await post(path, valid, "")).body.code, "ACADEMIC_PROFILE_CONTEXT_REQUIRED");
+  const blocked = await post(path, valid);
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(blocked.body.code, "ACADEMIC_PROFILE_CONTEXT_CHANGED");
+  assert.equal(collection.document, null);
 });

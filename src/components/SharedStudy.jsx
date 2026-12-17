@@ -21,7 +21,7 @@ function Management({ doc, manage, busy }) {
     <div className="study-stack">
       {doc.audience !== "private" && <>
         <LinkActions {...doc}/>
-        {history && <div className="study-stack">
+        {history && !doc.collaborative && <div className="study-stack">
           <small>{doc.allowCopy
             ? `Friends can save independent copies in ${history.name}. Disabling copying keeps existing copies intact.`
             : `Friends need permission to save this ${history.item} in ${history.name}.`}</small>
@@ -33,23 +33,28 @@ function Management({ doc, manage, busy }) {
         </div>}
         <p>{doc.audience === "invite" ? "Invited accounts only" : doc.audience === "link" ? "Signed-in accounts with this link" : "Public read access"} · {doc.expiresAt ? "Expires " + new Date(doc.expiresAt).toLocaleString() : "No expiry"}</p>
         <div className="study-actions">
-          <button disabled={busy} onClick={() => manage({ action: "access", audience: doc.audience === "invite" ? "link" : "invite" })}>
+          {!doc.collaborative && <button disabled={busy} onClick={() => manage({ action: "access", audience: doc.audience === "invite" ? "link" : "invite" })}>
             {doc.audience === "invite" ? "Allow signed-in link access" : "Restrict to invited accounts"}
-          </button>
+          </button>}
           <Expiry days={days} setDays={setDays}/>
           <button disabled={busy} onClick={() => manage({ action: "expiry", days })}>Update expiry</button>
         </div>
-        <AccessFields value={account} change={setAccount}/>
-        <button disabled={busy || !account.trim()} onClick={() => manage({ action: "invite", account })}>Invite viewer</button>
+        {!doc.collaborative && <>
+          <AccessFields value={account} change={setAccount}/>
+          <button disabled={busy || !account.trim()} onClick={() => manage({ action: "invite", account })}>Invite viewer</button>
+        </>}
         {doc.invites?.map(i => <div key={i.name} className="study-row">
-          <span>{i.name} · Viewer</span><button disabled={busy} onClick={() => manage({ action: "remove", name: i.name })}>Remove invitation</button>
+          <span>{i.name} · {doc.collaborative ? "Editor" : "Viewer"}</span>
+          {!doc.collaborative && <button disabled={busy} onClick={() => manage({ action: "remove", name: i.name })}>Remove invitation</button>}
         </div>)}
         {doc.audience !== "invite" && <small>Removing an invitation leaves general link access in place.</small>}
       </>}
-      {confirm ? <div className="study-actions"><span>Delete this shared copy and end access? Independent copies stay available.</span>
+      {confirm ? <div className="study-actions"><span>{doc.collaborative
+        ? "Stop sharing? You will each keep your saved copy and future edits will be private."
+        : "Delete this shared copy and end access? Independent copies stay available."}</span>
         <button disabled={busy} onClick={() => manage({ action: "revoke" })}>Confirm deletion</button>
         <button onClick={() => setConfirm(false)}>Cancel</button></div>
-        : <button onClick={() => setConfirm(true)}>Revoke link and delete shared copy</button>}
+        : <button onClick={() => setConfirm(true)}>{doc.collaborative ? "Stop sharing note" : "Revoke link and delete shared copy"}</button>}
     </div>
   </details>;
 }
@@ -76,17 +81,18 @@ function SaveToHistory({ doc, profile, canCopy }) {
   }
   if (saved) return <Navigate to={destination(saved)}/>;
   if (isNote ? doc.noteId : doc.notebookId) return <Link to={destination(doc)}>
-    {isNote ? <StickyNote size={16}/> : <BookOpen size={16}/>} {open}
+    {isNote ? <StickyNote size={16}/> : <BookOpen size={16}/>} {doc.collaborative ? "Open shared copy in Notes" : open}
   </Link>;
   if (doc.saveUnavailable) return <small>{doc.saveUnavailable}</small>;
-  if (!canCopy) return <small>To save this in {name}, ask the owner to allow independent copies.</small>;
+  if (!canCopy && !doc.collaborative) return <small>To save this in {name}, ask the owner to allow independent copies.</small>;
   const hasTextOnlySections = endpoint === "preparation" && doc.sections.some(part => !part.detail && part.kind !== "overview");
   return <>
     <button className="study-primary" type="button" disabled={saving} onClick={save}
-      title={isNote ? "Open an editable copy in Notes without changing the shared note"
+      title={doc.collaborative ? "Add this shared copy to your current profile and edit it together"
+        : isNote ? "Open an editable copy in Notes without changing the shared note"
         : doc.type === "notebook" ? "Save a personal copy in Notebook Preparation with your own recall sessions and mastery map"
         : `Save an independent copy in your ${name} history and open it now`}>
-      {isNote ? <FilePlus2 size={16}/> : <BookPlus size={16}/>} {saving ? "Saving…" : saveLabel || "Save to " + name}
+      {isNote ? <FilePlus2 size={16}/> : <BookPlus size={16}/>} {saving ? "Saving…" : doc.collaborative ? "Edit together in Notes" : saveLabel || "Save to " + name}
     </button>
     {hasTextOnlySections && <small>Some sections will save as plain text. Ask the owner to share the original guide again to include interactive exercises.</small>}
     {error && <small role="alert">{error}</small>}
@@ -290,8 +296,9 @@ function SharedLink(props) {
     {!doc && !error && <p>Opening shared study…</p>}
     {doc && <>
       <header className="study-stack study-panel">
-        <small>{doc.type.toUpperCase()} · {doc.ownerName} · {doc.role === "owner" ? "Owner" : "Viewer"}</small>
+        <small>{doc.type.toUpperCase()} · {doc.ownerName} · {doc.role === "owner" ? "Owner" : doc.role === "editor" ? "Editor" : "Viewer"}</small>
         <h2>{doc.title}</h2>
+        {doc.collaborative && <small>Edits saved in Notes update the shared copy for both of you. The original stays private.</small>}
         {doc.type === "notebook" && doc.subject && <small>{doc.subject}</small>}
         {doc.type === "medical" && <small>Fictional training cases for educational practice only</small>}
         {!guest && <div className="study-actions">

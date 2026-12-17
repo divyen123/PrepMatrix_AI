@@ -70,3 +70,37 @@ test("snapshots discard attachments, credentials, progress and injected fields",
   assert.equal(studySections([]), null);
   assert.equal(studySections([{ ...part, href: "https://example.com" }])[0].href, "https://example.com/");
 });
+
+test("editor access cannot be granted on public links, non-notes, or old viewer snapshots", async () => {
+  const posts = new Map();
+  const snapshot = { ...doc, type: "note", _id: "n".repeat(24) };
+  registerStudyShareRoutes({
+    get() {},
+    post(path, middleware, handler) { posts.set(path, handler); },
+  }, {
+    getDb: async () => ({ collection: () => ({ findOne: async () => snapshot }) }),
+    requireAuth: handler => handler,
+  });
+  async function send(suffix, body) {
+    const path = "/api/study-shares" + suffix;
+    const res = {
+      set() {},
+      status(code) { this.code = code; return this; },
+      json() {},
+    };
+    await posts.get(path)({
+      user: { _id: friend.userId }, academicProfileId: "two", path, body,
+      params: suffix ? { id: snapshot._id } : {},
+    }, res);
+    return res.code;
+  }
+  const invite = { permission: "editor", title: "A", sections: [{ title: "A", text: "B" }] };
+  for (const audience of ["link", "public"]) {
+    assert.equal(await send("", { ...invite, type: "note", audience }), 400);
+  }
+  assert.equal(await send("", { ...invite, type: "notebook", audience: "invite" }), 400);
+  assert.equal(await send("/:id/edit-note", { role: "editor", revision: 1 }), 404);
+  snapshot.collaborative = true;
+  assert.equal(await send("/:id/edit-note", { role: "editor", revision: 1 }), 404);
+  assert.equal(await send("/:id/manage", { action: "access", audience: "link" }), 404);
+});

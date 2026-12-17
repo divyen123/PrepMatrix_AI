@@ -1,0 +1,41 @@
+body > button.selection-note-button {
+  position: fixed;
+  z-index: 1500;
+  /* Use the same viewport coordinates as Range.getBoundingClientRect(). */
+  zoom: var(--app-ui-scale-inverse, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #10634f !important;
+  border: 1px solid #ffffff40 !important;
+  color: white !important;
+  box-shadow: 0 4px 16px #081d2840 !important;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transform: none !important;
+  transition: background 120ms ease !important;
+}
+
+body > button.selection-note-button:hover {
+  background: #084b3c !important;
+}
+
+body > button.selection-note-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  body > button.selection-note-button {
+    min-height: 44px;
+  }
+}

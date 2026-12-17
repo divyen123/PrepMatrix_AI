@@ -62,11 +62,16 @@ export function LinkActions({ id, title }) {
   </div>;
 }
 
-export function AccessFields({ value, change }) {
+export function AccessFields({ value, change, permission, onPermissionChange }) {
   return <div className="study-actions">
     <input aria-label="Invite account" placeholder="Username or email" maxLength={160} value={value}
       onChange={e => change(e.target.value)}/>
-    <span aria-label="Permission">Viewer</span>
+    {onPermissionChange ? (
+      <select aria-label="Permission" value={permission} onChange={e => onPermissionChange(e.target.value)}>
+        <option value="viewer">Viewer</option>
+        <option value="editor">Editor</option>
+      </select>
+    ) : <span aria-label="Permission">Viewer</span>}
   </div>;
 }
 
@@ -79,11 +84,12 @@ export function Expiry({ days, setDays }) {
   </select>;
 }
 
-export function ShareForm({ item, close, onView }) {
+export function ShareForm({ item, close, onView, onCreated }) {
   const [title, setTitle] = useState(item.title || "");
   const [subject, setSubject] = useState(item.subject || "");
   const [audience, setAudience] = useState("invite");
   const [account, setAccount] = useState("");
+  const [permission, setPermission] = useState("viewer");
   const [days, setDays] = useState(7);
   const [allowCopy, setAllowCopy] = useState(false);
   const [fictional, setFictional] = useState(false);
@@ -94,6 +100,7 @@ export function ShareForm({ item, close, onView }) {
   const parts = item.sections.filter((_, i) => selected[i]);
   const groups = [...new Set(item.sections.map(part => part.group).filter(Boolean))];
   const medical = item.type === "medical";
+  const editing = item.type === "note" && audience === "invite" && permission === "editor";
   const history = studyHistories[item.type];
   const valid = title.trim() && parts.length && (!medical || fictional);
   async function submit() {
@@ -101,13 +108,17 @@ export function ShareForm({ item, close, onView }) {
     setError("");
     try {
       const doc = await api.post(sharePath, {
-        type: item.type, title, subject, sections: parts, audience, account, days, allowCopy, fictional,
+        type: item.type, title, subject, sections: parts, audience, account, days, allowCopy: !editing && allowCopy, fictional,
+        ...(editing && { permission: "editor" }),
       });
       setResult(doc);
+      onCreated?.(doc);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   if (result) return <StudyDialog title="Ready to share" close={close}>
-    <p>{result.audience === "invite" ? "Only invited accounts can view this link." : result.audience === "public" ? "Anyone with the link can view this snapshot." : "Anyone signed in with this link can view it."}</p>
+    <p>{result.collaborative
+      ? `“${result.note.topic}” is in your Notes. Send this link to ${result.note.collaboration.partner} to edit it together.`
+      : result.audience === "invite" ? "Only invited accounts can view this link." : result.audience === "public" ? "Anyone with the link can view this snapshot." : "Anyone signed in with this link can view it."}</p>
     <LinkActions {...result}/>
     <Link to={"/shared/" + result.id} onClick={() => { close(); onView?.(); }}>
       <Link2 size={16}/> View shared link
@@ -134,18 +145,22 @@ export function ShareForm({ item, close, onView }) {
         <details><summary>{part.group && part.group + " · "}{part.title}</summary><p>{part.text}</p>{part.href && <small>{part.href}</small>}</details>
       </div>)}
     </div>
-    <small>Viewers can read your username, title and selected text. Check them for personal details. Files, scores and future changes stay private.</small>
+    <small>{editing
+      ? "The editor will see your username, title and selected text. Check them for personal details."
+      : "Viewers can read your username, title and selected text. Check them for personal details. Files, scores and future changes stay private."}</small>
     {medical && <label><input type="checkbox" checked={fictional} onChange={e => setFictional(e.target.checked)}/> Only fictional training cases, with no patient information</label>}
     <div className="study-actions">
-      <select aria-label="Who can open" value={audience} onChange={e => setAudience(e.target.value)}>
+      <select aria-label="Who can open" value={audience} onChange={e => { setAudience(e.target.value); setPermission("viewer"); }}>
         <option value="invite">Invited accounts only</option>
         <option value="link">Link · signed-in viewers</option>
         <option value="public">Anyone with link · public view</option>
       </select>
       <Expiry days={days} setDays={setDays}/>
     </div>
-    {audience === "invite" && <AccessFields value={account} change={setAccount}/>}
-    {(history || item.type === "chat" || item.type === "materials") && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
+    {audience === "invite" && <AccessFields value={account} change={setAccount} permission={permission}
+      onPermissionChange={item.type === "note" ? setPermission : undefined}/>}
+    {editing && <small>You'll both edit a separate copy in Notes. Your original stays private. When the link expires or you revoke it, saved copies become independent.</small>}
+    {!editing && (history || item.type === "chat" || item.type === "materials") && <label><input type="checkbox" checked={allowCopy} onChange={e => setAllowCopy(e.target.checked)}/>
       {history ? `Allow friends to save independent copies in ${history.name}, even after link removal.` : item.type === "chat" ? "Allow viewers to continue a copy in their AI Chat." : "Allow viewers to save materials to their own library."}
     </label>}
     {error && <p role="alert">{error}</p>}
@@ -157,7 +172,7 @@ export function ShareForm({ item, close, onView }) {
   </StudyDialog>;
 }
 
-export default function StudyShare({ item, label = "Share", compact = false, className = "study-trigger", iconSize = 15, onView }) {
+export default function StudyShare({ item, label = "Share", compact = false, className = "study-trigger", iconSize = 15, onView, onCreated }) {
   const [open, setOpen] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -177,6 +192,6 @@ export default function StudyShare({ item, label = "Share", compact = false, cla
       <Share2 aria-hidden="true" size={iconSize}/>{!compact && label}
     </button>
     {error && <StudyDialog title={label} close={() => setError("")}><p role="alert">{error}</p></StudyDialog>}
-    {open && <ShareForm item={open} close={() => setOpen(null)} onView={onView}/>}
+    {open && <ShareForm item={open} close={() => setOpen(null)} onView={onView} onCreated={onCreated}/>}
   </>;
 }
