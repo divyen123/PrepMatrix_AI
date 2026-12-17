@@ -1,41 +1,122 @@
-body > button.selection-note-button {
+body > button.selection-note-button,
+body > .selection-note-confirm {
   position: fixed;
   z-index: 1500;
   /* Use the same viewport coordinates as Range.getBoundingClientRect(). */
   zoom: var(--app-ui-scale-inverse, 1);
+  --note-surface: var(--surface-strong);
+}
+
+body.has-bg-image > :is(.selection-note-button, .selection-note-confirm) {
+  --note-surface: rgb(var(--bg-surface-rgb));
+}
+
+/* Keep the touch target independent of the compact visible control. */
+body > button.selection-note-button[type="button"] {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: #10634f !important;
-  border: 1px solid #ffffff40 !important;
-  color: white !important;
-  box-shadow: 0 4px 16px #081d2840 !important;
-  font-size: 0.875rem;
-  font-weight: 700;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  transition: none !important;
+  font-size: 0.8rem;
+  font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  transform: none !important;
-  transition: background 120ms ease !important;
 }
 
-body > button.selection-note-button:hover {
-  background: #084b3c !important;
+body > button.selection-note-button::after {
+  display: none;
+}
+
+body > button.selection-note-button:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+.selection-note-face,
+.selection-note-confirm {
+  display: inline-grid;
+  place-items: center;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: linear-gradient(140deg, rgba(var(--accent-rgb), 0.09), transparent), var(--note-surface);
+  border: 1px solid color-mix(in srgb, var(--border), var(--text) 12%);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+}
+
+.selection-note-face {
+  transition: border-color 140ms ease, transform 120ms ease;
+}
+
+/* Stack both labels to keep the control still during a slow save. */
+.selection-note-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selection-note-label[aria-hidden="true"] { visibility: hidden; }
+
+.selection-note-button:hover .selection-note-face {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
 body > button.selection-note-button:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
+body > .selection-note-confirm {
+  pointer-events: none;
+  width: 32px;
+  padding: 0;
+  margin: -16px;
+  animation: selection-note-saved 480ms ease-out both;
+}
+
+.selection-note-confirm.to-sidebar {
+  animation: selection-note-travel 500ms cubic-bezier(.28,.04,.24,1) both;
+}
+
+@keyframes selection-note-saved {
+  0% { opacity: 0; transform: scale(.78); }
+  24%, 60% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translateY(-12px) scale(.94); }
+}
+
+@keyframes selection-note-travel {
+  0% { opacity: 0; transform: scale(.78); }
+  18% { opacity: 1; transform: translateY(-8px) scale(1.04); }
+  82% { opacity: 1; transform: translate(var(--note-travel-x), var(--note-travel-y)) scale(.85); }
+  100% { opacity: 0; transform: translate(var(--note-travel-x), var(--note-travel-y)) scale(.55); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .selection-note-button:active .selection-note-face { transform: scale(.96); }
+  .selection-note-spinner { animation: selection-note-spin 750ms linear infinite; }
+}
+
+@keyframes selection-note-spin {
+  to { transform: rotate(1turn); }
+}
+
 @media (pointer: coarse) {
-  body > button.selection-note-button {
+  body > button.selection-note-button[type="button"] {
     min-height: 44px;
   }
+
+  .selection-note-face { height: 36px; }
 }

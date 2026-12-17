@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { NotebookPen } from "lucide-react";
+import { FileCheck2, LoaderCircle, NotebookPen } from "lucide-react";
 import api from "../utils/apiClient";
 import { isEditableShortcutTarget } from "../utils/appKeyboardShortcuts.js";
 import { toast } from "../utils/toast";
@@ -44,9 +44,29 @@ function positionButton(button, range) {
   button.style.top = Math.max(top + 8, Math.min(y, bottom - height - 8)) + "px";
 }
 
+// Measure once, then let the compositor move the confirmation independently
+// of the selection. The sidebar may be collapsed, offscreen or hidden.
+function savedNotePosition(button) {
+  if (!button?.isConnected || button.style.visibility === "hidden"
+    || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const start = button.getBoundingClientRect();
+  const left = start.left + start.width / 2;
+  const top = start.top + start.height / 2;
+  const target = document.querySelector('.sidebar-link[href="/notes"] .sidebar-link-icon')?.getBoundingClientRect();
+  const visible = target?.width && target.left >= 0 && target.right <= window.innerWidth
+    && target.top >= 0 && target.bottom <= window.innerHeight;
+  if (!visible) return { left, top };
+  return {
+    left, top,
+    "--note-travel-x": target.left + target.width / 2 - left + "px",
+    "--note-travel-y": target.top + target.height / 2 - top + "px",
+  };
+}
+
 export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
   const [selection, setSelection] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
   const buttonRef = useRef(null);
   const navigate = useNavigate();
 
@@ -70,7 +90,7 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
     const onKey = event => {
       if (event.key === "Escape") setSelection(null);
       if (event.key === "Tab" && !event.shiftKey && !event.defaultPrevented
-        && document.activeElement !== button && button.style.visibility === "visible" && !saving) {
+        && document.activeElement !== button && button.style.visibility === "visible" && !button.disabled) {
         event.preventDefault();
         button.focus({ preventScroll: true });
       }
@@ -86,9 +106,9 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
     window.visualViewport?.addEventListener("resize", position, { signal });
     window.visualViewport?.addEventListener("scroll", position, { signal });
     return () => listeners.abort();
-  }, [selection, saving]);
+  }, [selection]);
 
-  if (!selection) return null;
+  if (!selection && !confirmation) return null;
   const save = async () => {
     if (saving) return;
     setSaving(true);
@@ -97,7 +117,11 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
       const { noteId } = await api.post("/api/notes/selection", { text, requestId }, { academicProfileId });
       if (!noteId) throw new Error("Could not confirm the save. Try again.");
       const current = window.getSelection();
-      if (current?.rangeCount && current.getRangeAt(0) === range) current.removeAllRanges();
+      if (current?.rangeCount && current.getRangeAt(0) === range) {
+        const position = savedNotePosition(buttonRef.current);
+        if (position) setConfirmation({ position, requestId });
+        current.removeAllRanges();
+      }
       setSelection(previous => previous === selection ? null : previous);
       toast.success("Saved to Notes", {
         actionLabel: "Open",
@@ -110,11 +134,29 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
     }
   };
   return createPortal(
-    <button className="selection-note-button" type="button" ref={buttonRef}
-      disabled={saving} onPointerDown={event => event.preventDefault()} onClick={save}>
-      <NotebookPen size={16} aria-hidden="true" />
-      {saving ? "Saving…" : "Save to Notes"}
-    </button>,
+    <>
+      {selection && (
+        <button className="selection-note-button" type="button" ref={buttonRef}
+          disabled={saving} aria-busy={saving}
+          onPointerDown={event => event.preventDefault()} onClick={save}>
+          <span className="selection-note-face">
+            <span className="selection-note-label" aria-hidden={saving}>
+              <NotebookPen size={14} aria-hidden="true" />Save to Notes
+            </span>
+            {saving && <span className="selection-note-label">
+              <LoaderCircle className="selection-note-spinner" size={14} aria-hidden="true" />Saving…
+            </span>}
+          </span>
+        </button>
+      )}
+      {confirmation && (
+        <span key={confirmation.requestId} aria-hidden="true" style={confirmation.position}
+          className={`selection-note-confirm${confirmation.position["--note-travel-x"] ? " to-sidebar" : ""}`}
+          onAnimationEnd={() => setConfirmation(null)}>
+          <FileCheck2 size={17} />
+        </span>
+      )}
+    </>,
     document.body,
   );
 }
