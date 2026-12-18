@@ -11,6 +11,23 @@ function faceKey(family, weight, style, unicodeRange) {
   ].join("|");
 }
 
+function serializeFontFace(rule, { src, fontDisplay } = {}) {
+  const descriptors = rule.style;
+  const declarations = [];
+  for (let index = 0; index < descriptors.length; index += 1) {
+    const name = descriptors.item(index);
+    if (name === "src" || name === "font-display") continue;
+    declarations.push(`${name}: ${descriptors.getPropertyValue(name)}`);
+  }
+  declarations.push(`src: ${src ?? descriptors.getPropertyValue("src")}`);
+  if (fontDisplay) declarations.push(`font-display: ${fontDisplay}`);
+  else {
+    const existingDisplay = descriptors.getPropertyValue("font-display");
+    if (existingDisplay) declarations.push(`font-display: ${existingDisplay}`);
+  }
+  return `@font-face { ${declarations.join("; ")}; }`;
+}
+
 async function embeddedFonts(element, usedFamilies) {
   const fonts = element.ownerDocument.fonts;
   if (fonts?.ready) await fonts.ready;
@@ -34,18 +51,23 @@ async function embeddedFonts(element, usedFamilies) {
     const descriptor = rule.style;
     const key = faceKey(descriptor.fontFamily, descriptor.fontWeight, descriptor.fontStyle, descriptor.getPropertyValue("unicode-range"));
     const status = faceStatus.get(key);
+    let src;
+    let fontDisplay;
     if (status === "error") {
       // Preserve fallback for this weight/subset even when a sibling face loaded.
-      descriptor.setProperty("src", 'local("__unavailable_resume_face__")');
+      src = 'local("__unavailable_resume_face__")';
     } else if (status === "loaded") {
       const urls = Array.from(descriptor.getPropertyValue("src").matchAll(/url\(\s*["']?([^"')]+)/gi), ([, url]) => url);
       if (!urls.length || urls.some((url) => !/^data:[^,]+;base64,.+/i.test(url))) throw new Error(FONT_ERROR);
-      descriptor.setProperty("font-display", "block");
+      fontDisplay = "block";
       loaded.delete(key);
     } else {
       continue;
     }
-    rules.push(rule.cssText);
+    // CSSFontFaceRule.style exposes descriptors, but Firefox rejects
+    // CSSStyleDeclaration.setProperty() for those descriptors. Serialize the
+    // parsed values instead of mutating the rule so export works across browsers.
+    rules.push(serializeFontFace(rule, { src, fontDisplay }));
   }
   if (loaded.size) throw new Error(FONT_ERROR);
   return rules.join("\n");
