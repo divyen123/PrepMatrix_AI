@@ -39,6 +39,7 @@ import { toast } from "../utils/toast";
 import NotebookLibrary from "../components/NotebookLibrary";
 import NotebookCreateDialog from "../components/NotebookCreateDialog";
 import PlacementLibrary from "../components/PlacementLibrary";
+import PlacementLabsButton from "../components/PlacementLabsButton";
 import PreparationCard from "../components/PreparationCard";
 import PlacementCreateDialog from "../components/PlacementCreateDialog";
 import { placementLibraryShortcut } from "../components/placementLibraryModel.js";
@@ -50,6 +51,7 @@ import LearningSubjectMasteryDialog from "../components/LearningSubjectMasteryDi
 import LearningRecallSession from "../components/LearningRecallSession";
 import LatticeLoader from "../components/LatticeLoader";
 import MedicalTrainingLab from "../components/MedicalTrainingLab";
+import AnatomyLabButton from "../components/AnatomyLabButton";
 import MedicalTrainingLabIntake from "../components/MedicalTrainingLabIntake";
 import CodeMatrixSetupReturn from "../components/CodeMatrixSetupReturn";
 import { CODE_MATRIX_PATH, getCodeMatrixEligibility, getCodeMatrixSetupSteps } from "../utils/codeMatrixProfile.js";
@@ -3457,6 +3459,7 @@ function StartLearningPage({
                 </strong>
               </div>
               <div className="learning-intake-flow-actions">
+                {intakeMode === "medical" && <AnatomyLabButton />}
                 {intakeMode === "notebook" && (
                   <button
                     aria-controls="learning-subject-mastery-dialog"
@@ -3830,6 +3833,7 @@ function StartLearningPage({
         {activeNotebook && medicalVisible && (
           <section className="learning-medical-workspace" aria-label="Medical training and conceptual reasoning">
             {medicalAnalysis && <div className="study-actions">
+              <AnatomyLabButton />
               <StudyShare item={() => medicalItem(medicalAnalysis)}/>
               <FocusButton profile={academicProfileDataId} item={{ type: "medical", title: medicalAnalysis.trainingTitle }} resume={resumeUrl}/>
             </div>}
@@ -3886,6 +3890,7 @@ function StartLearningPage({
                     <p>{careerAnalysis.overview}</p>
                   </div>
                   <div className="learning-career-results-actions" role="group" aria-label="Placement preparation actions">
+                    <PlacementLabsButton compact />
                     <StudyShare
                       compact
                       label="Share placement preparation"

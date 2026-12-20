@@ -3,6 +3,7 @@ import { AnimatePresence, motion as Motion, useReducedMotion } from "motion/reac
 import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, ListFilter, LoaderCircle, Pin, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { placementLibraryShortcut, visiblePlacementLibraryEntries } from "./placementLibraryModel.js";
 import PreparationCard from "./PreparationCard";
+import PlacementLabsButton from "./PlacementLabsButton";
 import "./PlacementLibrary.css";
 
 export default function PlacementLibrary({
@@ -133,6 +134,7 @@ export default function PlacementLibrary({
             </div>
             {onDeleteAll && <AnimatePresence initial={false} mode="wait">{pendingDelete === "all" ? <Motion.div key="delete-all-confirm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{confirmation("all", onDeleteAll, "deleting all preparations")}</Motion.div> : <Motion.button key="delete-all" type="button" className="placement-library-icon is-delete" aria-label="Delete all preparations" title="Delete all preparations" disabled={locked} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} onClick={() => { setFilterOpen(false); setPendingDelete("all"); }}><Trash2 size={17} aria-hidden="true" /></Motion.button>}</AnimatePresence>}
           </>}
+          <PlacementLabsButton />
           <button className="placement-library-new" type="button" onClick={onNew} disabled={locked} aria-keyshortcuts="N"><Plus size={18} aria-hidden="true" />New topic</button>
         </div>
       </header>

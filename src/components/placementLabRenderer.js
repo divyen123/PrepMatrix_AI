@@ -1,0 +1,473 @@
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { drawLabModel } from "./placementLabModel.js";
+
+const { clamp } = THREE.MathUtils;
+const up = new THREE.Vector3(0, 1, 0);
+const white = 0xf1faff;
+
+// Scene resources are local to one WebGL context. Share materials across
+// steps instead of recompiling shaders on every comparison or swap.
+function resources() {
+  const materials = new Map();
+  const geometries = new Map();
+  const used = new Set();
+
+  function geometry(key, create) {
+    if (!geometries.has(key)) geometries.set(key, create());
+    const shape = geometries.get(key);
+    used.add(shape);
+    return shape;
+  }
+
+  function paint(color, { opacity = 1, lit = true, edge = false } = {}) {
+    const key = [color, opacity, lit, edge].join();
+    if (!materials.has(key)) {
+      const options = { color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 };
+      materials.set(key, lit
+        ? new THREE.MeshStandardMaterial({ ...options, roughness: .34, metalness: .15, vertexColors: true })
+        : new THREE.MeshBasicMaterial({ ...options, side: edge ? THREE.BackSide : THREE.FrontSide }));
+    }
+    return materials.get(key);
+  }
+
+  function rounded(size, radius) {
+    return geometry([...size, radius].join(), () => {
+      const box = new RoundedBoxGeometry(...size, radius < .02 ? 1 : 3, radius);
+      const { position } = box.attributes;
+      const colors = [];
+      for (let i = 0; i < position.count; i++) {
+        const light = .77 + .54 * position.getY(i) / size[1];
+        colors.push(light, light, light);
+      }
+      box.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      return box;
+    });
+  }
+
+  function prune() {
+    geometries.forEach((shape, key) => {
+      if (!used.has(shape)) {
+        shape.dispose();
+        geometries.delete(key);
+      }
+    });
+    used.clear();
+  }
+
+  return { paint, geometry, rounded, prune, retain: shape => used.add(shape), dispose() {
+    materials.forEach(material => material.dispose());
+    geometries.forEach(shape => shape.dispose());
+  } };
+}
+
+function buildModel(host, scene, assets, { labId, frame, capacity }, previous, animate) {
+  const { paint, geometry, rounded } = assets;
+  const parts = new Map();
+  const labels = [];
+  const hits = [];
+  const highlights = [];
+  const root = new THREE.Group();
+  scene.add(root);
+
+  function part(id, x, y, z = 0, key = id) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    const end = group.position.clone();
+    const old = previous?.parts.get(key);
+    const start = animate && old ? old.group.position.clone() : end.clone();
+    const record = { id, group, end, start, arc: 0, entering: false };
+    parts.set(key, record);
+    root.add(group);
+    return record;
+  }
+
+  function item(index, x, y) {
+    const key = `cell:${frame.ids?.[index] ?? index}:${frame.values[index]}`;
+    const cell = part(`item:${index}`, x, y, 0, key);
+    if (animate && !previous?.parts.has(key)) {
+      cell.entering = true;
+      if (labId === "queue") cell.start.x += 1.4;
+      else cell.start.y += labId === "stack" ? 1.45 : 1;
+    }
+    if (labId === "sorting" && cell.start.x !== x) cell.arc = Math.sign(x - cell.start.x);
+    return cell;
+  }
+
+  function mesh(owner, shape, material, at, pickable = true) {
+    const object = new THREE.Mesh(shape, material);
+    object.position.fromArray(at);
+    owner.group.add(object);
+    if (pickable) {
+      object.userData.id = owner.id;
+      hits.push(object);
+    }
+    return object;
+  }
+
+  function box(owner, size, at, color, radius, options) {
+    const body = mesh(owner, rounded(size, radius), paint(color, options), at);
+    if (options?.deck) {
+      owner.width = size[0];
+      highlights.push({ body, material: body.material, focus: paint(0x526c9b) });
+    }
+  }
+
+  function block(owner, size, at, color) {
+    const shape = rounded(size, .11);
+    const body = mesh(owner, shape, paint(color), at);
+    const rim = mesh(owner, shape, paint(white, { lit: false, edge: true }), at, false);
+    rim.scale.fromArray(size.map(value => 1 + .051 / value));
+    rim.visible = false;
+    const brighter = new THREE.Color(color).lerp(new THREE.Color(white), .12);
+    highlights.push({ body, rim, material: body.material, focus: paint(brighter.getHex()) });
+  }
+
+  function dot(owner, at, color) {
+    const sphere = geometry("dot", () => new THREE.SphereGeometry(.105, 14, 10));
+    const body = mesh(owner, sphere, paint(color, { lit: false }), at);
+    highlights.push({ body, material: body.material, focus: paint(white, { lit: false }) });
+  }
+
+  function arrow(owner, from, to, color) {
+    const tail = new THREE.Vector3(...from);
+    const direction = new THREE.Vector3(...to).sub(tail);
+    const length = direction.length();
+    direction.normalize();
+    const shaft = geometry("shaft", () => new THREE.CylinderGeometry(.031, .031, 1, 12));
+    const point = geometry("tip", () => new THREE.ConeGeometry(.133, .265, 12));
+    const material = paint(color, { lit: false });
+    for (const shape of [shaft, point]) {
+      const body = mesh(owner, shape, material, from);
+      if (shape === shaft) body.scale.y = length - .22;
+      body.position.addScaledVector(direction, shape === shaft ? (length - .22) / 2 : length - .1325);
+      body.quaternion.setFromUnitVectors(up, direction);
+      highlights.push({ body, material, focus: paint(white, { lit: false }) });
+    }
+  }
+
+  function label(owner, text, at, kind, id, size) {
+    const button = document.createElement("button");
+    const index = id.split(":")[1];
+    button.type = "button";
+    button.className = "scene-part scene-" + kind;
+    button.dataset.part = id;
+    button.textContent = String(text);
+    if (kind === "index" && !id.startsWith("slot:")) button.tabIndex = -1;
+    const name = kind === "arrow" ? "Next pointer at index " + index
+      : kind === "index" ? "Index " + text
+      : index !== undefined ? `Value ${text} at index ${index}` : text;
+    button.setAttribute("aria-label", String(name));
+    host.appendChild(button);
+    labels.push({ button, owner, at: new THREE.Vector3(...at), kind, id, size });
+  }
+
+  const view = drawLabModel({ item, box, block, dot, arrow, label, part }, labId, frame, capacity, host.clientWidth);
+  // Eject the departing value without keeping it selectable for another step.
+  let departing;
+  if (animate && previous.count === frame.values.length + 1) {
+    for (const [key, cell] of previous.parts) {
+      if (!key.startsWith("cell:") || parts.has(key)) continue;
+      departing = cell;
+      root.add(cell.group);
+      cell.start.copy(cell.group.position);
+      cell.group.children.forEach(child => assets.retain(child.geometry));
+      const caption = previous.labels.find(entry => entry.owner === cell);
+      delete caption.button.dataset.part;
+      caption.button.tabIndex = -1;
+      caption.button.setAttribute("aria-hidden", "true");
+      caption.button.style.pointerEvents = "none";
+      host.appendChild(caption.button);
+      labels.push(caption);
+      break;
+    }
+  }
+  previous = null;
+  assets.prune();
+
+  const vertex = new THREE.Vector3();
+  function positionLabels(camera, width, height, scale, tilt) {
+    for (const { button, owner, at, size, kind } of labels) {
+      vertex.copy(at).applyMatrix4(owner.group.matrixWorld).project(camera);
+      const x = (vertex.x + 1) * width / 2;
+      const y = (1 - vertex.y) * height / 2;
+      const large = kind === "value" || kind === "bar";
+      const font = clamp(scale * size, large ? 12 : 10, large ? 29 : 14);
+      const angle = kind === "index" || kind === "value" ? tilt : 0;
+      button.style.left = x + "px";
+      button.style.top = y + "px";
+      button.style.setProperty("--part-size", font + "px");
+      button.style.setProperty("--part-tilt", angle + "rad");
+      button.style.opacity = owner.group.scale.x;
+    }
+  }
+
+  return {
+    parts, hits, view, labels, positionLabels, count: frame.values.length, width: parts.get("base").width,
+    animate(progress) {
+      const eased = progress * progress * (3 - 2 * progress);
+      if (departing) {
+        const { group, start } = departing;
+        group.position.copy(start);
+        if (labId === "queue") group.position.x -= 1.6 * eased;
+        else group.position.y += 1.6 * eased;
+        group.scale.setScalar(1 - eased);
+        if (progress >= 1) {
+          labels.pop().button.remove();
+          group.removeFromParent();
+          departing = null;
+        }
+      }
+      parts.forEach(({ start, end, group, entering, arc }) => {
+        group.position.lerpVectors(start, end, eased);
+        if (entering) group.scale.setScalar(.35 + .65 * eased);
+        if (arc) {
+          const lift = Math.sin(Math.PI * eased);
+          group.position.z = arc * lift * 1.05;
+          if (arc < 0) group.position.y += lift * .51;
+        }
+      });
+    },
+    highlight(selected, hovered) {
+      for (const { body, rim, material, focus } of highlights) {
+        const id = body.userData.id;
+        body.material = id === hovered || id === selected ? focus : material;
+        if (rim) rim.visible = id === selected;
+      }
+      for (const { button, id } of labels) button.setAttribute("aria-pressed", id === selected ? "true" : "false");
+    },
+    dispose() {
+      root.removeFromParent();
+      labels.forEach(({ button }) => button.remove());
+    },
+  };
+}
+
+function addStudio(scene) {
+  scene.add(new THREE.HemisphereLight(0xc8e2ff, 0x8995ce, 1.23));
+  function light(color, strength, x, y, z) {
+    const source = new THREE.DirectionalLight(color, strength);
+    source.position.set(x, y, z);
+    scene.add(source);
+  }
+  light(0xffffff, 2.9, -4, 6, 4);
+  light(0xaedcff, 2.25, 2, 4, -5);
+  light(0xa8bbff, .75, 5, 2, 2);
+
+  // Draw a fading grid and soft contact shadow in a single transparent plane.
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), new THREE.ShaderMaterial({
+    uniforms: { halfWidth: { value: 1 } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 local;
+      void main() {
+        local = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 local;
+      uniform float halfWidth;
+      void main() {
+        vec2 edge = abs(fract(local + 0.5) - 0.5) / fwidth(local);
+        float line = 1.0 - smoothstep(0.0, 1.0, min(edge.x, edge.y));
+        float fade = exp(-0.022 * dot(local, local));
+        vec2 outDist = max(abs(local) - vec2(halfWidth, 0.68), 0.0);
+        float shadow = 0.78 * exp(-3.8 * dot(outDist, outDist));
+        vec3 color = mix(vec3(0.34, 0.57, 0.93), vec3(0.0, 0.02, 0.08), shadow);
+        gl_FragColor = vec4(color, max(0.19 * line * fade, shadow));
+      }
+    `,
+  }));
+  grid.rotation.x = -Math.PI / 2;
+  grid.position.y = -.54;
+  scene.add(grid);
+  return {
+    fit(width) {
+      grid.material.uniforms.halfWidth.value = width / 2;
+    },
+    dispose() {
+      grid.geometry.dispose();
+      grid.material.dispose();
+    },
+  };
+}
+
+export function createLabScene(host, select, unavailable) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+  const canvas = renderer.domElement;
+  canvas.setAttribute("aria-hidden", "true");
+  host.appendChild(canvas);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
+  const studio = addStudio(scene);
+  const assets = resources();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const ray = new THREE.Raycaster();
+  const cursor = new THREE.Vector2();
+  const touches = new Map();
+  let model, data, hovered, drag;
+  let yaw = 0, pitch = 0, zoom = 1;
+  let width = 0, height = 0, request = 0, start = 0;
+
+  // Only render on a camera change, a simulation step or a selection.
+  function render(now) {
+    request = 0;
+    if (!model || !width || !height) return;
+    const progress = !start || reduced.matches ? 1 : clamp((now - start) / 400, 0, 1);
+    model.animate(progress);
+    const { center: [x, y], span } = model.view;
+    const scale = Math.max(1, Math.min((width - 32) / span[0], (height - 32) / span[1])) * zoom;
+    camera.position.set(x + 24 * Math.sin(yaw), y + 24 * Math.tan(pitch), 24 * Math.cos(yaw));
+    camera.lookAt(x, y, 0);
+    camera.right = width / (2 * scale);
+    camera.left = -camera.right;
+    camera.top = height / (2 * scale);
+    camera.bottom = -camera.top;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    model.positionLabels(camera, width, height, scale, Math.atan(Math.sin(pitch) * Math.tan(yaw)));
+    if (progress < 1) invalidate();
+  }
+
+  function invalidate() {
+    if (!request) request = requestAnimationFrame(render);
+  }
+
+  function highlight(id) {
+    hovered = id;
+    host.toggleAttribute("data-hover", Boolean(id));
+    model?.highlight(data.selected, id);
+    invalidate();
+  }
+
+  function update(next, resized = false) {
+    const fresh = data?.labId !== next.labId;
+    const reset = fresh || data.resetKey !== next.resetKey;
+    if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity) {
+      const animate = !reset && !resized && !reduced.matches &&
+        (data.frame.values.length !== next.frame.values.length || next.frame.values.some((v, i) => data.frame.values[i] !== v));
+      model?.dispose();
+      model = buildModel(host, scene, assets, next, model, animate);
+      studio.fit(model.width);
+      start = animate ? performance.now() : 0;
+    }
+    if (reset) {
+      yaw = model.view.yaw;
+      pitch = model.view.pitch;
+      zoom = 1;
+    }
+    data = next;
+    highlight(null);
+  }
+
+  function resize() {
+    if (!host.clientWidth || !host.clientHeight) return;
+    width = host.clientWidth;
+    height = host.clientHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height, false);
+    if (data?.labId === "linked") update(data, true);
+    invalidate();
+  }
+
+  function pick(event) {
+    if (event.target.dataset.part) return event.target.dataset.part;
+    const rect = canvas.getBoundingClientRect();
+    cursor.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+    ray.setFromCamera(cursor, camera);
+    const hits = ray.intersectObjects(model.hits, false);
+    // A transparent stack wall can be in front of the intended block.
+    const hit = hits.find(({ object }) => !object.material.transparent) ?? hits[0];
+    return hit?.object.userData.id;
+  }
+
+  function distance() {
+    const [a, b] = touches.values();
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+
+  host.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || !model) return;
+    host.setPointerCapture(event.pointerId);
+    touches.set(event.pointerId, event);
+    drag = { yaw, pitch, zoom, x: event.clientX, y: event.clientY, id: pick(event), moved: false };
+    if (touches.size > 1) {
+      drag.moved = true;
+      drag.distance = Math.max(1, distance());
+    }
+  }, { signal });
+
+  host.addEventListener("pointermove", event => {
+    if (!model) return;
+    if (!touches.has(event.pointerId)) {
+      const id = pick(event);
+      if (id !== hovered) highlight(id);
+      return;
+    }
+    touches.set(event.pointerId, event);
+    if (!drag) return;
+    if (touches.size > 1) {
+      zoom = clamp(drag.zoom * distance() / drag.distance, .68, 2.4);
+      invalidate();
+      return;
+    }
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      host.setAttribute("data-dragging", "");
+      highlight(null);
+    }
+    // Keep the front faces in sight so labels never reverse.
+    const limit = data.labId === "stack" ? 1.0 : .72;
+    yaw = clamp(drag.yaw - dx * .008, -limit, limit);
+    pitch = clamp(drag.pitch + dy * .006, .05, .74);
+    invalidate();
+  }, { signal });
+
+  function finish(event) {
+    touches.delete(event.pointerId);
+    host.removeAttribute("data-dragging");
+    if (event.type === "pointerup" && drag?.id && !drag.moved) select(drag.id);
+    drag = null;
+  }
+  host.addEventListener("pointerup", finish, { signal });
+  host.addEventListener("pointercancel", finish, { signal });
+  host.addEventListener("lostpointercapture", finish, { signal });
+  host.addEventListener("pointerleave", () => highlight(null), { signal });
+  host.addEventListener("click", event => {
+    if (event.detail === 0 && event.target.dataset.part) select(event.target.dataset.part);
+  }, { signal });
+  host.addEventListener("wheel", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+    zoom = clamp(zoom * Math.exp(-delta * .0016), .68, 2.4);
+    invalidate();
+  }, { passive: false, signal });
+  canvas.addEventListener("webglcontextlost", unavailable, { signal });
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  resize();
+
+  return {
+    update,
+    dispose() {
+      listeners.abort();
+      observer.disconnect();
+      cancelAnimationFrame(request);
+      model?.dispose();
+      studio.dispose();
+      assets.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}
