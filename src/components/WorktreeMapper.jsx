@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
+import WorktreeNodeMenu from "./WorktreeNodeMenu";
+import { useCardMenu } from "./useCardMenu";
 import StudyShare from "./StudyShare";
 import { worktreeItem } from "../utils/studyContent";
 import { 
@@ -11,8 +13,6 @@ import {
   Trash2, 
   Lock, 
   Unlock, 
-  ZoomIn, 
-  ZoomOut, 
   RotateCcw, 
   Edit2, 
   X, 
@@ -20,14 +20,15 @@ import {
   Download, 
   PlusCircle, 
   Folder,
-  AlertTriangle,
-  Search
+  ChevronDown,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import apiClient from "../utils/apiClient";
 import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
+import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
+import { canvasPoint, childPosition, fitWorktree, listenForWorktreeZoom, revealNode, zoomAt } from "../utils/worktreeViewport";
 import { toast, ToastContainer } from "../utils/toast";
 
 // Default curated templates
@@ -70,6 +71,40 @@ const MOOD_PRESETS = [
   }
 ];
 
+function defaultView() {
+  return window.innerWidth < 768 ? { zoom: 0.65, x: -100, y: 15 } : { zoom: 1, x: 0, y: 0 };
+}
+
+function WorktreePrompt({ title, icon, onClose, children, action }) {
+  const promptRef = useRef(null);
+  useLayoutEffect(() => {
+    const prompt = promptRef.current;
+    const unlock = acquireDocumentScrollLock();
+    prompt.showModal();
+    return () => {
+      prompt.close();
+      unlock();
+    };
+  }, []);
+
+  return (
+    <dialog ref={promptRef} className="worktree-prompt" aria-label={title} aria-modal="true"
+      onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="confirm-modal">
+        <div className="confirm-modal-icon" aria-hidden="true">{icon}</div>
+        <div className="confirm-modal-copy">
+          <h2>{title}</h2>
+          {children}
+        </div>
+        <div className="confirm-modal-actions">
+          <button className="secondary-btn" onClick={onClose} type="button">Cancel</button>
+          {action}
+        </div>
+      </section>
+    </dialog>
+  );
+}
+
 function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
   const curriculumExamples = useMemo(
     () => getAcademicProfileExamples(academicProfile),
@@ -89,27 +124,34 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
   const [parentDropdownOpen, setParentDropdownOpen] = useState(false);
 
   // Viewport zoom & pan
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [inlineView, setInlineView] = useState({ zoom: 1, x: 0, y: 0 });
+  const [fittedView, setFittedView] = useState(inlineView);
+  const [fullView, setFullView] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [inlineHeight, setInlineHeight] = useState(null);
+  const isFullscreen = inlineHeight !== null;
+  const view = isFullscreen ? fullView ?? fittedView : inlineView;
+  const setView = isFullscreen ? setFullView : setInlineView;
   const isFullscreenRef = useRef(false);
+  const worktreeRef = useRef(null);
+  const fullscreenRef = useRef(null);
+  const fullscreenToggleRef = useRef(null);
 
   // Interaction states
-  const [draggedNodeId, setDraggedNodeId] = useState(null);
+  const drag = useRef(null);
+  const didDrag = useRef(false);
+  const addedNodeId = useRef(null);
+  const { anchor: nodeMenu, open: openNodeMenu, close: closeNodeMenu } = useCardMenu();
+  const menuNode = nodeMenu && nodes.find(node => node.id === nodeMenu.itemId);
   const [renamingNode, setRenamingNode] = useState(null);
   const [editingText, setEditingText] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const deletePromptRef = useRef(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   
-  const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const parentDropdownRef = useRef(null);
-  const isDraggingCanvas = useRef(false);
-  const dragStart = useRef({ x: 0, y: 0 });
-
-  // Keep isFullscreenRef in sync for use in event callbacks
-  useEffect(() => { isFullscreenRef.current = isFullscreen; }, [isFullscreen]);
 
   // Toast helper — routes to fullscreen container when in fullscreen mode
   const showToast = useCallback((type, msg, opts = {}) => {
@@ -145,121 +187,159 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
   useEffect(() => {
     loadHistory();
-    if (window.innerWidth < 768) {
-      setZoom(0.65);
-      setPan({ x: -100, y: 15 });
-    }
+    setInlineView(defaultView());
   }, []);
 
-  useEffect(() => {
-    if (isFullscreen) {
-      document.body.classList.add("worktree-fullscreen-active");
-    } else {
-      document.body.classList.remove("worktree-fullscreen-active");
+  useLayoutEffect(() => {
+    if (!isFullscreen) {
+      if (isFullscreenRef.current) fullscreenToggleRef.current?.focus({ preventScroll: true });
+      isFullscreenRef.current = false;
+      return;
+    }
+
+    isFullscreenRef.current = true;
+    const dialog = fullscreenRef.current;
+    const worktree = worktreeRef.current;
+    const unlock = acquireDocumentScrollLock();
+    // The modal makes the rest of the app inert, including when native
+    // fullscreen isn't allowed. Only its content requests browser fullscreen.
+    dialog.showModal();
+    fullscreenToggleRef.current.focus({ preventScroll: true });
+    const syncFullscreen = () => {
+      if (document.fullscreenElement !== worktree) setInlineHeight(null);
+    };
+    worktree.addEventListener("fullscreenchange", syncFullscreen);
+    if (document.fullscreenEnabled && worktree.requestFullscreen && !document.fullscreenElement) {
+      worktree.requestFullscreen().catch(() => {
+        // Keep the edge-to-edge dialog if the browser denies the request.
+      });
     }
     return () => {
-      document.body.classList.remove("worktree-fullscreen-active");
+      worktree.removeEventListener("fullscreenchange", syncFullscreen);
+      if (document.fullscreenElement === worktree) document.exitFullscreen().catch(() => {});
+      dialog.close();
+      unlock();
     };
   }, [isFullscreen]);
 
-  // Set default parent dropdown value when nodes update
+  // Fit on entry and on resize until the user takes control of the view.
+  // Keep the inline view separate so exiting returns to the previous spot.
+  const autoFit = isFullscreen && fullView === null;
+  useLayoutEffect(() => {
+    if (!autoFit) return;
+    const canvas = containerRef.current;
+    const fit = () => setFittedView(fitWorktree(canvas));
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(canvas);
+    return () => resize.disconnect();
+  }, [autoFit, nodes]);
+
+  useLayoutEffect(() => {
+    if (addedNodeId.current === null) return;
+    const id = addedNodeId.current;
+    addedNodeId.current = null;
+    if (autoFit || isLocked) return;
+    const canvas = containerRef.current;
+    const added = [...canvas.querySelectorAll(".worktree-node")].find(node => node.dataset.nodeId === id);
+    if (added) setView(revealNode(view, canvas, added));
+  }, [autoFit, isLocked, nodes, setView, view]);
+
+  const zoomMap = useCallback((delta, point) => {
+    closeNodeMenu(false);
+    setView(current => zoomAt(current ?? fittedView, delta, point));
+  }, [setView, fittedView, closeNodeMenu]);
+
+  // Both elements are remounted when moving into or out of the portal.
+  useLayoutEffect(() => listenForWorktreeZoom(
+    worktreeRef.current, containerRef.current, isLocked ? null : zoomMap,
+  ), [isFullscreen, isLocked, zoomMap]);
+
+  const resetMapView = (nextView = defaultView()) => {
+    setInlineView(nextView);
+    setFullView(null);
+    setParentSearch("");
+  };
+
   useEffect(() => {
-    if (nodes.length > 0) setNewNodeParentId(current => current || nodes[0].id);
+    setNewNodeParentId(current => nodes.some(node => node.id === current) ? current : nodes[0]?.id ?? "");
   }, [nodes]);
 
-  // Canvas Pan Handlers
-  const handleMouseDown = (e) => {
-    if (isLocked) return;
-    if (e.target.classList.contains("worktree-canvas-viewport") || e.target.tagName === "svg" || e.target.tagName === "path") {
-      e.stopPropagation();
-      isDraggingCanvas.current = true;
-      dragStart.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+  const startDrag = (event) => {
+    if (event.type === "mousedown" && event.button !== 0) return;
+    didDrag.current = false;
+    if (isLocked || event.target.closest("button")) return;
+    if (event.touches?.length === 2) {
+      const [a, b] = event.touches;
+      drag.current = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+      return;
     }
+    const nodeId = event.target.closest(".worktree-node")?.dataset.nodeId;
+    const node = nodeId && nodes.find(item => String(item.id) === nodeId);
+    if (node && event.detail === 2) {
+      handleStartRename(node);
+      return;
+    }
+    const point = canvasPoint(containerRef.current, event.touches?.[0] ?? event);
+    drag.current = { point, node, view };
   };
 
-  const handleMouseMove = (e) => {
-    if (draggedNodeId && !isLocked) {
-      e.stopPropagation();
-      const rect = canvasRef.current.getBoundingClientRect();
-      const x = Math.round((e.clientX - rect.left) / zoom);
-      const y = Math.round((e.clientY - rect.top) / zoom);
-      setNodes((prev) =>
-        prev.map((node) => (node.id === draggedNodeId ? { ...node, x, y } : node))
-      );
-    } else if (isDraggingCanvas.current) {
-      e.stopPropagation();
-      setPan({
-        x: e.clientX - dragStart.current.x,
-        y: e.clientY - dragStart.current.y
+  const moveDrag = (event) => {
+    const start = drag.current;
+    if (!start || isLocked) return;
+    if (start.distance && event.touches?.length === 2) {
+      didDrag.current = true;
+      const [a, b] = event.touches;
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const center = canvasPoint(containerRef.current, {
+        clientX: (a.clientX + b.clientX) / 2,
+        clientY: (a.clientY + b.clientY) / 2,
       });
-    }
-  };
-
-  const handleMouseUp = () => {
-    isDraggingCanvas.current = false;
-    setDraggedNodeId(null);
-  };
-
-  // Touch Handlers for Mobile Devices
-  const handleTouchStart = (e) => {
-    if (isLocked || e.touches.length === 0) return;
-    const touch = e.touches[0];
-    if (e.target.classList.contains("worktree-canvas-viewport") || e.target.tagName === "svg" || e.target.tagName === "path") {
-      e.stopPropagation();
-      isDraggingCanvas.current = true;
-      dragStart.current = { x: touch.clientX - pan.x, y: touch.clientY - pan.y };
-    }
-  };
-
-  const handleTouchMove = (e) => {
-    if (e.touches.length === 0) return;
-    const touch = e.touches[0];
-
-    if (draggedNodeId && !isLocked) {
-      if (e.cancelable) e.preventDefault();
-      e.stopPropagation();
-      const rect = canvasRef.current.getBoundingClientRect();
-      const x = Math.round((touch.clientX - rect.left) / zoom);
-      const y = Math.round((touch.clientY - rect.top) / zoom);
-      setNodes((prev) =>
-        prev.map((node) => (node.id === draggedNodeId ? { ...node, x, y } : node))
-      );
-    } else if (isDraggingCanvas.current) {
-      if (e.cancelable) e.preventDefault();
-      e.stopPropagation();
-      setPan({
-        x: touch.clientX - dragStart.current.x,
-        y: touch.clientY - dragStart.current.y
+      const ratio = distance / start.distance;
+      setView(current => {
+        const previous = current ?? fittedView;
+        return zoomAt(previous, previous.zoom * (ratio - 1), center);
       });
+      start.distance = distance;
+      return;
+    }
+    if (!start.point) return;
+    const point = canvasPoint(containerRef.current, event.touches?.[0] ?? event);
+    const dx = point.x - start.point.x;
+    const dy = point.y - start.point.y;
+    if (!didDrag.current && Math.hypot(dx, dy) < 4) return;
+    didDrag.current = true;
+    if (start.node) {
+      if (autoFit) setFullView(view);
+      const x = Math.round(start.node.x + dx / view.zoom);
+      const y = Math.round(start.node.y + dy / view.zoom);
+      setNodes(current => current.map(node => node.id === start.node.id ? { ...node, x, y } : node));
+    } else {
+      setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy });
     }
   };
 
-  const handleTouchEnd = () => {
-    isDraggingCanvas.current = false;
-    setDraggedNodeId(null);
-  };
+  const endDrag = () => { drag.current = null; };
+  const handleZoomChange = delta => zoomMap(delta, canvasPoint(containerRef.current));
 
-  // Zoom compensation logic to keep map centered
-  const handleZoomChange = (factor) => {
-    setZoom((prevZoom) => {
-      const nextZoom = Math.max(0.4, Math.min(2, prevZoom + factor));
-      const centerX = window.innerWidth < 768 ? 200 : 350;
-      const centerY = 150;
-      setPan((prevPan) => ({
-        x: prevPan.x - centerX * (nextZoom - prevZoom),
-        y: prevPan.y - centerY * (nextZoom - prevZoom)
-      }));
-      return nextZoom;
-    });
-  };
-
-  const handleWheel = (e) => {
-    if (isLocked) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const factor = e.deltaY < 0 ? 0.05 : -0.05;
-    handleZoomChange(factor);
-  };
+  const nodeMenuProps = node => ({
+    tabIndex: 0,
+    "aria-haspopup": "menu",
+    "aria-expanded": menuNode?.id === node.id,
+    onPointerDown: () => {
+      if (menuNode?.id === node.id) closeNodeMenu(false);
+    },
+    onContextMenu: event => {
+      endDrag();
+      didDrag.current = true;
+      openNodeMenu(event, node.id);
+    },
+    onKeyDown: event => {
+      if (event.target !== event.currentTarget) return;
+      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")
+        || event.key === "Enter" || event.key === " ") openNodeMenu(event, node.id);
+    },
+  });
 
   // Preset trigger
   const handleSelectPreset = (preset) => {
@@ -267,66 +347,39 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     setNodes(preset.nodes);
     setWorktreeName(preset.name);
     setActiveWorktreeId(null);
-    if (window.innerWidth < 768) {
-      setZoom(0.65);
-      setPan({ x: -100, y: 15 });
-    } else {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-    }
+    resetMapView();
   };
 
-  // Add new node in Builder mode
-  const handleAddNode = (e) => {
-    e.preventDefault();
+  const addNode = (label, parentId) => {
+    const parent = nodes.find(node => node.id === parentId);
+    const newNode = {
+      id: `node_${Date.now()}`,
+      label,
+      ...(parent ? childPosition(containerRef.current, parent) : { x: window.innerWidth < 768 ? 140 : 300, y: 100 }),
+      parentId: parent?.id ?? null,
+      completed: false
+    };
+    addedNodeId.current = newNode.id;
+    setNodes((prev) => [...prev, newNode]);
+    showToast("success", `Node "${newNode.label}" added!`);
+  };
+
+  const handleAddNode = event => {
+    event.preventDefault();
     if (!newNodeLabel.trim()) {
       showToast("warning", "Please enter a node label");
       return;
     }
-
-    const parent = nodes.find((n) => n.id === newNodeParentId);
-    const isMobile = window.innerWidth < 768;
-    let x = isMobile ? 140 : 300;
-    let y = 100;
-
-    if (parent) {
-      const siblings = nodes.filter((n) => n.parentId === parent.id);
-      const spread = isMobile ? 120 : 160;
-      const offset = (siblings.length - (siblings.length / 2)) * spread;
-      x = parent.x + offset;
-      y = parent.y + 120;
-    }
-
-    const newNode = {
-      id: `node_${Date.now()}`,
-      label: newNodeLabel.trim(),
-      x,
-      y,
-      parentId: parent ? parent.id : null,
-      completed: false
-    };
-
-    setNodes((prev) => [...prev, newNode]);
+    addNode(newNodeLabel.trim(), newNodeParentId);
     setNewNodeLabel("");
-    showToast("success", `Node "${newNode.label}" added!`);
   };
 
-  // Toggle completion & confetti trigger on final leaf node
-  const handleToggleNodeCompleted = (nodeId) => {
-    setNodes((prev) => {
-      const updated = prev.map((n) => {
-        if (n.id === nodeId) {
-          const nextCompleted = !n.completed;
-          if (nextCompleted) {
-            // Trigger quick confetti
-            confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
-          }
-          return { ...n, completed: nextCompleted };
-        }
-        return n;
-      });
-      return updated;
-    });
+  const handleToggleNodeCompleted = nodeId => {
+    if (nodes.some(node => node.id === nodeId && !node.completed)) {
+      confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
+    }
+    setNodes(current => current.map(node =>
+      node.id === nodeId ? { ...node, completed: !node.completed } : node));
   };
 
   // Rename node modal triggers
@@ -335,24 +388,21 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     setEditingText(node.label);
   };
 
+  const renameNode = (nodeId, label) => {
+    setNodes(current => current.map(node => node.id === nodeId ? { ...node, label } : node));
+  };
+
   const handleSaveRename = () => {
-    if (renamingNode && editingText.trim()) {
-      setNodes((prev) =>
-        prev.map((n) => (n.id === renamingNode.id ? { ...n, label: editingText.trim() } : n))
-      );
-    }
+    if (renamingNode && editingText.trim()) renameNode(renamingNode.id, editingText.trim());
     setRenamingNode(null);
   };
 
   // Delete node from custom list
   const handleDeleteNode = (nodeId) => {
     const node = nodes.find((n) => n.id === nodeId);
-    if (node?.isRoot) {
-      toast.error("Cannot delete root node");
-      return;
-    }
+    if (!node || node.isRoot) return;
     // Set child nodes parent references to this node's parent to avoid orphan subtrees
-    const parentId = node?.parentId || null;
+    const parentId = node.parentId ?? null;
     setNodes((prev) =>
       prev
         .filter((n) => n.id !== nodeId)
@@ -368,13 +418,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     ]);
     setWorktreeName("New Custom Mind Map");
     setActiveWorktreeId(null);
-    if (isMobile) {
-      setZoom(0.65);
-      setPan({ x: -50, y: 15 });
-    } else {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-    }
+    resetMapView(isMobile ? { zoom: 0.65, x: -50, y: 15 } : defaultView());
     showToast("info", "Created new custom plan");
   };
 
@@ -416,53 +460,63 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     setWorktreeName(wt.name);
     setActiveWorktreeId(wt.id);
     setActiveTab("builder");
-    if (window.innerWidth < 768) {
-      setZoom(0.65);
-      setPan({ x: -100, y: 15 });
-    } else {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-    }
+    resetMapView();
     showToast("success", `Loaded "${wt.name}"`);
   };
 
   // Delete from history list
-  const handleDeleteHistory = async (e, wtId) => {
+  const handleDeleteHistory = (e, wtId) => {
     e.stopPropagation();
     setDeleteConfirmId(wtId);
   };
 
-  const confirmDeleteHistory = async () => {
-    const wtId = deleteConfirmId;
+  useEffect(() => {
+    if (deleteConfirmId === null || deletingId !== null) return;
+    const dismiss = event => {
+      if (!deletePromptRef.current?.contains(event.target)) setDeleteConfirmId(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [deleteConfirmId, deletingId]);
+
+  const cancelDelete = () => {
+    const card = deletePromptRef.current?.parentElement;
     setDeleteConfirmId(null);
+    requestAnimationFrame(() => card?.querySelector(".delete-history-btn")?.focus({ preventScroll: true }));
+  };
+
+  const confirmDeleteHistory = async () => {
+    if (deletingId !== null || deleteConfirmId === null) return;
+    const wtId = deleteConfirmId;
+    setDeletingId(wtId);
     try {
       await apiClient.delete(`/api/worktrees/${wtId}`);
+      setSavedWorktrees(current => current.filter(item => item.id !== wtId));
+      setActiveWorktreeId(current => current === wtId ? null : current);
       showToast("success", "Mind Map deleted");
-      if (activeWorktreeId === wtId) {
-        setActiveWorktreeId(null);
-      }
-      loadHistory();
+      setDeleteConfirmId(null);
     } catch (err) {
-      showToast("error", "Failed to delete records");
+      showToast("error", "Could not delete this map. Please try again.");
       console.error(err);
+      cancelDelete();
+    } finally {
+      setDeletingId(null);
     }
   };
 
   // Reset Zoom & Pan
   const handleResetViewport = () => {
-    if (window.innerWidth < 768) {
-      setZoom(0.65);
-      setPan({ x: -100, y: 15 });
-    } else {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-    }
+    setView(isFullscreen ? null : defaultView());
   };
 
   // Export mind map as PDF
   const handleExportPDF = async () => {
-    const viewportEl = canvasRef.current;
-    if (!viewportEl) return;
+    const container = containerRef.current;
+    if (!container) return;
     showToast("info", "Preparing PDF download...");
 
     try {
@@ -477,30 +531,24 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
       const treeWidth = maxX - minX + 250 + padding * 2;
       const treeHeight = maxY - minY + 80 + padding * 2;
 
-      const origZoom = zoom;
-      const origPan = pan;
-      const origStyle = viewportEl.parentElement.style.cssText;
-
-      setZoom(1);
-      setPan({ x: -minX + padding, y: -minY + padding });
-
-      viewportEl.parentElement.style.width = `${treeWidth}px`;
-      viewportEl.parentElement.style.height = `${treeHeight}px`;
-      viewportEl.parentElement.style.overflow = "visible";
-
-      await new Promise((resolve) => setTimeout(resolve, 400));
-
-      const canvas = await html2canvas(viewportEl.parentElement, {
+      const canvas = await html2canvas(container, {
         useCORS: true,
-        backgroundColor: getComputedStyle(viewportEl.parentElement).backgroundColor || "#0b0f19",
+        backgroundColor: getComputedStyle(container).backgroundColor || "#0b0f19",
         scale: 2,
         width: treeWidth,
         height: treeHeight,
+        // Resize only the export copy. Changing the live canvas would
+        // trigger fullscreen fitting and discard the current zoom and pan.
+        onclone: (doc, copy) => {
+          doc.body.style.zoom = "1";
+          Object.assign(copy.style, {
+            width: `${treeWidth}px`, height: `${treeHeight}px`, flex: "none", overflow: "visible",
+          });
+          copy.querySelector(".canvas-zoom-controls").remove();
+          copy.querySelector(".worktree-canvas-viewport").style.transform =
+            `translate(${padding - minX}px, ${padding - minY}px)`;
+        },
       });
-
-      viewportEl.parentElement.style.cssText = origStyle;
-      setZoom(origZoom);
-      setPan(origPan);
 
       const imgData = canvas.toDataURL("image/png");
       const isLandscape = treeWidth > treeHeight;
@@ -523,8 +571,54 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     }
   };
 
-  const renderContent = () => (
-    <div className={`worktree-container card worktree-variant--${variant} ${isFullscreen ? "fullscreen-modal-mode" : ""}`} onWheel={(e) => { if (isFullscreen) e.stopPropagation(); }}>
+  const history = (
+    <div className="saved-history-scroll">
+      {savedWorktrees.map(wt => (
+        <div key={wt.id} className={`history-card ${activeWorktreeId === wt.id ? "active" : ""}`}>
+          {deleteConfirmId === wt.id ? (
+            <div className="history-delete-prompt" role="dialog" aria-label={`Delete ${wt.name} permanently?`}
+              ref={deletePromptRef}
+              onKeyDown={event => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (deletingId === null) cancelDelete();
+              }}>
+              <strong title={wt.name}>Delete “{wt.name}”?</strong>
+              <div>
+                <button autoFocus type="button" onClick={cancelDelete} disabled={deletingId !== null}>Cancel</button>
+                <button className="history-confirm-delete" type="button" onClick={confirmDeleteHistory}
+                  disabled={deletingId !== null}>{deletingId === wt.id ? "Deleting…" : "Delete"}</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button className="history-load-btn" type="button" onClick={() => handleLoadWorktree(wt)}>
+                <strong>{wt.name}</strong>
+                <span>{wt.nodes.length} nodes</span>
+                <span className="date-stamp">Modified: {new Date(wt.updatedAt).toLocaleDateString()}</span>
+              </button>
+              <button
+                aria-label={`Delete ${wt.name} from saved history`}
+                aria-haspopup="dialog"
+                className="delete-history-btn"
+                onClick={(e) => handleDeleteHistory(e, wt.id)}
+                disabled={deletingId !== null}
+                title="Delete Mind Map"
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={14} />
+              </button>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+
+  const content = (
+    <div ref={worktreeRef}
+      className={`worktree-container ${isFullscreen ? "fullscreen-modal-mode" : "card"} worktree-variant--${variant}`}>
       {/* Scoped toast container for fullscreen mode */}
       {isFullscreen && (
         <ToastContainer
@@ -553,7 +647,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
               aria-label="Mind Map Name"
             />
           </div>
-          <span className="worktree-subtitle">Double-click nodes to rename • Drag to arrange</span>
+          <span className="worktree-subtitle">Right-click for actions • Double-click to rename • Drag to arrange</span>
         </div>
 
         {/* Tab triggers & action buttons */}
@@ -587,7 +681,13 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
             <Download aria-hidden="true" size={16} />
           </button>
 
-          <button className="secondary-btn worktree-icon-btn" onClick={() => setIsFullscreen(!isFullscreen)}>
+          <button className="secondary-btn worktree-icon-btn" type="button" ref={fullscreenToggleRef}
+            aria-label={isFullscreen ? "Exit Worktree fullscreen" : "Open Worktree fullscreen"}
+            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => {
+              setFullView(null);
+              setInlineHeight(isFullscreen ? null : worktreeRef.current.offsetHeight);
+            }}>
             {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         </div>
@@ -685,7 +785,8 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
           {/* Inline list of nodes for deletion/editing */}
           <div className="builder-nodes-badges">
             {nodes.map((node) => (
-              <span className={`node-badge ${node.completed ? "completed" : ""}`} key={node.id}>
+              <span className={`node-badge ${node.completed ? "completed" : ""}`} key={node.id}
+                role="group" aria-label={node.label} {...nodeMenuProps(node)}>
                 <span 
                   className="badge-check"
                   onClick={() => handleToggleNodeCompleted(node.id)}
@@ -700,6 +801,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
                 <button 
                   className="badge-action-btn edit"
+                  aria-label={`Rename ${node.label}`}
                   onClick={(e) => { e.stopPropagation(); handleStartRename(node); }}
                   onMouseDown={(e) => e.stopPropagation()}
                   onTouchStart={(e) => e.stopPropagation()}
@@ -710,6 +812,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
                 {!node.isRoot && (
                   <button 
                     className="badge-action-btn delete"
+                    aria-label={`Delete node ${node.label}`}
                     onClick={() => handleDeleteNode(node.id)}
                     title="Delete Node"
                   >
@@ -742,15 +845,14 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
       <div 
         ref={containerRef}
         className="worktree-canvas-container"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        onWheel={handleWheel}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onMouseDown={startDrag}
+        onMouseMove={moveDrag}
+        onMouseUp={endDrag}
+        onMouseLeave={endDrag}
+        onTouchStart={startDrag}
+        onTouchMove={moveDrag}
+        onTouchEnd={endDrag}
+        onTouchCancel={endDrag}
       >
         {/* Canvas background grid */}
         <div className="canvas-grid-overlay" />
@@ -770,10 +872,9 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
         {/* Dynamic Zoom & Pan Transform Canvas */}
         <div 
-          ref={canvasRef}
           className="worktree-canvas-viewport"
           style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
             transformOrigin: "0 0",
             width: "2000px",
             height: "2000px",
@@ -790,6 +891,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
               left: 0,
               width: "100%",
               height: "100%",
+              overflow: "visible",
               pointerEvents: "none",
               zIndex: 1
             }}
@@ -864,23 +966,12 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
                   left: `${node.x}px`,
                   top: `${node.y}px`
                 }}
-                onMouseDown={(e) => {
-                  if (isLocked) return;
-                  // If double clicking, do rename rather than drag trigger
-                  if (e.detail === 2) {
-                    handleStartRename(node);
-                    return;
-                  }
-                  e.stopPropagation();
-                  setDraggedNodeId(node.id);
-                }}
-                onTouchStart={(e) => {
-                  if (isLocked) return;
-                  e.stopPropagation();
-                  setDraggedNodeId(node.id);
-                }}
-                onClick={() => handleToggleNodeCompleted(node.id)}
-                title="Click to complete • Double-click to rename • Drag to move"
+                data-node-id={node.id}
+                role="button"
+                aria-pressed={node.completed}
+                {...nodeMenuProps(node)}
+                onClick={() => { if (!didDrag.current) handleToggleNodeCompleted(node.id); }}
+                title="Right-click for actions • Click to complete • Double-click to rename • Drag to move"
               >
                 {node.completed && <Check size={14} className="node-check-icon" />}
                 
@@ -891,203 +982,65 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
         </div>
       </div>
 
-      {/* History scroll list */}
-      {savedWorktrees.length > 0 && (
+      {menuNode && (
+        <WorktreeNodeMenu key={menuNode.id} node={menuNode} anchor={nodeMenu} onClose={closeNodeMenu}
+          onRename={renameNode} onAddChild={addNode} onToggle={handleToggleNodeCompleted} onDelete={handleDeleteNode} />
+      )}
+
+      {savedWorktrees.length > 0 && (isFullscreen ? (
+        <details className="saved-history-section">
+          <summary>Saved history ({savedWorktrees.length}) <ChevronDown size={15} /></summary>
+          {history}
+        </details>
+      ) : (
         <div className="saved-history-section">
           <h4>Saved history</h4>
-          <div className="saved-history-scroll">
-            {savedWorktrees.map((wt) => (
-              <div 
-                key={wt.id} 
-                className={`history-card ${activeWorktreeId === wt.id ? "active" : ""}`}
-                onClick={() => handleLoadWorktree(wt)}
-              >
-                <div className="history-card-header">
-                  <strong>{wt.name}</strong>
-                  <button 
-                    aria-label={`Delete ${wt.name} from saved history`}
-                    className="delete-history-btn" 
-                    onClick={(e) => handleDeleteHistory(e, wt.id)}
-                    title="Delete Mind Map"
-                    type="button"
-                  >
-                    <Trash2 aria-hidden="true" size={14} />
-                  </button>
-                </div>
-                <span>{wt.nodes.length} nodes</span>
-                <span className="date-stamp">
-                  Modified: {new Date(wt.updatedAt).toLocaleDateString()}
-                </span>
-              </div>
-            ))}
-          </div>
+          {history}
         </div>
+      ))}
+
+      {renamingNode && (
+        <WorktreePrompt title="Rename Node" icon={<Edit2 size={20} />} onClose={() => setRenamingNode(null)}
+          action={<button className="action-btn" onClick={handleSaveRename} type="button">Save</button>}>
+          <input
+            aria-label="Node name"
+            autoFocus
+            type="text"
+            className="text-input"
+            value={editingText}
+            onChange={event => setEditingText(event.target.value)}
+            onKeyDown={event => { if (event.key === "Enter") handleSaveRename(); }}
+          />
+        </WorktreePrompt>
       )}
 
-      {/* Delete confirmation modal */}
-      {deleteConfirmId && createPortal(
-        <div 
-          className="confirm-modal-backdrop" 
-          onClick={() => setDeleteConfirmId(null)}
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            backgroundColor: "rgba(10, 15, 28, 0.75)",
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            zIndex: 999999,
-            display: "grid",
-            placeItems: "center",
-            animation: "none"
-          }}
-        >
-          <section
-            className="confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="confirm-modal-icon warning" aria-hidden="true">
-              <AlertTriangle size={22} strokeWidth={2.5} />
-            </div>
-            <div className="confirm-modal-copy">
-              <span className="section-tag">Confirm</span>
-              <h2>Delete Mind Map?</h2>
-              <p>This will permanently remove this saved mind map from your history. This action cannot be undone.</p>
-            </div>
-            <div className="confirm-modal-actions">
-              <button className="secondary-btn" onClick={() => setDeleteConfirmId(null)} type="button">
-                Cancel
-              </button>
-              <button className="confirm-danger-btn" onClick={confirmDeleteHistory} type="button">
-                Delete
-              </button>
-            </div>
-          </section>
-        </div>,
-        document.body
-      )}
-
-      {/* Rename confirmation modal */}
-      {renamingNode && createPortal(
-        <div 
-          className="confirm-modal-backdrop" 
-          onClick={() => setRenamingNode(null)}
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            backgroundColor: "rgba(10, 15, 28, 0.75)",
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            zIndex: 999999,
-            display: "grid",
-            placeItems: "center",
-            animation: "none"
-          }}
-        >
-          <section
-            className="confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(360px, 90vw)" }}
-          >
-            <div className="confirm-modal-icon warning" aria-hidden="true" style={{ background: "rgba(var(--accent-rgb), 0.15)", color: "var(--accent)" }}>
-              <Edit2 size={20} />
-            </div>
-            <div className="confirm-modal-copy">
-              <span className="section-tag">Rename</span>
-              <h2>Rename Node</h2>
-              <div style={{ marginTop: "12px" }}>
-                <input
-                  autoFocus
-                  type="text"
-                  className="text-input"
-                  value={editingText}
-                  onChange={(e) => setEditingText(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSaveRename()}
-                  style={{
-                    width: "100%",
-                    boxSizing: "border-box",
-                    padding: "8px 12px",
-                    background: "var(--surface-muted)",
-                    border: "1px solid var(--border)",
-                    borderRadius: "8px",
-                    color: "var(--text)"
-                  }}
-                />
-              </div>
-            </div>
-            <div className="confirm-modal-actions" style={{ marginTop: "8px" }}>
-              <button className="secondary-btn" onClick={() => setRenamingNode(null)} type="button">
-                Cancel
-              </button>
-              <button className="action-btn" onClick={handleSaveRename} type="button">
-                Save
-              </button>
-            </div>
-          </section>
-        </div>,
-        document.body
-      )}
-
-      {/* Reset viewport confirmation modal */}
-      {showResetConfirm && createPortal(
-        <div 
-          className="confirm-modal-backdrop" 
-          onClick={() => setShowResetConfirm(false)}
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            backgroundColor: "rgba(10, 15, 28, 0.75)",
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            zIndex: 999999,
-            display: "grid",
-            placeItems: "center",
-            animation: "none"
-          }}
-        >
-          <section
-            className="confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(360px, 90vw)" }}
-          >
-            <div className="confirm-modal-icon warning" aria-hidden="true" style={{ background: "rgba(var(--accent-rgb), 0.15)", color: "var(--accent)" }}>
-              <RotateCcw size={20} />
-            </div>
-            <div className="confirm-modal-copy">
-              <span className="section-tag">Reset</span>
-              <h2>Reset Plan View?</h2>
-              <p>This will reset the canvas zoom and pan position to their default centered coordinates.</p>
-            </div>
-            <div className="confirm-modal-actions" style={{ marginTop: "8px" }}>
-              <button className="secondary-btn" onClick={() => setShowResetConfirm(false)} type="button">
-                Cancel
-              </button>
-              <button className="action-btn reset-view-confirm-btn" onClick={() => { handleResetViewport(); setShowResetConfirm(false); }} type="button">
-                Reset
-              </button>
-            </div>
-          </section>
-        </div>,
-        document.body
+      {showResetConfirm && (
+        <WorktreePrompt title="Reset Plan View?" icon={<RotateCcw size={20} />} onClose={() => setShowResetConfirm(false)}
+          action={<button className="action-btn reset-view-confirm-btn" type="button"
+            onClick={() => { handleResetViewport(); setShowResetConfirm(false); }}>Reset</button>}>
+          <p>This will reset the canvas zoom and pan position.</p>
+        </WorktreePrompt>
       )}
     </div>
   );
 
-  return isFullscreen ? createPortal(renderContent(), document.body) : renderContent();
+  if (!isFullscreen) return content;
+
+  // Keep the inline space so the document can't jump when the map moves.
+  return (
+    <>
+      <div aria-hidden="true" style={{ height: inlineHeight }} />
+      {createPortal(
+        <dialog ref={fullscreenRef} className="worktree-fullscreen" aria-label="Worktree fullscreen"
+          aria-modal="true" onCancel={event => {
+            if (event.target === event.currentTarget) setInlineHeight(null);
+          }}>
+          {content}
+        </dialog>,
+        document.body,
+      )}
+    </>
+  );
 }
 
 export default WorktreeMapper;

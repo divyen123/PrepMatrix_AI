@@ -198,3 +198,10 @@ test("only reconciles subjects whose planning signature changed", () => {
   assert.equal(result.changed, false);
   assert.equal(result.schedule, schedule);
 });
+
+test("changing chapters of an excluded subject does not add it back to the active schedule", () => {
+  const schedule = [{ day: 1, excludedSubjectNames: ["Networks"], tasks: [{ task: "Maths - Algebra" }] }];
+  const result = reconcileScheduleWithSubjects(schedule, [], [previousSubject], [{ ...previousSubject, chapters: 4 }]);
+  assert.equal(result.changed, false);
+  assert.equal(result.schedule, schedule);
+});

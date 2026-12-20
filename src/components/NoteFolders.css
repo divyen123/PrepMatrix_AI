@@ -1,5 +1,7 @@
 .note-folders {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 16px;
   margin: 0 0 16px;
 }
@@ -11,7 +13,7 @@
   gap: 6px;
 }
 
-.note-view-bar { justify-content: space-between; }
+.note-view-bar { position: relative; z-index: 1; }
 .note-folder-current { flex-wrap: nowrap; color: var(--accent); }
 .note-folder-current strong { overflow-wrap: anywhere; color: var(--text); font-size: .94rem; }
 
@@ -38,12 +40,6 @@ body .notes-page .note-selection-bar :is(button, label) {
   transform: none !important;
 }
 
-body .notes-page .note-folders button.note-folder-new {
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-  background: var(--surface-muted) !important;
-}
-
 body .notes-page .note-folders :is(.note-view-bar, .note-folder-current) button:is(:hover, [aria-pressed=true], .is-drop),
 body .notes-page .note-selection-bar :is(button, label):is(:hover, :focus-within) {
   color: var(--accent) !important;
@@ -52,14 +48,23 @@ body .notes-page .note-selection-bar :is(button, label):is(:hover, :focus-within
 }
 .note-view-bar nav span { font-variant-numeric: tabular-nums; font-size: .72rem; }
 .note-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  display: flex;
+  flex-wrap: nowrap;
   gap: 14px;
-  align-items: start;
-  padding: 0 2px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--accent-rgb), .52) var(--surface-muted);
+  /* A horizontal scroller clips both axes. Leave room above the folders
+     for the two floating previews without moving the row down. */
+  padding: 116px 6px 12px;
+  margin: -116px -4px -6px;
+  scroll-padding-inline: 6px;
 }
 .note-folder-tile {
   position: relative;
+  flex: 0 0 clamp(160px, 16%, 200px);
   min-width: 0;
   border-radius: 12px;
 }
@@ -99,7 +104,7 @@ body .notes-page .note-folder-tile button::before { display: none !important; }
 body .notes-page .note-folder-tile button.folder-float__item {
   position: absolute;
   width: max-content;
-  max-width: min(174px, 56vw);
+  max-width: min(154px, 42vw);
   min-height: 32px;
   padding: 0 11px;
   background: var(--ff-item) !important;
@@ -126,10 +131,9 @@ dialog.note-folder-dialog::backdrop { background: rgb(0 0 0 / 52%); backdrop-fil
 .folder-dialog-actions button { padding: 9px 14px; border-radius: 10px; }
 
 @media (max-width: 580px) {
-  .note-folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .note-folder-tile { flex-basis: max(135px, calc(50% - 7px)); }
   .note-view-bar nav { width: 100%; gap: 2px; }
   body .notes-page .note-view-bar nav button { flex: 1; padding: 6px 4px !important; font-size: .74rem; white-space: nowrap; }
-  .note-view-bar .note-folder-new { margin-left: auto; }
   .note-folder-tile .folder-float__items { left: 52%; }
   .note-folder-tile:nth-child(even) .folder-float__items { left: 44%; }
 }

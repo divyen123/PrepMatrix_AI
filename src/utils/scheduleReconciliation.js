@@ -2,6 +2,7 @@ import { createSubjectScheduleTask } from "./scheduleGenerator.js";
 import {
   getSubjectStudyUnitRecords,
   normalizeStudyPreferences,
+  normalizeSubjectNames,
 } from "./subjectPlanning.js";
 
 function cleanText(value) {
@@ -124,6 +125,10 @@ export function reconcileSubjectSchedule(
   nextSubject = {},
 ) {
   if (!Array.isArray(schedule) || schedule.length === 0) {
+    return { changed: false, completed, schedule };
+  }
+  const excluded = normalizeSubjectNames(schedule[0]?.excludedSubjectNames).map(normalizeLabel);
+  if (excluded.includes(normalizeLabel(previousSubject.name)) || excluded.includes(normalizeLabel(nextSubject.name))) {
     return { changed: false, completed, schedule };
   }
 

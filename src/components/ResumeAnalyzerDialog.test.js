@@ -142,17 +142,14 @@ test("analyzer backdrop and cards use the active background theme", () => {
   assert.doesNotMatch(css, /\.resume-analyzer-dialog-backdrop\s*\{[^}]*background: rgba\(3, 8, 17,/u);
 });
 
-test("formatResumeReviewNote and getResumeReviewPriority format notes accurately", async () => {
+test("formatResumeReviewNote preserves the individual resume findings", async () => {
   const vite = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true } });
   try {
-    const { formatResumeReviewNote, getResumeReviewPriority } = await vite.ssrLoadModule("/src/utils/resumeReviewNotes.js");
+    const { formatResumeReviewNote } = await vite.ssrLoadModule("/src/utils/resumeReviewNotes.js");
     const mockFindings = [
       { id: "1", priority: "high", title: "Add measurable impact", suggestion: "Include metrics", evidence: "No metrics found", example: "Increased sales by 20%" },
       { id: "2", priority: "low", title: "Check formatting", suggestion: "Keep fonts consistent" },
     ];
-    assert.equal(getResumeReviewPriority(mockFindings), "High");
-    assert.equal(getResumeReviewPriority([{ priority: "medium" }]), "Medium");
-    assert.equal(getResumeReviewPriority([]), "Low");
 
     const noteText = formatResumeReviewNote(
       {

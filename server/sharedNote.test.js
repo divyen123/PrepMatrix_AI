@@ -54,12 +54,12 @@ test("each person sees the other name once and personal metadata stays private",
   assert.equal(first.topic, "Stacks with Ben");
   assert.equal(second.topic, "Stacks with Ana");
   assert.equal(second.status, "Open");
-  assert.equal(second.priority, "Medium");
+  assert.equal(second.priority, undefined);
   assert.notEqual(first.id, second.id);
   const saved = { ...share, title: "Operations", revision: 2, updatedAt: new Date(), sections: [{ text: "New text" }] };
   const writes = [];
   await updateSavedCopies({ collection: () => ({ updateOne: (filter, update) => writes.push({ filter, update }) }) },
-    saved, "editor", "High");
+    saved);
   assert.equal(writes.length, 2);
   for (const { filter, update } of writes) {
     const editing = filter.userId === friend.userId;
@@ -67,7 +67,7 @@ test("each person sees the other name once and personal metadata stays private",
     assert.equal(filter.notes.$elemMatch.sourceKey, first.sourceKey);
     assert.equal(update.$set["notes.$.topic"], editing ? "Operations with Ana" : "Operations with Ben");
     assert.equal(update.$set["notes.$.details"], "New text");
-    assert.equal(update.$set["notes.$.priority"], editing ? "High" : undefined);
+    assert.equal(update.$set["notes.$.priority"], undefined);
     assert.equal(update.$set["notes.$.status"], undefined);
   }
 });

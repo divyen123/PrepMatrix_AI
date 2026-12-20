@@ -1,9 +1,3 @@
-export function getResumeReviewPriority(findings = []) {
-  if (findings.some((item) => String(item?.priority).toLowerCase() === "high")) return "High";
-  if (findings.some((item) => String(item?.priority).toLowerCase() === "medium")) return "Medium";
-  return "Low";
-}
-
 export function formatResumeReviewNote(results, findings = []) {
   const targetRole = results?.targetRole || results?.roleNames?.[0] || "Target role";
   const sections = [`Target Role: ${targetRole}`];

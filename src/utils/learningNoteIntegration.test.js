@@ -63,7 +63,7 @@ test("normalizes untrusted learning-note fields and rebuilds source metadata", (
     },
   });
 
-  assert.equal(note.priority, "Medium");
+  assert.equal(note.priority, undefined);
   assert.equal(note.status, "Open");
   assert.equal(note.source, "start-learning");
   assert.notEqual(note.sourceKey, "spoofed");

@@ -359,6 +359,99 @@ body .planner-route-page .schedule-card.is-unplanned .card-subtext {
   line-height: 1.6;
 }
 
+.planner-subject-picker {
+  min-width: 0;
+  width: 100%;
+  grid-column: 1 / -1;
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.planner-subject-picker legend {
+  float: left;
+  margin-right: 14px;
+  padding: 0;
+  color: var(--text);
+  font-size: .94rem;
+  font-weight: 650;
+  line-height: 32px;
+}
+
+.planner-subject-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: .8rem;
+}
+
+body .planner-route-page .planner-subject-summary button {
+  font: inherit;
+  font-weight: 650;
+  padding: 4px !important;
+  color: var(--accent) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  min-height: 32px !important;
+  width: auto !important;
+  white-space: nowrap;
+}
+
+.planner-subject-summary button:hover { text-decoration: underline; }
+.planner-subject-options {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  max-height: min(32dvh, 246px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.planner-subject-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: .86rem;
+  font-weight: 550;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.planner-subject-options label:has(:checked) {
+  color: var(--text);
+  background: rgba(var(--accent-rgb), .08);
+  border-color: rgba(var(--accent-rgb), .35);
+}
+
+.planner-subject-options label:is(:hover, :focus-within) { border-color: var(--accent); }
+body .planner-route-page .planner-subject-options input[type=checkbox] {
+  flex: none;
+  width: 16px !important;
+  height: 16px !important;
+  min-height: 0 !important;
+  margin: 0;
+  padding: 0 !important;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .planner-subject-picker legend { float: none; }
+  .planner-subject-options { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
 body .planner-route-page .schedule-card.is-unplanned .timetable-topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

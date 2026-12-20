@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Files, FolderOpen, FolderPlus, Inbox, Pencil, Trash2, X } from "lucide-react";
+import { Archive, Files, FolderOpen, Inbox, Pencil, Trash2, X } from "lucide-react";
 import api from "../utils/apiClient";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import FolderFloat from "./FolderFloat";
@@ -81,11 +81,18 @@ function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
 }
 
 export default function NoteFolders({
-  folders, notes, view, onView, onOpen, onSaved, profileId, destination,
+  folders, notes, view, onView, onOpen, onSaved, profileId, destination, action, setAction,
 }) {
-  const [action, setAction] = useState("");
   const current = folders.find(folder => folder.id === view);
   const archived = view === "archive";
+  const row = useRef(null);
+  const previousCount = useRef(folders.length);
+  useEffect(() => {
+    if (folders.length > previousCount.current && row.current) {
+      row.current.scrollLeft = row.current.scrollWidth;
+    }
+    previousCount.current = folders.length;
+  }, [folders.length]);
   const contents = new Map(folders.map(folder => [folder.id, []]));
   let archiveCount = 0;
   for (const note of notes) {
@@ -110,12 +117,9 @@ export default function NoteFolders({
             <Archive size={15} />Archived{archiveCount > 0 && <span>{archiveCount}</span>}
           </button>
         </nav>
-        <button type="button" className="note-folder-new" onClick={() => setAction("Create")}>
-          <FolderPlus size={16} />New folder
-        </button>
       </div>
       {!archived && folders.length > 0 && (
-        <div className="note-folder-grid" role="group" aria-label="Note folders">
+        <div className="note-folder-grid" ref={row} role="group" aria-label="Note folders">
           {folders.map((folder, index) => {
             const items = contents.get(folder.id);
             const [back, front] = colors[index % colors.length];

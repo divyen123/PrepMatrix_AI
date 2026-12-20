@@ -3321,17 +3321,6 @@ body.dark .theme-icon-btn:hover {
   padding: 20px;
 }
 
-.note-card-top {
-  align-items: flex-start;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.note-card-top > div {
-  min-width: 0;
-}
-
 .note-card h4 {
   font-family: "Space Grotesk", sans-serif;
   font-size: 1.2rem;
@@ -3343,77 +3332,6 @@ body.dark .theme-icon-btn:hover {
   margin: 0;
 }
 
-.note-priority,
-.note-status,
-.left-topic-wrap span {
-  border-radius: 999px;
-  display: inline-flex;
-  font-size: 0.75rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  padding: 0.38rem 0.68rem;
-  text-transform: uppercase;
-}
-
-.note-priority.low {
-  background: rgba(47, 125, 75, 0.14);
-  color: #2f7d4b;
-}
-
-.note-priority.medium {
-  background: rgba(183, 121, 31, 0.14);
-  color: #b7791f;
-}
-
-.note-priority.high {
-  background: rgba(184, 50, 75, 0.14);
-  color: #b8324b;
-}
-
-.note-status.open {
-  background: rgba(11, 143, 116, 0.12);
-  color: var(--accent);
-}
-
-.note-status.resolved {
-  background: rgba(20, 31, 49, 0.08);
-  color: var(--muted);
-}
-
-.left-topic-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.left-topic-wrap span {
-  background: rgba(255, 255, 255, 0.64);
-  color: var(--text);
-  text-transform: none;
-}
-
-.note-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.note-card-actions button {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(20, 31, 49, 0.08);
-  border-radius: 999px;
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 800;
-  padding: 0.42rem 0.78rem;
-  font-size: 0.76rem !important;
-}
-
-.note-card-actions .danger-text {
-  color: #b8324b;
-}
-
 body.dark .field-stack input,
 body.dark .field-stack textarea,
 body.dark .field-stack select,
@@ -3423,9 +3341,7 @@ body.dark .note-card {
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-body.dark .goal-metric-card,
-body.dark .left-topic-wrap span,
-body.dark .note-card-actions button {
+body.dark .goal-metric-card {
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -4161,29 +4077,6 @@ body.has-bg-image .weekly-review-highlights article.is-most-completed-subject > 
     opacity: 1;
     transform: none;
   }
-}
-
-.planned-chip {
-  align-self: flex-start;
-  background: rgba(59, 130, 246, 0.14);
-  border: 1px solid rgba(59, 130, 246, 0.24);
-  border-radius: 999px;
-  color: #2563eb;
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  padding: 0.34rem 0.56rem;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-body.dark .planned-chip {
-  background: rgba(96, 165, 250, 0.16);
-  border-color: rgba(147, 197, 253, 0.22);
-  color: #93c5fd;
 }
 
 body.dark .bookmark-card,
@@ -12797,41 +12690,74 @@ body.popover-open .app-sidebar {
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+dialog.worktree-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.worktree-fullscreen::backdrop {
+  background: var(--bg);
+}
+
 .worktree-container.fullscreen-modal-mode {
-  position: fixed !important;
-  top: 2.5vh !important;
-  left: 2.5vw !important;
-  width: 95vw !important;
-  height: 95vh !important;
-  z-index: 99999 !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5) !important;
-  background: var(--surface) !important;
-  backdrop-filter: blur(20px) !important;
-  border: 1px solid var(--border) !important;
-  padding: 24px !important;
-  overflow-y: auto;
-  animation: worktreeScaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --worktree-padding: clamp(10px, 1.5vw, 22px);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--worktree-padding);
+  background: var(--bg);
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: none;
+  transition: none;
 }
 
-@keyframes worktreeScaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+body.has-bg-image .worktree-container.fullscreen-modal-mode {
+  background: rgb(var(--bg-surface-rgb, 8, 10, 18));
 }
 
-body.worktree-fullscreen-active .workspace-main,
-body.worktree-fullscreen-active .app-sidebar,
-body.worktree-fullscreen-active .workspace-topbar {
-  filter: blur(8px) brightness(0.5) !important;
-  pointer-events: none !important;
-  transition: filter 0.3s ease !important;
+.fullscreen-modal-mode > :is(.worktree-header, .builder-controls-panel, .presets-select-bar, .saved-history-section) {
+  flex: none;
 }
+
+.fullscreen-modal-mode .worktree-canvas-container {
+  flex: 1 0 min(260px, 60dvh);
+  height: auto;
+}
+
+.worktree-container dialog.worktree-prompt {
+  position: fixed;
+  width: min(360px, 90vw);
+  margin: auto;
+  color: var(--text);
+  border-radius: 22px;
+  border: 0;
+  padding: 0;
+  background: var(--bg);
+  overscroll-behavior: contain;
+}
+
+.worktree-prompt::backdrop {
+  background: rgb(0 0 0 / 48%);
+  backdrop-filter: blur(8px);
+}
+
+.worktree-prompt input { width: 100%; min-width: 0; }
 
 .worktree-header {
   display: flex;
@@ -12844,12 +12770,14 @@ body.worktree-fullscreen-active .workspace-topbar {
 }
 
 .worktree-title-block {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .worktree-name-input {
+  min-width: 0;
   background: transparent !important;
   border: none !important;
   border-bottom: 1.5px dashed rgba(var(--accent-rgb), 0.3) !important;
@@ -12861,7 +12789,7 @@ body.worktree-fullscreen-active .workspace-topbar {
   font-family: "Space Grotesk", sans-serif;
   font-weight: 700;
   font-size: 1.25rem;
-  width: auto !important;
+  width: 320px !important;
   max-width: 320px !important;
   transition: border-color 0.2s;
 }
@@ -12880,8 +12808,52 @@ body.worktree-fullscreen-active .workspace-topbar {
 
 .worktree-controls {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .worktree-container .worktree-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+    gap: 8px 5px;
+    padding-bottom: 10px;
+  }
+  .worktree-container .worktree-controls { display: contents; }
+  .worktree-container .worktree-subtitle { display: none; }
+  .worktree-container .worktree-name-input { font-size: 1rem; }
+  .worktree-container .tab-pill-group {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  body .worktree-container .tab-pill-group .tab-pill {
+    min-width: 0 !important;
+    flex: 1;
+    padding-inline: 4px !important;
+    font-size: .75rem;
+  }
+  .fullscreen-modal-mode .builder-controls-panel {
+    gap: 6px;
+    padding: 10px;
+  }
+  .worktree-container.fullscreen-modal-mode .builder-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .fullscreen-modal-mode .builder-form .field-stack {
+    min-width: 0;
+    gap: 4px;
+    font-size: .76rem;
+  }
+  .fullscreen-modal-mode .builder-btn-group { grid-column: 1 / -1; }
+  .worktree-container.fullscreen-modal-mode .presets-select-bar {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+  .fullscreen-modal-mode .preset-selector-card { flex: 0 0 168px; }
 }
 
 .tab-pill-group {
@@ -12926,7 +12898,7 @@ body.worktree-fullscreen-active .workspace-topbar {
 
 .builder-form {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: flex-end;
   gap: 16px;
 }
@@ -13010,31 +12982,41 @@ body.worktree-fullscreen-active .workspace-topbar {
   padding: 0;
 }
 
-.badge-action-btn {
-  background: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  color: var(--text-muted) !important;
-  cursor: pointer;
+body .worktree-container .node-badge button.badge-action-btn {
   display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  flex: 0 0 22px;
+  padding: 0 !important;
   width: 22px !important;
   height: 22px !important;
   min-width: 22px !important;
   min-height: 22px !important;
-  border-radius: 6px !important;
-  padding: 0 !important;
-  flex-shrink: 0 !important;
-  align-self: center !important;
-  transition: all 0.15s;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  color: var(--text-muted) !important;
+  cursor: pointer;
+  transform: none !important;
+  transition: color 150ms ease !important;
 }
 
-.badge-action-btn:hover {
-  color: var(--text);
+body .worktree-container .node-badge .badge-action-btn::before,
+body .worktree-container .node-badge .badge-action-btn::after,
+body .worktree-container .history-card .history-load-btn::before,
+body .worktree-container .history-card .history-load-btn::after {
+  content: none !important;
 }
 
-.badge-action-btn.delete:hover {
-  color: var(--danger);
+body .worktree-container .node-badge .badge-action-btn.edit:is(:hover, :focus-visible) {
+  color: var(--accent) !important;
+}
+
+body .worktree-container .node-badge .badge-action-btn.delete:is(:hover, :focus-visible) {
+  color: var(--danger) !important;
+}
+
+body .worktree-container .node-badge .badge-action-btn:focus-visible {
+  outline: 2px solid currentColor !important;
 }
 
 .presets-select-bar {
@@ -13080,12 +13062,8 @@ body.worktree-fullscreen-active .workspace-topbar {
   overflow: hidden;
   position: relative;
   touch-action: none;
+  overscroll-behavior: contain;
   z-index: 1;
-}
-
-.fullscreen-modal-mode .worktree-canvas-container {
-  height: 85vh !important;
-  min-height: 800px !important;
 }
 
 .canvas-grid-overlay {
@@ -13322,43 +13300,111 @@ body.worktree-fullscreen-active .workspace-topbar {
   scroll-snap-type: x mandatory;
 }
 
+.worktree-container details.saved-history-section {
+  margin: 0;
+}
+
+.worktree-container .saved-history-section summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: .83rem;
+  font-weight: 650;
+  padding-block: 4px;
+}
+
+.saved-history-section summary::-webkit-details-marker { display: none; }
+.saved-history-section[open] summary svg { transform: rotate(180deg); }
+.saved-history-section[open] .saved-history-scroll { margin-top: 6px; }
+
 .history-card {
   flex: 0 0 160px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  min-width: 0;
+  min-height: 94px;
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 12px;
-  cursor: pointer;
   scroll-snap-align: start;
-  transition: all 0.2s ease;
   position: relative;
-  box-sizing: border-box;
 }
 
-.history-card:hover,
-.history-card.active {
+.history-card:is(:hover, .active, :focus-within) {
   background: var(--surface-strong);
   border-color: rgb(var(--accent-rgb));
-  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.05);
 }
 
-.history-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 6px;
+body .worktree-container .history-card button.history-load-btn {
+  width: 100% !important;
+  padding: 12px !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  align-items: stretch !important;
+  justify-content: start !important;
+  white-space: normal;
+  text-align: left;
+  cursor: pointer;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--text) !important;
+  transform: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
 }
 
-.history-card-header strong {
-  font-size: 0.8rem;
+.history-card .delete-history-btn {
+  position: absolute !important;
+  right: 7px;
+  top: 7px;
+}
+
+.history-card strong {
+  font-size: .8rem;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.2;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.history-load-btn strong { padding-right: 24px; }
+
+.history-card:has(.history-delete-prompt) {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+
+.history-delete-prompt {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+}
+
+.history-delete-prompt > div {
+  display: flex;
+  gap: 6px;
+}
+
+body .worktree-container .history-delete-prompt button {
+  flex: 1;
+  min-width: 0 !important;
+  min-height: 28px !important;
+  padding: 4px !important;
+  border-radius: 8px !important;
+  transform: none !important;
+  font-size: .72rem;
+}
+
+body .worktree-container .history-delete-prompt button.history-confirm-delete {
+  color: var(--danger) !important;
+  border-color: color-mix(in srgb, currentColor 35%, transparent) !important;
+  background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
 }
 
 .history-card span {
@@ -13948,9 +13994,6 @@ body button.delete-history-btn:focus-visible {
     border-radius: 50% !important;
     padding: 0 !important;
   }
-  .fullscreen-modal-mode .worktree-canvas-container {
-    height: 620px !important;
-  }
 }
 
 /* Mobile popup button alignment fixes */
@@ -14110,110 +14153,6 @@ body button.delete-history-btn:focus-visible {
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Desktop-only square style & horizontal scrolling for doubt stored notes queue */
-@media (min-width: 992px) {
-  .notes-list-grid {
-    display: flex !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    flex-wrap: nowrap !important;
-    gap: 12px !important;
-    padding-bottom: 8px !important;
-    scrollbar-width: thin;
-  }
-  
-  .notes-list-grid::-webkit-scrollbar {
-    height: 4px !important;
-  }
-  .notes-list-grid::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2) !important;
-    border-radius: 4px !important;
-  }
-  .notes-list-grid::-webkit-scrollbar-track {
-    background: transparent !important;
-  }
-
-  .note-card {
-    flex: 0 0 240px !important;
-    height: 240px !important;
-    box-sizing: border-box !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    padding: 14px !important;
-    gap: 6px !important;
-  }
-  
-  .note-card-top {
-    gap: 8px !important;
-  }
-
-  .note-card h4 {
-    font-size: 0.95rem !important;
-    margin: 4px 0 0 !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    line-height: 1.25 !important;
-  }
-  
-  .note-card p {
-    font-size: 0.76rem !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    line-height: 1.3 !important;
-    margin: 2px 0 !important;
-  }
-  
-  .left-topic-wrap {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    gap: 4px !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    padding-bottom: 2px !important;
-    scrollbar-width: none !important;
-  }
-  .left-topic-wrap::-webkit-scrollbar {
-    display: none !important;
-  }
-  
-  .left-topic-wrap span {
-    font-size: 0.65rem !important;
-    padding: 2px 6px !important;
-    flex-shrink: 0 !important;
-  }
-  
-  .note-card-actions {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 4px !important;
-    margin-top: auto !important;
-  }
-  
-  .note-card-actions button {
-    width: 100% !important;
-    padding: 4px 8px !important;
-    font-size: 0.72rem !important;
-    height: 26px !important;
-    min-height: 26px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    box-sizing: border-box !important;
-  }
-  
-  .note-card .planned-chip {
-    display: inline-flex !important;
-    font-size: 0.56rem !important;
-    padding: 3px 6px !important;
-    text-align: center !important;
-  }
-}
-
 /* Compact circle styling for settings OTP verify arrow button */
 .otp-arrow-btn {
   background: rgba(255, 255, 255, 0.08) !important;
@@ -14314,73 +14253,6 @@ body button.delete-history-btn:focus-visible {
     align-items: center !important;
     justify-content: center !important;
   }
-
-  /* Doubt Saved Notes Horizontal Scroll */
-  .notes-list-grid {
-    display: flex !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    flex-wrap: nowrap !important;
-    gap: 12px !important;
-    padding-bottom: 8px !important;
-    scrollbar-width: thin !important;
-  }
-  
-  .notes-list-grid::-webkit-scrollbar {
-    height: 4px !important;
-  }
-  .notes-list-grid::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2) !important;
-    border-radius: 4px !important;
-  }
-
-  .notes-list-grid .note-card {
-    flex: 0 0 240px !important;
-    height: 240px !important;
-    box-sizing: border-box !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    padding: 14px !important;
-    gap: 6px !important;
-  }
-  
-  .notes-list-grid .note-card p {
-    font-size: 0.76rem !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    line-height: 1.3 !important;
-    margin: 2px 0 !important;
-    word-break: break-all !important;
-    overflow-wrap: break-word !important;
-  }
-
-  .notes-list-grid .note-card-actions {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 4px !important;
-    margin-top: auto !important;
-  }
-
-  .notes-list-grid .note-card-actions button {
-    width: 100% !important;
-    padding: 4px 8px !important;
-    font-size: 0.72rem !important;
-    height: 26px !important;
-    min-height: 26px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    box-sizing: border-box !important;
-  }
-}
-
-/* Prevent long unbroken text from stretching note cards in general */
-.note-card p {
-  word-break: break-all !important;
-  overflow-wrap: break-word !important;
 }
 
 /* Settings security actions use the shared compact action scale. */
@@ -14653,18 +14525,7 @@ body button.delete-history-btn:focus-visible {
   justify-content: flex-start !important;
 }
 
-/* ===================================================
-   Worktree Ã¢â‚¬â€ background scroll / zoom isolation
-   (body class is added by WorktreeMapper useEffect)
-   =================================================== */
-body.worktree-fullscreen-active {
-  overflow: hidden !important;
-  touch-action: none !important;
-}
-
-/* ===================================================
-   Worktree Ã¢â‚¬â€ parent node search + dropdown
-   =================================================== */
+/* Worktree parent search */
 .worktree-parent-search-wrap {
   position: relative;
   display: flex;
@@ -16793,40 +16654,6 @@ body:has(.app-lock-backdrop) .custom-cursor-dot.cursor-blob-dot {
 }
 
 @media (max-width: 991.98px) {
-  .notes-list-grid .note-card {
-    position: relative !important;
-  }
-
-  .notes-list-grid .note-card .planned-chip {
-    position: absolute !important;
-    top: 16px !important;
-    right: 26px !important;
-    transform: translateX(-8px) !important;
-    max-width: 150px !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-    z-index: 2 !important;
-  }
-
-  .notes-list-grid .note-card-top > div {
-    padding-right: 132px !important;
-  }
-
-  .notes-list-grid .left-topic-wrap {
-    min-width: 0 !important;
-    width: 100% !important;
-  }
-
-  .notes-list-grid .left-topic-wrap span {
-    display: inline-block !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-  }
-
   .quiz-history-card {
     position: relative !important;
   }
@@ -16908,53 +16735,6 @@ body.dark .notes-clear-all-btn {
 
   .notes-list-card .notes-list-header {
     padding-right: 52px !important;
-  }
-
-  .notes-list-grid {
-    align-items: stretch !important;
-  }
-
-  .notes-list-grid .note-card {
-    flex: 0 0 240px !important;
-    width: 240px !important;
-    max-width: 240px !important;
-    height: 240px !important;
-    min-height: 240px !important;
-    max-height: 240px !important;
-    box-sizing: border-box !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    overflow: hidden !important;
-  }
-
-  .notes-list-grid .note-card-top {
-    min-height: 72px !important;
-  }
-
-  .notes-list-grid .note-card h4 {
-    display: -webkit-box !important;
-    -webkit-line-clamp: 3 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-  }
-
-  .notes-list-grid .note-card p {
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-  }
-
-  .notes-list-grid .left-topic-wrap {
-    flex: 0 0 28px !important;
-    max-height: 28px !important;
-    overflow: hidden !important;
-  }
-
-  .notes-list-grid .note-card-actions {
-    flex: 0 0 auto !important;
-    margin-top: auto !important;
   }
 }
 .goal-metric-card .goal-eta-value {

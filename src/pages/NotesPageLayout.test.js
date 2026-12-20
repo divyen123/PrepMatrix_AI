@@ -34,12 +34,20 @@ test("keeps the compact header controls together on responsive layouts", () => {
   assert.match(styles, /@media \(max-width: 520px\)[\s\S]*?\.notes-list-utilities\s*\{[\s\S]*?width: 100%/u);
 });
 
-test("filters notes by status or priority while treating legacy priorities as Medium", () => {
-  assert.match(source, /<option value="Open">Open<\/option>[\s\S]*?<option value="Resolved">Resolved<\/option>[\s\S]*?<option value="High">High priority<\/option>[\s\S]*?<option value="Medium">Medium priority<\/option>[\s\S]*?<option value="Low">Low priority<\/option>/u);
-  assert.match(source, /const isPriorityFilter = \["Low", "Medium", "High"\]\.includes\(filter\)/u);
-  assert.match(source, /isPriorityFilter[\s\S]*?\["Low", "Medium", "High"\]\.includes\(note\.priority\) \? note\.priority : "Medium"\) === filter[\s\S]*?: getNoteWorkflowStatus\(note, plannerStates\.get\(note\.id\)\) === filter/u);
-  assert.match(source, /return statusFiltered[\s\S]*?rank: rankSearchMatch\([\s\S]*?\["Low", "Medium", "High"\]\.includes\(note\.priority\) \? note\.priority : "Medium"/u);
+test("offers status filters and the two creation actions in the toolbar without note priorities", () => {
+  assert.match(source, /<option value="Open">Open<\/option>[\s\S]*?<option value="Resolved">Resolved<\/option>/u);
+  assert.doesNotMatch(source, /priority/iu);
+  assert.match(source, /visibleNotes\.filter\(note => getNoteWorkflowStatus\(note, plannerStates\.get\(note\.id\)\) === filter/u);
   assert.match(source, /setNotesPage\(1\);\s*\}, \[filter, notesSearchQuery\]\);/u);
+  const header = source.slice(source.indexOf('className="notes-list-header"'), source.indexOf("<NoteFolders"));
+  assert.equal(header.match(/className="primary-btn notes-add-btn"/gu)?.length, 2);
+  assert.match(header, /Add note[\s\S]*?New folder/u);
+});
+
+test("folders occupy one horizontally scrollable row", () => {
+  const css = readFileSync(new URL("../components/NoteFolders.css", import.meta.url), "utf8");
+  assert.match(css, /\.note-folder-grid\s*\{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/u);
+  assert.match(css, /\.note-folder-tile\s*\{[^}]*flex: 0 0 /u);
 });
 
 test("places the Notes header near its sticky position at first render", () => {

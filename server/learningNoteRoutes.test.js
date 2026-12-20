@@ -111,7 +111,7 @@ test("shared notes are editable personal copies scoped to the receiving profile"
   assert.equal(copy.topic, "Revision notes");
   assert.equal(copy.details, "First paragraph.\nSecond paragraph.\nPush\nPop");
   assert.equal(copy.status, "Open");
-  assert.equal(copy.priority, "Medium");
+  assert.equal(copy.priority, undefined);
   assert.equal(copy.planned, undefined);
   assert.ok(!JSON.stringify(copy).includes(share._id));
   assert.equal(await savedNoteId(db, owner, share._id), copy.id);
@@ -228,7 +228,7 @@ test("a selection becomes a plain editable note with its exact text, independent
   assert.equal(note.topic, "AVL Trees");
   assert.equal(note.details, text);
   assert.equal(note.status, "Open");
-  assert.equal(note.priority, "Medium");
+  assert.equal(note.priority, undefined);
   assert.deepEqual(note.detailsRich, []);
   assert.equal(note.sourceKey, "selection:first");
 

@@ -118,7 +118,6 @@ export function registerLearningNoteRoutes(app, {
         detailsRich: [],
         leftTopics: [],
         status: "Open",
-        priority: "Medium",
         createdAt: new Date().toISOString(),
         sourceKey: `selection:${requestId}`,
         ...(folderId && { folderId }),

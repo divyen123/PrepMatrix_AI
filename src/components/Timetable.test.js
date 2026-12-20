@@ -49,6 +49,9 @@ test("requires a subject before enabling schedule generation", async () => {
 
     assert.doesNotMatch(configuredMarkup, /Add a subject first|>Add subject/u);
     assert.match(configuredMarkup, /Exam date|Exam strategy/u);
+    assert.match(configuredMarkup, /Subjects to include/u);
+    assert.match(configuredMarkup, /type="checkbox" checked=""\/><span>Maths<\/span>/u);
+    assert.match(configuredMarkup, /1 of 1 selected/u);
     assert.match(configuredMarkup, /No timetable generated yet/u);
     assert.doesNotMatch(findGenerateButton(configuredMarkup), /disabled=/u);
     const importedMarkup = renderToStaticMarkup(React.createElement(Timetable, {

@@ -19,7 +19,7 @@ export function noteParticipant(share, { userId, academicProfileId }) {
   return null;
 }
 
-// Personal metadata such as priority, planner links and completion is never synced.
+// Personal metadata such as folders, planner links and completion is never synced.
 export function sharedNoteContent(share, role) {
   const partner = role === "owner" ? share.invites[0].name : share.ownerName;
   return {
@@ -139,12 +139,11 @@ export async function saveNoteBoard(db, profile, incoming, removedIds) {
 
 // Keep both saved copies usable even after the link disappears. Never insert a
 // deleted note, or write to an original note supplied by the client.
-export async function updateSavedCopies(db, share, changedBy, priority) {
+export async function updateSavedCopies(db, share) {
   const participants = [["owner", share.userId, share.academicProfileId]];
   if (share.editorProfileId) participants.push(["editor", share.invites[0].id, share.editorProfileId]);
   await Promise.all(participants.map(([role, userId, academicProfileId]) => {
     const fields = sharedNoteContent(share, role);
-    if (changedBy === role) fields.priority = priority;
     fields.updatedAt = share.updatedAt.toISOString();
     return db.collection("notes").updateOne({
       userId, academicProfileId,
@@ -175,7 +174,6 @@ export async function saveSharedNote(db, { userId, academicProfileId }, share, r
     details,
     detailsRich: [],
     leftTopics: [],
-    priority: "Medium",
     status: "Open",
     createdAt: new Date().toISOString(),
     sourceKey: noteSourceKey(share._id),

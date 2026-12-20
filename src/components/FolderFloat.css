@@ -205,30 +205,31 @@
   cursor: pointer;
   outline: none;
   opacity: 0;
-  transform: translate(-50%, 44px) scale(0.6);
+  /* The app's generic button hover must never move a preview off the pointer. */
+  transform: translate(-50%, 44px) scale(0.6) !important;
   transform-origin: 50% 50%;
   pointer-events: none;
   -webkit-tap-highlight-color: transparent;
   transition:
     transform var(--ff-close) var(--ff-ease-out) calc((var(--ff-n) - 1 - var(--i)) * var(--ff-stagger) * 0.5),
     opacity 160ms ease calc((var(--ff-n) - 1 - var(--i)) * var(--ff-stagger) * 0.5 + var(--ff-close) * 0.45),
-    scale 160ms var(--ff-ease-out);
+    scale 160ms var(--ff-ease-out) !important;
 }
 
 .folder-float[data-open] .folder-float__item {
   opacity: 1;
-  transform: translate(calc(-50% + var(--x)), var(--y)) rotate(var(--r)) scale(1);
+  transform: translate(calc(-50% + var(--x)), var(--y)) rotate(var(--r)) scale(1) !important;
   pointer-events: auto;
   transition:
     transform var(--ff-open) var(--ff-spring) calc(var(--i) * var(--ff-stagger)),
     opacity 160ms ease calc(var(--i) * var(--ff-stagger)),
-    scale 160ms var(--ff-ease-out);
+    scale 160ms var(--ff-ease-out) !important;
 }
 
 .folder-float[data-live] .folder-float__item {
   cursor: grab;
   touch-action: none;
-  transition: scale 160ms var(--ff-ease-out);
+  transition: scale 160ms var(--ff-ease-out) !important;
 }
 
 .folder-float__item[data-drag] {
@@ -301,11 +302,11 @@
   }
 
   .folder-float__item {
-    transition: opacity 200ms ease;
+    transition: opacity 200ms ease !important;
   }
 
   .folder-float[data-open] .folder-float__item {
-    transition: opacity 200ms ease calc(var(--i) * var(--ff-stagger));
+    transition: opacity 200ms ease calc(var(--i) * var(--ff-stagger)) !important;
   }
 
   .folder-float__item[data-pop],

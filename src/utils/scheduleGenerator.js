@@ -1,6 +1,7 @@
 import {
   getSubjectStudyUnitRecords,
   normalizeStudyPreferences,
+  normalizeSubjectNames,
 } from "./subjectPlanning.js";
 import { addDaysToDateKey, toLocalDateKey } from "./scheduleDates.js";
 
@@ -52,17 +53,17 @@ function getConfiguredTimeLabel(preferences, sessionIndex) {
   return `${baseLabel} · ${preferences.sessionMinutes} min`;
 }
 
-function getGoalLabel(unit, studyGoal) {
-  if (studyGoal === "practice") return `${unit} · Practice`;
-  if (studyGoal === "revision") return `${unit} · Revision`;
-  return unit;
+function subjectTaskTitle(name, label, studyGoal) {
+  const title = `${name} - ${label}`;
+  if (studyGoal === "practice") return `${title} · Practice`;
+  if (studyGoal === "revision") return `${title} · Revision`;
+  return title;
 }
 
 export function createSubjectScheduleTask(subject = {}, unit = {}, sessionIndex = 0) {
   const name = String(subject?.name || "").trim();
   const preferences = normalizeStudyPreferences(subject?.preferences || subject?.studyPreferences);
   const label = String(unit?.label || "").trim();
-  const displayUnit = getGoalLabel(label, preferences.studyGoal);
 
   return {
     durationMinutes: preferences.sessionMinutes,
@@ -71,7 +72,7 @@ export function createSubjectScheduleTask(subject = {}, unit = {}, sessionIndex 
     subjectName: name,
     time: getConfiguredTimeLabel(preferences, sessionIndex),
     topic: label,
-    task: `${name} - ${displayUnit}`,
+    task: subjectTaskTitle(name, label, preferences.studyGoal),
     unitIndex: unit.unitIndex,
     unitKey: unit.unitKey,
     unitType: unit.unitType,
@@ -101,14 +102,36 @@ function buildWeightedRotation(configuredSubjects, planMode, priority) {
   return rotation;
 }
 
+const subjectKey = name => String(name || "").trim().toLocaleLowerCase();
+
+function filterBacklog(backlog, subjects, excluded) {
+  if (!excluded.size) return [...backlog];
+  // Older schedules only identify the subject in "Subject - Chapter" text.
+  // Match the longest name first in case a subject itself contains " - ".
+  const names = subjects.map(subject => subjectKey(subject?.name)).filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  return backlog.filter(task => {
+    const name = subjectKey(task?.subjectName);
+    if (name) return !excluded.has(name);
+    if ((task?.source && task.source !== "subject") || task?.sourceNoteId || task?.sourceLearningProjectId) return true;
+    const title = subjectKey(task?.task ?? task);
+    const match = names.find(key => title.startsWith(key + " - "));
+    return !excluded.has(match);
+  });
+}
+
 export function generateSchedule(subjects, days, backlog = [], options = {}) {
   if (!subjects.length || days < 1) return [];
 
+  const excludedNames = normalizeSubjectNames(options.excludedSubjectNames);
+  const excluded = new Set(excludedNames.map(subjectKey));
+  backlog = filterBacklog(backlog, subjects, excluded);
+  const carriedTasks = new Set(backlog.map(task => task?.task ?? task));
   const priority = { hard: 3, medium: 2, easy: 1 };
   const mode = options.planMode || "balanced";
   const startDate = toLocalDateKey(options.startDate);
   const restInterval = mode === "revision-heavy" ? 4 : mode === "rapid" ? 0 : 5;
-  const sorted = [...subjects].sort(
+  const sorted = subjects.filter(subject => !excluded.has(subjectKey(subject?.name))).sort(
     (left, right) => priority[right.difficulty] - priority[left.difficulty],
   );
   const configuredSubjects = sorted.map((subject, index) => {
@@ -132,7 +155,10 @@ export function generateSchedule(subjects, days, backlog = [], options = {}) {
 
   configuredSubjects.forEach((subject) => {
     subjectDetails[subject.key] = subject;
-    subjectQueues[subject.key] = subject.units.map((unit) => ({ ...unit }));
+    // A pending chapter is already scheduled by the backlog. Keep its state
+    // and avoid scheduling a second copy when generating a new timetable.
+    subjectQueues[subject.key] = subject.units.filter(unit =>
+      !carriedTasks.has(subjectTaskTitle(subject.name, unit.label, subject.preferences.studyGoal)));
   });
 
   const subjectRotation = buildWeightedRotation(configuredSubjects, mode, priority);
@@ -209,5 +235,6 @@ export function generateSchedule(subjects, days, backlog = [], options = {}) {
     });
   }
 
+  if (schedule.length && excludedNames.length) schedule[0].excludedSubjectNames = excludedNames;
   return schedule;
 }

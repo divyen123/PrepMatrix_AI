@@ -20,7 +20,7 @@ import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import { normalizeResumeDraft } from "../utils/resumeBuilder";
 import { analyzeSkillGap } from "../utils/skillGapAnalysis";
 import { analyzeResumeEligibility } from "../utils/resumeEligibilityAnalysis";
-import { formatResumeReviewNote, getResumeReviewPriority } from "../utils/resumeReviewNotes";
+import { formatResumeReviewNote } from "../utils/resumeReviewNotes";
 import CometDial from "./CometDial";
 import "./ResumeAnalyzerDialog.css";
 
@@ -348,14 +348,12 @@ export default function ResumeAnalyzerDialog({
     const targetRole = results.targetRole || results.roleNames?.[0] || "Target role";
     const noteTopic = `Resume Review: ${targetRole}`.slice(0, 120);
     const noteDetails = formatResumeReviewNote(results, findings);
-    const notePriority = getResumeReviewPriority(findings);
     const timestamp = new Date().toISOString();
     const noteCandidate = {
       id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `note-${Date.now()}`,
       topic: noteTopic,
       leftTopics: [],
       details: noteDetails,
-      priority: notePriority,
       status: "Open",
       source: "resume-analyzer",
       createdAt: timestamp,

@@ -7,13 +7,13 @@ const styles = readFileSync(new URL("./NotesPage.css", import.meta.url), "utf8")
 const toolbar = readFileSync(new URL("../components/NoteFormattingToolbar.jsx", import.meta.url), "utf8");
 const tooltipStyles = readFileSync(new URL("../components/WarmTooltip.css", import.meta.url), "utf8");
 
-test("Add Note keeps only its title and a compact priority, formatting, Save row", () => {
+test("Add Note keeps only its title and a compact formatting and save row", () => {
   const capture = page.slice(page.indexOf("{isCaptureOpen && createPortal("));
   assert.doesNotMatch(capture, /<span className="section-tag">Capture<\/span>/u);
   assert.doesNotMatch(capture, /Save doubts, questions, and revision reminders before they disappear/u);
   assert.match(capture, /<NoteRichTextEditor[\s\S]*?<NoteFormattingToolbar editorRef=\{noteCaptureDetailsRef\} \/>/u);
   assert.match(capture, /className="primary-btn notes-capture-save" type="submit">Save<\/button>/u);
-  assert.match(styles, /\.notes-modal-card \.notes-form-row\s*\{\s*grid-template-columns: minmax\(104px, 124px\) minmax\(0, 1fr\) 70px;/u);
+  assert.match(styles, /\.notes-modal-card \.notes-form-row\s*\{\s*grid-template-columns: minmax\(0, 1fr\) 70px;/u);
   assert.match(tooltipStyles, /\.warm-tooltip\s*\{[\s\S]*?z-index: 13000;/u);
 });
 

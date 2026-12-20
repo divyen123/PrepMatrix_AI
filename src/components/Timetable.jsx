@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
@@ -16,6 +16,7 @@ import PlannerScheduleReorderDialog from "./PlannerScheduleReorderDialog";
 import api from "../utils/apiClient";
 import { createAiIdempotencyKey, getAiRequestErrorMessage } from "../utils/aiQuota";
 import { generateSchedule } from "../utils/scheduleGenerator";
+import { normalizeSubjectNames } from "../utils/subjectPlanning";
 import {
   PLANNER_SCHEDULE_REORDER_MODES,
   reorderPlannerSchedule,
@@ -253,6 +254,15 @@ function Timetable({
 }) {
   const [examDate, setExamDate] = useState("");
   const [planMode, setPlanMode] = useState("balanced");
+  const [draftExclusions, setDraftExclusions] = useState(null);
+  const subjectNames = useMemo(() => normalizeSubjectNames(subjects), [subjects]);
+  const savedExclusions = schedule[0]?.excludedSubjectNames;
+  const exclusions = useMemo(() => {
+    const names = draftExclusions ?? normalizeSubjectNames(savedExclusions);
+    const excluded = new Set(names.map(name => name.toLocaleLowerCase()));
+    return subjectNames.filter(name => excluded.has(name.toLocaleLowerCase()));
+  }, [draftExclusions, savedExclusions, subjectNames]);
+  const includedCount = subjectNames.length - exclusions.length;
   const [loading, setLoading] = useState(false);
   const [previousSchedule, setPreviousSchedule] = useState(null);
   const [lastAction, setLastAction] = useState(null); // "rebalance" | "backlog"
@@ -542,7 +552,7 @@ function Timetable({
     schedule.forEach((day) => {
       day.tasks?.forEach((task) => {
         if (isPlannerTaskPending(task, completed)) {
-          backlog.push({ ...task });
+          backlog.push(task);
         }
       });
     });
@@ -555,8 +565,8 @@ function Timetable({
       requestParentAccess();
       return;
     }
-    if (!examDate || subjects.length === 0) {
-      toast.error("Add at least one subject and select an exam date.", {
+    if (!examDate || !includedCount) {
+      toast.error("Choose at least one subject and an exam date.", {
         toastId: "planner-missing-inputs",
       });
       return;
@@ -584,12 +594,19 @@ function Timetable({
 
       const backlog = getBacklogTasks();
       const result = generateSchedule(subjects, days, backlog, {
+        excludedSubjectNames: exclusions,
         planMode,
         startDate,
       });
-      if (result.length) result[0] = { ...result[0], momentumToken: crypto.randomUUID() };
+      if (!result.length) {
+        setLoading(false);
+        toast.error("Add chapters or topics to a selected subject before generating a schedule.");
+        return;
+      }
+      result[0] = { ...result[0], momentumToken: crypto.randomUUID() };
 
       setUnlockQuizTarget(null);
+      setDraftExclusions(null);
       setSchedule(result);
       setScheduleStartDate?.(startDate);
       setLoading(false);
@@ -605,7 +622,9 @@ function Timetable({
   }, [
     canManageSchedule,
     examDate,
+    exclusions,
     getBacklogTasks,
+    includedCount,
     planMode,
     requestParentAccess,
     setSchedule,
@@ -815,6 +834,7 @@ function Timetable({
     setCompleted(clearedState.completed);
     setScheduleStartDate?.(clearedState.scheduleStartDate);
     setExamDate("");
+    setDraftExclusions(null);
     setPreviousSchedule(null);
     setLastAction(null);
     setShowGenerateForm(true);
@@ -1100,15 +1120,34 @@ function Timetable({
             </div>
           ) : (
           <>
+            <fieldset className="planner-subject-picker" disabled={loading}>
+              <legend>Subjects to include</legend>
+              <div className="planner-subject-summary">
+                <span aria-live="polite">{includedCount ? `${includedCount} of ${subjectNames.length} selected` : "Select at least one subject"}</span>
+                <button type="button" onClick={() => setDraftExclusions(exclusions.length ? [] : subjectNames)}>
+                  {exclusions.length ? "Select all" : "Clear all"}
+                </button>
+              </div>
+              <div className="planner-subject-options">
+                {subjectNames.map(name => (
+                  <label key={name}>
+                    <input type="checkbox" checked={!exclusions.includes(name)}
+                      onChange={event => setDraftExclusions(event.target.checked
+                        ? exclusions.filter(item => item !== name) : [...exclusions, name])} />
+                    <span>{name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="form-grid planner-target-grid">
               <label className="field-stack compact-field">
                 Exam date
-                <input onChange={(event) => setExamDate(event.target.value)} type="date" value={examDate} />
+                <input disabled={loading} onChange={(event) => setExamDate(event.target.value)} type="date" value={examDate} />
               </label>
 
               <label className="field-stack compact-field">
                 Exam strategy
-                <select onChange={(event) => setPlanMode(event.target.value)} value={planMode}>
+                <select disabled={loading} onChange={(event) => setPlanMode(event.target.value)} value={planMode}>
                   <option value="balanced">Balanced coverage</option>
                   <option value="high-priority">High priority first</option>
                   <option value="revision-heavy">Revision-heavy</option>
@@ -1118,7 +1157,7 @@ function Timetable({
             </div>
 
             <div className="timetable-actions">
-              <button className="action-btn" disabled={loading || subjects.length === 0} onClick={generate} type="button">
+              <button className="action-btn" disabled={loading || !includedCount} onClick={generate} type="button">
                 {loading ? (
                   <span className="spinner" />
                 ) : (
@@ -1131,7 +1170,11 @@ function Timetable({
               {schedule.length > 0 && (
                 <button
                   className="secondary-btn action-btn"
-                  onClick={() => setShowGenerateForm(false)}
+                  disabled={loading}
+                  onClick={() => {
+                    setDraftExclusions(null);
+                    setShowGenerateForm(false);
+                  }}
                   type="button"
                 >
                   Cancel

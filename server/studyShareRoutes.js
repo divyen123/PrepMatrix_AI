@@ -168,7 +168,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
     const title = text(body.title);
     const details = text(body.details, 30000);
     if (!title || !details || body.title.trim().length > 180 || body.details.trim().length > 30000
-      || !["High", "Medium", "Low"].includes(body.priority) || !Number.isSafeInteger(body.revision)) {
+      || !Number.isSafeInteger(body.revision)) {
       return failure(res, "Enter a title of up to 180 characters and details of up to 30,000 characters.");
     }
     const result = await withAcademicProfileWriteFence(db, req, async () => {
@@ -185,7 +185,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
         if (!current || studyRole(current, owner) !== role) return null;
         return { conflict: true, content: sharedNoteContent(current, role) };
       }
-      await updateSavedCopies(db, updated, role, body.priority);
+      await updateSavedCopies(db, updated);
       return { content: sharedNoteContent(updated, role) };
     });
     if (!result) return missing(res);

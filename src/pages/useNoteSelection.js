@@ -33,7 +33,7 @@ export function useNoteSelection(cardRefs, onMove) {
 
   const onPointerDown = event => {
     if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch"
-      || event.target.closest("button, input, select, a, .note-card-actions")) return;
+      || event.target.closest("button, input, select, a")) return;
     cancelDrag.current?.();
     const board = event.currentTarget;
     const card = event.target.closest(".note-card");
@@ -65,6 +65,16 @@ export function useNoteSelection(cardRefs, onMove) {
       frame = 0;
       const next = measure();
       setDrag(next);
+      // Reveal offscreen folders when dragging a note to the end of the row.
+      const row = origin != null && document.elementFromPoint(x, y)?.closest(".note-folder-grid");
+      if (row && row.scrollWidth > row.clientWidth && y >= row.firstElementChild.getBoundingClientRect().top) {
+        const { left, right } = row.getBoundingClientRect();
+        const dx = x < left + 32 ? -10 : x > right - 32 ? 10 : 0;
+        const previous = row.scrollLeft;
+        row.scrollLeft += dx;
+        if (previous !== row.scrollLeft) frame = requestAnimationFrame(draw);
+        return;
+      }
       if (next.destination !== undefined) return;
       const dy = y < 56 ? -14 : y > window.innerHeight - 56 ? 14 : 0;
       if (!dy) return;
