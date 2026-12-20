@@ -5267,6 +5267,16 @@ test("applies placement history operations to the latest hidden workspace snapsh
   assert.equal("careerHistoryMutation" in concurrentSave.body.notebook, false);
   assert.equal("careerHistoryMutation" in harness.placementWorkspace, false);
 
+  const renamed = await harness.patchNotebook({
+    historyRename: { kind: "placement", id: firstEntry.id, title: "  Array   revision  " },
+  }, { id: staleWorkspace.id });
+  assert.equal(renamed.statusCode, 200);
+  const [unchanged, changed] = renamed.body.notebook.careerPreparation.history;
+  assert.equal(unchanged.displayTitle, undefined);
+  assert.equal(changed.displayTitle, "Array revision");
+  assert.equal(changed.analysis.targetRole, firstAnalysis.targetRole);
+  assert.equal(renamed.body.notebook.title, staleWorkspace.title);
+
   const pinned = await harness.patchNotebook(staleSnapshotWith(firstEntry, {
     action: "pin",
     id: firstEntry.id,
@@ -5274,6 +5284,7 @@ test("applies placement history operations to the latest hidden workspace snapsh
   }));
   assert.equal(pinned.statusCode, 200);
   assert.equal(pinned.body.notebook.careerPreparation.history.length, 2);
+  assert.equal(pinned.body.notebook.careerPreparation.history.find(entry => entry.id === firstEntry.id).displayTitle, "Array revision");
   assert.equal(
     pinned.body.notebook.careerPreparation.history.find((entry) => entry.id === firstEntry.id)?.pinned,
     true,
@@ -5673,6 +5684,26 @@ test("rejects nonmedical profiles and personal medical advice before quota, data
   assert.equal(patientIdentifier.aiQuota.calls.lookup.length, 0);
   assert.equal(patientIdentifier.aiQuota.calls.reserve.length, 0);
   assert.equal(adviceFetchCalls, 0);
+});
+
+test("renaming a medical guide preserves its training focus and survives a stale pin", async () => {
+  const harness = createCareerRouteHarness({ fetchImpl: async () => geminiNotebookResponse(validMedicalTrainingAnalysis()) });
+  const generated = await harness.analyzeMedicalCustom();
+  const id = generated.body.notebook.id;
+  const analysis = validMedicalTrainingAnalysis();
+  const entry = { id: "med-1", analysis, generatedAt: new Date().toISOString() };
+  const initial = await harness.patchNotebook({ medicalTraining: { history: [entry] } }, { id });
+  assert.equal(initial.statusCode, 200);
+  const rename = (title, key = entry.id) => harness.patchNotebook({ historyRename: { kind: "medical", id: key, title } }, { id });
+  assert.equal((await rename(" ")).statusCode, 400);
+  assert.equal((await rename("Updated", "missing")).statusCode, 404);
+  const renamed = await rename("Revision set");
+  assert.equal(renamed.statusCode, 200);
+  assert.equal(renamed.body.notebook.medicalTraining.history[0].displayTitle, "Revision set");
+  assert.equal(renamed.body.notebook.medicalTraining.history[0].analysis.trainingTitle, analysis.trainingTitle);
+  const pinned = await harness.patchNotebook({ medicalTraining: { history: [{ ...entry, pinned: true }] } }, { id });
+  assert.equal(pinned.body.notebook.medicalTraining.history[0].displayTitle, "Revision set");
+  assert.equal(pinned.body.notebook.medicalTraining.history[0].pinned, true);
 });
 
 test("rejects unsafe client-supplied Medical training before notebook persistence", async () => {

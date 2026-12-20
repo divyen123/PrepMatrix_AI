@@ -147,7 +147,7 @@ body.has-bg-image .placement-library .placement-library-filter select { backgrou
 .placement-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); align-items: stretch; gap: 1rem; }
 .placement-library-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface); transition: border-color 180ms ease, background-color 180ms ease; }
 .placement-library-card:hover, .placement-library-card.is-pinned { border-color: color-mix(in srgb, var(--accent) 48%, var(--border)); }
-body .placement-library.placement-library .placement-library-card-open { display: flex; flex-direction: column; align-items: stretch; gap: .7rem; width: 100%; min-height: 12rem; padding: 1.15rem 1.2rem .9rem; text-align: left; border: 0 !important; border-radius: 0; }
+body .placement-library.placement-library .placement-library-card-open { display: flex; flex-direction: column; align-items: stretch; gap: .7rem; width: 100%; height: 100%; min-height: 12rem; padding: 1.15rem 1.2rem .9rem; text-align: left; border: 0 !important; border-radius: 0; }
 .placement-library-card-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .25rem; }
 .placement-library-symbol { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border)); border-radius: .85rem; color: var(--accent); background: var(--accent-soft); }
 .placement-library-topic-count { font-size: .83rem; color: var(--text-muted); }
@@ -156,14 +156,6 @@ body .placement-library.placement-library .placement-library-card-open { display
 .placement-library-source { margin-top: auto; display: flex; align-items: center; gap: .4rem; font-size: .78rem; line-height: 1.4; color: var(--text-muted); }
 .placement-library-source > svg { flex-shrink: 0; }
 .placement-library-source > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.placement-library-card footer { min-height: 3.1rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .35rem 1.1rem .65rem; }
-.placement-library-card time { font-size: .78rem; color: var(--text-muted); }
-.placement-library-card-actions { display: inline-flex; align-items: center; gap: .2rem; }
-body .placement-library.placement-library .placement-library-card footer .placement-library-icon { width: 2.05rem; height: 2.05rem; background: transparent !important; border-color: transparent !important; }
-body .placement-library.placement-library .placement-library-card footer .placement-library-icon:hover:not(:disabled), body .placement-library.placement-library .placement-library-card footer .placement-library-icon.is-active { background: var(--accent-soft) !important; border-color: color-mix(in srgb, var(--accent) 25%, var(--border)) !important; }
-body .placement-library.placement-library .placement-library-card footer .is-delete:hover:not(:disabled), body .placement-library.placement-library .placement-library-card footer .is-cancel:hover:not(:disabled) { background: color-mix(in srgb, #ef4444 9%, var(--surface-muted)) !important; border-color: color-mix(in srgb, #ef4444 25%, var(--border)) !important; }
-body .placement-library.placement-library .placement-library-card footer .is-confirm, body .placement-library.placement-library .placement-library-card footer .is-confirm:hover:not(:disabled) { color: color-mix(in srgb, #22c55e 68%, var(--text)) !important; background: color-mix(in srgb, #22c55e 10%, var(--surface-strong)) !important; border-color: color-mix(in srgb, #22c55e 30%, var(--border)) !important; }
-
 .placement-library-empty { min-height: max(16rem, calc(100dvh - 16rem)); display: flex; justify-content: center; align-items: center; gap: .7rem; padding: 2rem 1rem; color: var(--text-muted); font-size: 1.05rem; text-align: center; background: transparent; border: 0; }
 .placement-library-empty--filtered { flex-direction: column; min-height: 16rem; }
 body .placement-library.placement-library .placement-library-empty button { color: var(--accent) !important; font-size: .9rem; text-decoration: underline; text-underline-offset: .2rem; }

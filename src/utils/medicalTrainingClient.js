@@ -126,7 +126,7 @@ export function getSavedMedicalTrainingNotes(notebooks = []) {
       notebook,
       notebookId: notebook.id,
       pinned: entry.pinned === true,
-      title: cleanText(analysis.trainingTitle, 180) || "Medical training",
+      title: cleanText(entry.displayTitle || analysis.trainingTitle, 180) || "Medical training",
       topicCount: analysis.modules.length,
       updatedAt: entry.generatedAt || notebook.updatedAt || notebook.createdAt || "",
     }];

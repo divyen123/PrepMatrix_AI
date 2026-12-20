@@ -1,19 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion as Motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, ListFilter, LoaderCircle, Pin, PinOff, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookOpen, BriefcaseBusiness, Check, ListFilter, LoaderCircle, Pin, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { placementLibraryShortcut, visiblePlacementLibraryEntries } from "./placementLibraryModel.js";
+import PreparationCard from "./PreparationCard";
 import "./PlacementLibrary.css";
-
-function savedDate(preparation) {
-  const date = new Date(preparation.generatedAt || preparation.updatedAt || "");
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date)
-    : "";
-}
 
 export default function PlacementLibrary({
   preparations = [], loading = false, error = "", onRetry, onOpen, onNew,
-  onDelete, onDeleteAll, onPin, busy = false, onBack, shortcutsEnabled = true,
+  onDelete, onDeleteAll, onPin, onRename, busy = false, onBack, shortcutsEnabled = true,
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -89,15 +83,17 @@ export default function PlacementLibrary({
   }, [filterOpen]);
 
   const runAction = async (key, callback, deleting = false) => {
-    if (locked || actionLock.current || !callback) return;
+    if (locked || actionLock.current || !callback) return false;
     actionLock.current = true;
     setAction(key);
     setActionError("");
     try {
       const result = await callback();
       if (deleting && result !== false) setPendingDelete("");
+      return result;
     } catch (caught) {
       setActionError(caught?.message || `Could not ${deleting ? "delete" : "update"} the preparation. Please try again.`);
+      return false;
     } finally {
       actionLock.current = false;
       setAction("");
@@ -145,24 +141,21 @@ export default function PlacementLibrary({
         <Motion.div className="placement-library-grid" id={listId} layout={!reducedMotion}>
           <AnimatePresence initial={false}>
             {entries.map(({ preparation, key, title, topics, source }) => {
-              const deleteKey = `delete:${key}`;
-              const pinKey = `pin:${key}`;
               const topicCount = topics.length || Math.max(0, Number(preparation.topicCount) || 0);
-              return <Motion.article className={`placement-library-card${preparation.pinned ? " is-pinned" : ""}`} key={key} layout={!reducedMotion} initial={{ opacity: 0, y: reducedMotion ? 0 : 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reducedMotion ? 0 : -8 }} transition={transition}>
+              return <PreparationCard title={title} pinned={preparation.pinned} locked={locked}
+                onRename={onRename && (name => runAction("rename:" + key, () => onRename(preparation, name)))}
+                onPin={onPin && (() => runAction("pin:" + key, () => onPin(preparation)))}
+                onDelete={onDelete && (() => runAction("delete:" + key, () => onDelete(preparation)))}
+                className={`placement-library-card${preparation.pinned ? " is-pinned" : ""}`} key={key} layout={!reducedMotion} initial={{ opacity: 0, y: reducedMotion ? 0 : 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reducedMotion ? 0 : -8 }} transition={transition}>
                 <button className="placement-library-card-open" type="button" aria-label={`Open ${title}, ${topicCount} ${topicCount === 1 ? "topic" : "topics"}`} disabled={locked} onClick={() => onOpen?.(preparation)}>
-                  <div className="placement-library-card-top"><span className="placement-library-symbol"><BriefcaseBusiness size={22} aria-hidden="true" /></span><span className="placement-library-topic-count">{topicCount} {topicCount === 1 ? "topic" : "topics"}</span></div>
+                  <div className="placement-library-card-top"><span className="placement-library-symbol"><BriefcaseBusiness size={22} aria-hidden="true" /></span>
+                    {preparation.pinned && <Pin className="preparation-pinned" aria-label="Pinned" fill="currentColor" size={14} />}
+                    <span className="placement-library-topic-count">{topicCount} {topicCount === 1 ? "topic" : "topics"}</span></div>
                   <h3>{title}</h3>
                   {topics.length > 0 && <span className="placement-library-topic-preview">{topics.join(" · ")}</span>}
                   {source.type === "notebook" && <span className="placement-library-source"><BookOpen size={14} aria-hidden="true" /><span>{source.label}</span></span>}
                 </button>
-                <footer>
-                  <time dateTime={preparation.generatedAt || preparation.updatedAt || undefined}>{savedDate(preparation)}</time>
-                  <div className="placement-library-card-actions">
-                    {onPin && <button className={`placement-library-icon${preparation.pinned ? " is-active" : ""}`} type="button" aria-label={`${preparation.pinned ? "Unpin" : "Pin"} ${title}`} title={preparation.pinned ? "Unpin preparation" : "Pin preparation"} aria-pressed={preparation.pinned === true} disabled={locked} onClick={() => runAction(pinKey, () => onPin(preparation))}>{action === pinKey ? <LoaderCircle size={16} className="is-spinning" aria-hidden="true" /> : preparation.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}</button>}
-                    {onDelete && <AnimatePresence initial={false} mode="wait">{pendingDelete === deleteKey ? <Motion.div key="confirm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{confirmation(deleteKey, () => onDelete(preparation), `deleting ${title}`)}</Motion.div> : <Motion.button key="delete" className="placement-library-icon is-delete" type="button" aria-label={`Delete ${title}`} title="Delete preparation" disabled={locked} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} onClick={() => { setFilterOpen(false); setPendingDelete(deleteKey); }}><Trash2 size={16} aria-hidden="true" /></Motion.button>}</AnimatePresence>}
-                  </div>
-                </footer>
-              </Motion.article>;
+              </PreparationCard>;
             })}
           </AnimatePresence>
         </Motion.div>

@@ -2004,7 +2004,7 @@ app.get("/api/notes", requireAuth(async (req, res) => {
   const db = await getDb();
   const profile = academicProfileFilter(req);
   const doc = await db.collection("notes").findOne(profile);
-  res.json({ notes: await refreshSharedNotes(db, profile, doc?.notes || []) });
+  res.json({ notes: await refreshSharedNotes(db, profile, doc?.notes || []), folders: doc?.folders || [] });
 }));
 
 app.put("/api/notes", requireAuth(async (req, res) => {

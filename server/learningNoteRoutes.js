@@ -1,10 +1,48 @@
 import { randomUUID } from "node:crypto";
 import { normalizeLearningTopicNote } from "../src/utils/learningNoteIntegration.js";
 import {
+  academicProfileFilter,
   getRequestAcademicProfileId,
   withAcademicProfileWriteFence,
 } from "./profileDataScope.js";
 import { appendNoteOnce } from "./noteStorage.js";
+
+async function readFolders(collection, profile) {
+  const board = await collection.findOne(profile, { projection: { folders: 1 } });
+  return board?.folders || [];
+}
+
+// The profile fence serializes changes to folder names and membership. Never
+// replace the notes array when changing a folder (shared copies can be edited).
+async function changeFolder(collection, profile, { id, name, remove }) {
+  const current = await readFolders(collection, profile);
+  if (id && !current.some(folder => folder.id === id)) {
+    throw Object.assign(new Error("This folder no longer exists."), { status: 404 });
+  }
+  const updatedAt = new Date();
+  if (remove) {
+    const folders = current.filter(folder => folder.id !== id);
+    await collection.updateOne(profile, {
+      $set: { folders, updatedAt },
+      $unset: { "notes.$[filed].folderId": "" },
+    }, { arrayFilters: [{ "filed.folderId": id }] });
+    return folders;
+  }
+  const title = typeof name === "string" ? name.trim().replace(/\s+/gu, " ") : "";
+  if (!title || title.length > 80) {
+    throw Object.assign(new Error("Enter a folder name between 1 and 80 characters."), { status: 400 });
+  }
+  if (current.some(folder => folder.id !== id && folder.name.toLowerCase() === title.toLowerCase())) {
+    throw Object.assign(new Error("A folder with this name already exists."), { status: 409 });
+  }
+  const folders = id
+    ? current.map(folder => folder.id === id ? { ...folder, name: title } : folder)
+    : [...current, { id: randomUUID(), name: title }];
+  await collection.updateOne(profile, {
+    $set: { folders, updatedAt }, $setOnInsert: { ...profile, notes: [] },
+  }, { upsert: true });
+  return folders;
+}
 
 function selectionTitle(text) {
   const firstLine = text.trim().split(/[\r\n]/u, 1)[0].replace(/\s+/gu, " ");
@@ -32,8 +70,34 @@ export function registerLearningNoteRoutes(app, {
   withProfileWriteFence = withAcademicProfileWriteFence,
   requireAuth,
 }) {
+  // The selection toolbar only needs folder names, even on large boards.
+  app.get("/api/notes/folders", requireAuth(async (req, res) => {
+    const db = await getDb();
+    res.json({ folders: await readFolders(db.collection("notes"), academicProfileFilter(req)) });
+  }));
+
+  const updateFolder = requireAuth(async (req, res) => {
+    try {
+      const db = await getDb();
+      const folders = await withProfileWriteFence(db, req, () =>
+        changeFolder(db.collection("notes"), academicProfileFilter(req), {
+          id: req.params.id, name: req.body?.name, remove: req.method === "DELETE",
+        }),
+      );
+      return res.status(req.method === "POST" ? 201 : 200).json({ folders });
+    } catch (error) {
+      return res.status(error.status || 500).json({
+        error: error.status ? error.message : "Could not update your folders. Try again.",
+        ...(error.code && { code: error.code }),
+      });
+    }
+  });
+  app.post("/api/notes/folders", updateFolder);
+  app.patch("/api/notes/folders/:id", updateFolder);
+  app.delete("/api/notes/folders/:id", updateFolder);
+
   app.post("/api/notes/selection", requireAuth(async (req, res) => {
-    const { text, requestId } = req.body || {};
+    const { text, requestId, folderId } = req.body || {};
     if (typeof text !== "string" || !text.trim()) {
       return res.status(400).json({ error: "Select some text to save to Notes." });
     }
@@ -57,10 +121,15 @@ export function registerLearningNoteRoutes(app, {
         priority: "Medium",
         createdAt: new Date().toISOString(),
         sourceKey: `selection:${requestId}`,
+        ...(folderId && { folderId }),
       };
-      const { created, note } = await withProfileWriteFence(db, req, () =>
-        appendNoteOnce(db.collection("notes"), req.user._id, academicProfileId, selection),
-      );
+      const { created, note } = await withProfileWriteFence(db, req, async () => {
+        const collection = db.collection("notes");
+        if (folderId && !(await readFolders(collection, academicProfileFilter(req))).some(f => f.id === folderId)) {
+          throw Object.assign(new Error("This folder is no longer available. Choose another destination."), { status: 404 });
+        }
+        return appendNoteOnce(collection, req.user._id, academicProfileId, selection);
+      });
       return res.status(created ? 201 : 200).json({ noteId: note.id, created });
     } catch (error) {
       return res.status(Number(error?.status) || 500).json({

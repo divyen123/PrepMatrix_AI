@@ -52,6 +52,8 @@ export function visiblePlacementLibraryEntries(preparations, { search = "", filt
       return !query || searchable.includes(query);
     })
     .sort((left, right) => {
+      const pinOrder = Number(right.preparation.pinned === true) - Number(left.preparation.pinned === true);
+      if (pinOrder) return pinOrder;
       const byDate = placementLibraryTimestamp(right.preparation) - placementLibraryTimestamp(left.preparation);
       return (sort === "oldest" ? -byDate : byDate) || left.index - right.index;
     });

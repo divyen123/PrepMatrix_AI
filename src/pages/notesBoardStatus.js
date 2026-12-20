@@ -3,6 +3,30 @@ export function getNoteWorkflowStatus(note, plannerState) {
   return note?.status === "Resolved" ? "Resolved" : "Open";
 }
 
+export function notesInView(notes, view) {
+  return notes.filter(note => {
+    if (note.archivedAt) return view === "archive";
+    if (view === "all") return true;
+    if (view === "unfiled") return !note.folderId;
+    return view === note.folderId;
+  });
+}
+
+export function resolveNotes(notes, targets, plannerStates, resolvedAt) {
+  const ids = new Set(targets.map(note => note.id));
+  const tasks = new Set();
+  let count = 0;
+  const next = notes.map(note => {
+    if (!ids.has(note.id)) return note;
+    const state = plannerStates.get(note.id);
+    if (getNoteWorkflowStatus(note, state) === "Resolved") return note;
+    if (state?.link && state.taskName) tasks.add(state.taskName);
+    count++;
+    return { ...note, status: "Resolved", resolvedAt, updatedAt: resolvedAt };
+  });
+  return { next, tasks, count };
+}
+
 export function getNotesBoardStatusCounts(notes = [], plannerStates = new Map()) {
   return notes.reduce((counts, note) => {
     const plannerState = plannerStates.get(note?.id);

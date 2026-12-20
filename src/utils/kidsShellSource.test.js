@@ -45,10 +45,11 @@ test("keeps the Notes page visible and directly usable in kids accounts", () => 
     notesPageSource,
     /state: \{ parentAccess: "planner", returnTo: "\/notes" \}/,
   );
-  assert.equal(
-    (notesPageSource.match(/!canManageSchedule && hasPlannerLinks/g) || []).length,
-    2,
-  );
+  // Single, selection and view-wide deletions share the same parent check.
+  assert.match(notesPageSource, /const deleteNotes = async \(targets\) => \{[\s\S]*?if \(!canManageSchedule && hasPlannerLinks\(targets\)\) \{\s*requestParentPlannerAccess\(\);\s*return;/);
+  for (const target of ["[note]", "[selectedNote]", "filteredNotes", "selectedNotes"]) {
+    assert.ok(notesPageSource.includes(`deleteNotes(${target})`));
+  }
   assert.match(notesPageSource, /const planNoteForDate[\s\S]*?if \(!canManageSchedule\)/);
 });
 

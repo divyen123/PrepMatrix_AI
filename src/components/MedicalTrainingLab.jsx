@@ -299,6 +299,7 @@ function MedicalModule({
 
 function MedicalTrainingLab({
   analysis,
+  title,
   analyzing,
   focus,
   getActionTarget,
@@ -401,7 +402,7 @@ function MedicalTrainingLab({
           <div className="medical-lab-results__heading">
             <div>
               <span className="section-tag"><ClipboardCheck size={13} /> Reasoning guide</span>
-              <h3>{analysis.trainingTitle || focus || "Health-science conceptual reasoning"}</h3>
+              <h3>{title || analysis.trainingTitle || focus || "Health-science conceptual reasoning"}</h3>
               <p>{analysis.overview}</p>
               {analysis.educationalNotice && <small>{analysis.educationalNotice}</small>}
             </div>

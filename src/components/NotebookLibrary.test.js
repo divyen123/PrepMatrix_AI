@@ -61,10 +61,17 @@ test("renders transparent empty state and only shows library tools once notebook
     assert.match(populated, /Open Electrostatic force, 50% completed/u);
     assert.match(populated, /1 of 2 topics completed/u);
     assert.match(populated, /is-completed/u);
-    assert.match(populated, /Delete Algebra essentials/u);
-    assert.equal(populated.match(/title="Rename notebook"/gu)?.length, notebooks.length);
-    assert.match(populated, /aria-label="Rename Algebra essentials"[^]*?aria-label="Delete Algebra essentials"/u);
+    assert.doesNotMatch(populated, /<footer|Delete Algebra essentials/u);
+    assert.equal(populated.match(/aria-haspopup="menu"/gu)?.length, notebooks.length);
+    assert.match(populated, /aria-label="Actions for Algebra essentials"/u);
   } finally {
     await vite.close();
+  }
+});
+
+test("pinning a notebook keeps it before more recent or more complete notebooks", () => {
+  const pinned = notebooks.map(item => ({ ...item, pinned: item.id === "physics" }));
+  for (const sort of ["recent", "completion-high", "completion-low"]) {
+    assert.equal(visibleNotebookLibraryEntries(pinned, { sort, completionForNotebook })[0].notebook.id, "physics");
   }
 });

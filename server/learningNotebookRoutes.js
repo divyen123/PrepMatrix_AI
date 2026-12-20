@@ -3038,6 +3038,14 @@ export function registerLearningNotebookRoutes(app, {
         });
       }
       const isRename = Object.keys(req.body.notebook).length === 1 && Object.hasOwn(req.body.notebook, "title");
+      const rename = req.body.notebook.historyRename;
+      const historyTitle = typeof rename?.title === "string"
+        ? cleanInline(rename.title, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH + 1) : "";
+      if (rename !== undefined && (Object.keys(req.body.notebook).length !== 1
+        || !["medical", "placement"].includes(rename?.kind) || typeof rename?.id !== "string" || !rename.id
+        || !historyTitle || historyTitle.length > MAX_LEARNING_NOTEBOOK_TITLE_LENGTH)) {
+        return res.status(400).json({ error: "Provide a saved preparation and a valid name." });
+      }
       const newTitle = isRename && typeof req.body.notebook.title === "string"
         ? cleanInline(req.body.notebook.title, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH + 1) : "";
       if (isRename && (!newTitle || newTitle.length > MAX_LEARNING_NOTEBOOK_TITLE_LENGTH)) {
@@ -3049,10 +3057,8 @@ export function registerLearningNotebookRoutes(app, {
       const notebookId = objectIdFromParam(req.params.id);
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
-      if (
-        Object.prototype.hasOwnProperty.call(req.body.notebook, "medicalTraining")
-        && hasUnsafeMedicalTrainingOutput(req.body.notebook.medicalTraining)
-      ) {
+      if ((rename?.kind === "medical" && hasUnsafeMedicalTrainingOutput(historyTitle))
+        || (Object.hasOwn(req.body.notebook, "medicalTraining") && hasUnsafeMedicalTrainingOutput(req.body.notebook.medicalTraining))) {
         return res.status(400).json({
           code: "LEARNING_MEDICAL_TRAINING_UNSAFE",
           error: "Saved Medical training must remain fictional, de-identified, and education-only. Remove patient identifiers, diagnosis, prescribing, dosing, treatment, or emergency guidance.",
@@ -3093,6 +3099,22 @@ export function registerLearningNotebookRoutes(app, {
             preserveLegacyMedicalCareer: true,
           },
         );
+        // A display name is independent of the underlying role, training topic
+        // and source notebook. Keep it through stale pin and progress snapshots.
+        for (const field of ["careerPreparation", "medicalTraining"]) {
+          const history = existing[field]?.history;
+          if (!Array.isArray(history)) continue;
+          const saved = new Map(history.filter(item => item?.displayTitle).map(item => [item.id, item.displayTitle]));
+          for (const entry of normalized[field].history) {
+            if (saved.get(entry.id)) entry.displayTitle = saved.get(entry.id);
+          }
+        }
+        const historyField = rename?.kind === "medical" ? "medicalTraining" : "careerPreparation";
+        if (rename) {
+          const entry = normalized[historyField].history.find(item => item.id === rename.id);
+          if (!entry) return res.status(404).json({ error: "This preparation no longer exists." });
+          entry.displayTitle = historyTitle;
+        }
         const medicalHistoryAnalyses = Array.isArray(normalized.medicalTraining?.history)
           ? normalized.medicalTraining.history.map((entry) => entry?.analysis)
           : [];
@@ -3117,7 +3139,8 @@ export function registerLearningNotebookRoutes(app, {
             _id: notebookId,
             ...learningNotebookRevisionFilter(existing),
           }),
-          { $set: isRename ? { title: newTitle, updatedAt } : document },
+          { $set: isRename ? { title: newTitle, updatedAt }
+            : rename ? { [historyField]: document[historyField], updatedAt } : document },
         ));
         if (update.matchedCount !== 1) continue;
 

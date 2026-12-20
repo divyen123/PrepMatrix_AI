@@ -1014,6 +1014,7 @@ function normalizeArtifactHistory(value, {
       ),
       analysis,
       generatedAt,
+      ...(source.displayTitle && { displayTitle: cleanInline(source.displayTitle, MAX_LEARNING_NOTEBOOK_TITLE_LENGTH) }),
       pinned: source.pinned === true,
       providerModel: cleanInline(source.providerModel ?? source.model, 160),
       source: cleanInline(source.source, 120),

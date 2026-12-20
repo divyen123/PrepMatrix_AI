@@ -318,29 +318,6 @@ body .learning-delete-confirm button {
   box-shadow: none !important;
 }
 
-body .learning-notebook-delete {
-  display: grid;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  place-items: center;
-  padding: 0;
-  border-radius: 9px;
-  background: transparent !important;
-  color: var(--danger, #ff4d4d) !important;
-  box-shadow: none !important;
-  border: none !important;
-}
-
-body .learning-notebook-delete:hover,
-body .learning-notebook-delete:focus-visible {
-  background: color-mix(in srgb, var(--danger) 15%, transparent) !important;
-  color: var(--danger) !important;
-}
-
-
-
 .learning-field {
   display: grid;
   gap: 6px;

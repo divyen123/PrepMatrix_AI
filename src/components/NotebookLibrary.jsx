@@ -1,44 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion as Motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowUpDown, BookOpen, Check, LoaderCircle, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, BookOpen, Check, LoaderCircle, Pin, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { notebookLibraryShortcut, visibleNotebookLibraryEntries } from "./notebookLibraryModel.js";
-import { MAX_LEARNING_NOTEBOOK_TITLE_LENGTH } from "../utils/learningNotebook.js";
+import PreparationCard from "./PreparationCard";
 import "./NotebookLibrary.css";
-
-function savedDate(notebook) {
-  const date = new Date(notebook.createdAt || notebook.generatedAt || notebook.updatedAt || "");
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date)
-    : "";
-}
-
-function RenameNotebookForm({ title, locked, saving, onSave, onCancel }) {
-  const [value, setValue] = useState(title);
-  const name = value.trim().replace(/\s+/gu, " ");
-  return (
-    <form className="notebook-library-rename" onSubmit={(event) => {
-      event.preventDefault();
-      if (!locked && name) {
-        if (name === title) onCancel();
-        else onSave(name);
-      }
-    }}>
-      <input
-        aria-label="Notebook name" placeholder="Notebook name" autoFocus required maxLength={MAX_LEARNING_NOTEBOOK_TITLE_LENGTH}
-        value={value} disabled={locked} onFocus={(event) => event.target.select()}
-        onChange={(event) => setValue(event.target.value)}
-      />
-      <button className="notebook-library-icon is-confirm" type="submit" title="Save notebook name" aria-label="Save notebook name" disabled={locked || !name}>
-        {saving ? <LoaderCircle size={16} className="is-spinning" aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
-      </button>
-      <button className="notebook-library-icon is-cancel" type="button" aria-label="Cancel rename" title="Cancel rename" disabled={locked} onClick={onCancel}><X size={16} aria-hidden="true" /></button>
-    </form>
-  );
-}
 
 export default function NotebookLibrary({
   notebooks = [], loading = false, error = "", onRetry, onOpen, onNew,
-  onRename, onDelete, onDeleteAll, busy = false, completionForNotebook, onBack, shortcutsEnabled = true,
+  onRename, onPin, onDelete, onDeleteAll, busy = false, completionForNotebook, onBack, shortcutsEnabled = true,
 }) {
   const [search, setSearch] = useState("");
   const [state, setState] = useState("all");
@@ -101,15 +70,17 @@ export default function NotebookLibrary({
   }, [sortOpen]);
 
   const runAction = async (key, callback) => {
-    if (locked || actionLock.current || !callback) return;
+    if (locked || actionLock.current || !callback) return false;
     actionLock.current = true;
     setAction(key);
     setActionError("");
     try {
       const result = await callback();
       if (result !== false) setPendingAction("");
+      return result;
     } catch (caught) {
       setActionError(caught?.message || "Could not update the notebook. Please try again.");
+      return false;
     } finally {
       actionLock.current = false;
       setAction("");
@@ -158,39 +129,22 @@ export default function NotebookLibrary({
           <AnimatePresence initial={false}>
             {entries.map(({ notebook, completion, index }) => {
               const key = String(notebook.id || notebook._id || index);
-              const deleteKey = `notebook:${key}`;
-              const renameKey = `rename:${key}`;
               const title = notebook.title || notebook.subjectName || "Untitled notebook";
-              return <Motion.article className={`notebook-library-card${completion.state === "completed" ? " is-completed" : ""}`} key={key} layout={!reducedMotion} initial={{ opacity: 0, y: reducedMotion ? 0 : 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reducedMotion ? 0 : -8 }} transition={transition}>
+              return <PreparationCard title={title} pinned={notebook.pinned} locked={locked}
+                onRename={onRename && (name => runAction("rename:" + key, () => onRename(notebook, name)))}
+                onPin={onPin && (() => runAction("pin:" + key, () => onPin(notebook)))}
+                onDelete={onDelete && (() => runAction("delete:" + key, () => onDelete(notebook)))}
+                className={`notebook-library-card${completion.state === "completed" ? " is-completed" : ""}`} key={key} layout={!reducedMotion} initial={{ opacity: 0, y: reducedMotion ? 0 : 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reducedMotion ? 0 : -8 }} transition={transition}>
                 <button className="notebook-library-card-open" type="button" aria-label={`Open ${title}, ${completion.percent}% completed`} disabled={locked} onClick={() => onOpen?.(notebook)}>
-                  <div className="notebook-library-card-top"><span className="notebook-library-book"><BookOpen size={22} aria-hidden="true" /></span><span className="notebook-library-percent">{completion.percent}%</span></div>
+                  <div className="notebook-library-card-top"><span className="notebook-library-book"><BookOpen size={22} aria-hidden="true" /></span>
+                    {notebook.pinned && <Pin className="preparation-pinned" aria-label="Pinned" fill="currentColor" size={14} />}
+                    <span className="notebook-library-percent">{completion.percent}%</span></div>
                   {notebook.subjectName && <span className="notebook-library-subject">{notebook.subjectName}</span>}
                   <h3>{title}</h3>
                   <span className="notebook-library-progress" aria-hidden="true"><span style={{ width: `${completion.percent}%` }} /></span>
                   <span className="notebook-library-progress-label">{completion.state === "completed" ? "Completed" : completion.totalTopics ? `${completion.completedTopics} of ${completion.totalTopics} topics completed` : "Not started"}</span>
                 </button>
-                <footer>
-                  {pendingAction === renameKey ? (
-                    <RenameNotebookForm title={title} locked={locked} saving={action === renameKey}
-                      onSave={(name) => runAction(renameKey, () => onRename(notebook, name))}
-                      onCancel={() => setPendingAction("")} />
-                  ) : <>
-                    <time dateTime={notebook.createdAt || notebook.generatedAt || notebook.updatedAt || undefined}>{savedDate(notebook)}</time>
-                    <AnimatePresence initial={false} mode="wait">
-                      {pendingAction === deleteKey ? (
-                        <Motion.div key="confirm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
-                          {confirmation(deleteKey, () => onDelete(notebook), `deleting ${title}`)}
-                        </Motion.div>
-                      ) : (
-                        <Motion.div key="actions" className="notebook-library-card-actions" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>
-                          {onRename && <button className="notebook-library-icon" type="button" aria-label={`Rename ${title}`} title="Rename notebook" disabled={locked} onClick={() => setPendingAction(renameKey)}><Pencil size={16} aria-hidden="true" /></button>}
-                          {onDelete && <button className="notebook-library-icon is-delete" type="button" aria-label={`Delete ${title}`} title="Delete notebook" disabled={locked} onClick={() => setPendingAction(deleteKey)}><Trash2 size={16} aria-hidden="true" /></button>}
-                        </Motion.div>
-                      )}
-                    </AnimatePresence>
-                  </>}
-                </footer>
-              </Motion.article>;
+              </PreparationCard>;
             })}
           </AnimatePresence>
         </Motion.div>

@@ -1,10 +1,13 @@
 import StudyShare, { sharePath } from "../components/StudyShare";
 import { useSharedNotes } from "./useSharedNotes";
 import { noteItem } from "../utils/studyContent";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarDays, Check, Copy, Pencil, Redo2, Search, Trash2, Users, X } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarDays, Check, Copy, Folder, Pencil, Redo2, Search, Trash2, Users, X } from "lucide-react";
+import NoteFolders from "../components/NoteFolders";
+import NoteSelectionBar from "../components/NoteSelectionBar";
+import { useNoteSelection } from "./useNoteSelection";
 import PaperCrumple from "../components/PaperCrumple";
 import NoteRichTextEditor, { NoteFormattedText } from "../components/NoteRichTextEditor";
 import NoteFormattingToolbar from "../components/NoteFormattingToolbar";
@@ -23,6 +26,8 @@ import {
 import {
   getNotesBoardStatusCounts,
   getNoteWorkflowStatus,
+  notesInView,
+  resolveNotes,
 } from "./notesBoardStatus";
 import "./NotesPage.css";
 
@@ -84,6 +89,16 @@ function NotesPage({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [notes, setNotes] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [view, setView] = useState("all");
+  const archiveView = view === "archive";
+  const folderNames = useMemo(() => new Map(folders.map(folder => [folder.id, folder.name])), [folders]);
+  const saveChain = useRef(Promise.resolve());
+  // A previous queued save can change the planner while this one is in flight.
+  const planner = useRef({ schedule, setCompleted });
+  useLayoutEffect(() => {
+    planner.current = { schedule, setCompleted };
+  }, [schedule, setCompleted]);
   useSharedNotes(notes, setNotes, academicProfileDataId);
   const [topic, setTopic] = useState("");
   const [details, setDetails] = useState("");
@@ -107,8 +122,8 @@ function NotesPage({
   const [editNotePriority, setEditNotePriority] = useState("Medium");
   const [editShare, setEditShare] = useState(null);
   const [shareError, setShareError] = useState("");
-  const [savingShare, setSavingShare] = useState(false);
-  const savingShareRef = useRef(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const savingDraftRef = useRef(false);
   const noteDetailsModalRef = useRef(null);
   const noteDetailsCloseRef = useRef(null);
   const notesLoadMoreRef = useRef(null);
@@ -142,6 +157,7 @@ function NotesPage({
         || isCaptureOpen
         || isStatusOpen
         || selectedNoteId
+        || document.querySelector("dialog[open]")
       ) return;
 
       const key = event.key.toLowerCase();
@@ -180,6 +196,7 @@ function NotesPage({
     const handleDialogKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        if (savingDraftRef.current) return;
         setIsCaptureOpen(false);
         setIsStatusOpen(false);
         return;
@@ -218,18 +235,47 @@ function NotesPage({
     removeNotesFromPlanner(schedule, candidateNotes).changed
   );
 
-  const saveNotes = (nextNotes, removedIds = []) => {
+  const saveNotes = async (nextNotes, removedIds = []) => {
     setNotes(nextNotes);
-    api.saveNotes(nextNotes, { academicProfileId: academicProfileDataId, removedIds }).catch((error) => {
+    // Whole-board writes must arrive in order, including a quick move followed by an archive.
+    const request = saveChain.current.then(() =>
+      api.saveNotes(nextNotes, { academicProfileId: academicProfileDataId, removedIds }));
+    saveChain.current = request.catch(() => undefined);
+    try {
+      await request;
+      return true;
+    } catch (error) {
+      setNotes(current => current === nextNotes ? notes : current);
       setNotification?.(error instanceof Error ? error.message : "Could not save notes.");
-    });
+      return false;
+    }
   };
 
-  const addNoteObject = (nextNote) => {
-    saveNotes([nextNote, ...notes]);
+  const changeView = (next) => {
+    selection.clear();
+    setView(next);
+    setFilter("All");
+    setNotesSearchQuery("");
+    setNotesPage(1);
+    setConfirmClearNotes(false);
+    setPendingDeleteNoteId(null);
+    setPlannerMenuNoteId(null);
   };
 
-  const addNote = (event) => {
+  // Keep the editor and its original input intact if the board write fails.
+  const savePersonalDraft = async (next) => {
+    if (savingDraftRef.current) return false;
+    savingDraftRef.current = true;
+    setSavingDraft(true);
+    try {
+      return await saveNotes(next);
+    } finally {
+      savingDraftRef.current = false;
+      setSavingDraft(false);
+    }
+  };
+
+  const addNote = async (event) => {
     event.preventDefault();
 
     const cleanTopic = topic.trim();
@@ -237,8 +283,10 @@ function NotesPage({
 
     if (!cleanTopic && !cleanDetails) return;
 
-    addNoteObject({
+    const folderId = event.currentTarget.elements.namedItem("folderId")?.value;
+    const saved = await savePersonalDraft([{
       id: crypto.randomUUID(),
+      ...(folderId && { folderId }),
       topic: cleanTopic || "Untitled doubt",
       leftTopics: [],
       details: cleanDetails,
@@ -246,8 +294,10 @@ function NotesPage({
       priority,
       status: "Open",
       createdAt: new Date().toISOString(),
-    });
+    }, ...notes]);
+    if (!saved) return;
 
+    changeView(folderId || (view === "unfiled" ? "unfiled" : "all"));
     setTopic("");
     setDetails("");
     setDetailsRich([]);
@@ -255,6 +305,7 @@ function NotesPage({
     setIsCaptureOpen(false);
   };
   const openNoteDetails = (id) => {
+    selection.clear();
     setPlannerMenuNoteId(null);
     setPendingDeleteNoteId(null);
     setNoteDialogDeletePending(false);
@@ -268,7 +319,7 @@ function NotesPage({
   };
 
   const closeNoteDetails = () => {
-    if (savingShareRef.current) return;
+    if (savingDraftRef.current) return;
     setNoteDialogDeletePending(false);
     setCopiedNoteId(null);
     noteDialogEditingRef.current = false;
@@ -300,7 +351,7 @@ function NotesPage({
 
   const saveEditedNote = async (event) => {
     event.preventDefault();
-    if (!selectedNoteId || savingShareRef.current || shareChanged) return;
+    if (!selectedNoteId || savingDraftRef.current || shareChanged) return;
 
     const cleanTopic = editNoteTopic.trim();
     const cleanDetails = editNoteDetails.trim();
@@ -312,8 +363,8 @@ function NotesPage({
 
     const updatedAt = new Date().toISOString();
     if (editShare) {
-      savingShareRef.current = true;
-      setSavingShare(true);
+      savingDraftRef.current = true;
+      setSavingDraft(true);
       setShareError("");
       try {
         const { content } = await api.post(sharePath + "/" + editShare.id + "/edit-note", {
@@ -334,23 +385,20 @@ function NotesPage({
         }
         return;
       } finally {
-        savingShareRef.current = false;
-        setSavingShare(false);
+        savingDraftRef.current = false;
+        setSavingDraft(false);
       }
-    } else saveNotes(notes.map((item) => (
-      item.id === selectedNoteId
-        ? {
-            ...item,
-            topic: cleanTopic || "Untitled doubt",
-            details: cleanDetails,
-            detailsRich: cleanDetails === (item.details || "").trim() ? item.detailsRich : [],
-            priority: ["Low", "Medium", "High"].includes(editNotePriority)
-              ? editNotePriority
-              : "Medium",
-            updatedAt,
-          }
-        : item
-    )));
+    } else {
+      const next = notes.map(item => item.id === selectedNoteId ? {
+        ...item,
+        topic: cleanTopic || "Untitled doubt",
+        details: cleanDetails,
+        detailsRich: cleanDetails === (item.details || "").trim() ? item.detailsRich : [],
+        priority: ["Low", "Medium", "High"].includes(editNotePriority) ? editNotePriority : "Medium",
+        updatedAt,
+      } : item);
+      if (!await savePersonalDraft(next)) return;
+    }
     noteDialogEditingRef.current = false;
     setIsNoteDialogEditing(false);
     setNotification?.(editShare ? "Shared copy updated." : "Note updated.");
@@ -382,54 +430,67 @@ function NotesPage({
   };
 
   const removePlannerLinks = (notesToRemove) => {
-    const removal = removeNotesFromPlanner(schedule, notesToRemove);
+    const removal = removeNotesFromPlanner(planner.current.schedule, notesToRemove);
     if (!removal.changed) return;
 
     setSchedule(removal.schedule);
-    setCompleted?.((current) => pruneRemovedTaskCompletions(
+    planner.current.setCompleted?.((current) => pruneRemovedTaskCompletions(
       current,
       removal.removedTaskNames,
       removal.schedule,
     ));
   };
 
-  const deleteNote = (id) => {
-    const noteToDelete = notes.find((note) => note.id === id);
-    if (noteToDelete && !canManageSchedule && hasPlannerLinks([noteToDelete])) {
+  const deleteNotes = async (targets) => {
+    if (!targets.length) return;
+    if (!canManageSchedule && hasPlannerLinks(targets)) {
       requestParentPlannerAccess();
       return;
     }
-    const nextNotes = notes.filter((note) => note.id !== id);
-    if (noteToDelete) removePlannerLinks([noteToDelete]);
-    saveNotes(nextNotes, [id]);
-    setPendingDeleteNoteId(null);
-    setPlannerMenuNoteId((current) => (current === id ? null : current));
-    setSelectedNoteId((current) => (current === id ? null : current));
-    setNoteDialogDeletePending(false);
-    setCopiedNoteId(null);
-    if (nextNotes.length === 0) setConfirmClearNotes(false);
-    setNotification?.("Note deleted.");
-    window.requestAnimationFrame(() => notesListHeadingRef.current?.focus());
-  };
-
-  const clearAllNotes = () => {
-    if (notes.length === 0) return;
-    if (!canManageSchedule && hasPlannerLinks(notes)) {
-      requestParentPlannerAccess();
-      return;
-    }
-    removePlannerLinks(notes);
+    const ids = new Set(targets.map(note => note.id));
+    const next = notes.filter(note => !ids.has(note.id));
     setConfirmClearNotes(false);
     setPendingDeleteNoteId(null);
     setPlannerMenuNoteId(null);
     setSelectedNoteId(null);
     setNoteDialogDeletePending(false);
     setCopiedNoteId(null);
-    saveNotes([], notes.map(note => note.id));
-    setFilter("All");
-    setNotesSearchQuery("");
-    setNotification?.("Stored notes cleared.");
+    selection.clear();
+    if (!await saveNotes(next, [...ids])) return;
+    removePlannerLinks(targets);
+    setNotification?.(ids.size === 1 ? "Note deleted." : ids.size + " notes deleted.");
+    notesListHeadingRef.current?.focus({ preventScroll: true });
   };
+
+  const moveNotes = async (ids, folderId) => {
+    if (folderId && !folderNames.has(folderId)) return;
+    const next = notes.map(note => ids.has(note.id) ? { ...note, folderId: folderId || null } : note);
+    selection.clear();
+    if (await saveNotes(next)) {
+      setNotification?.("Moved to " + (folderNames.get(folderId) || "Unfiled") + ".");
+    }
+  };
+
+  const archiveNotes = async (ids, archive) => {
+    const archivedAt = archive ? new Date().toISOString() : null;
+    const next = notes.map(note => ids.has(note.id) ? { ...note, archivedAt } : note);
+    setPlannerMenuNoteId(null);
+    setPendingDeleteNoteId(null);
+    selection.clear();
+    if (await saveNotes(next)) {
+      const label = ids.size === 1 ? "Note" : ids.size + " notes";
+      setNotification?.(label + (archive ? " archived." : " unarchived."));
+    }
+  };
+
+  const selection = useNoteSelection(noteCardRefs, moveNotes);
+  const clearSelection = selection.clear;
+  useEffect(() => {
+    clearSelection();
+    setConfirmClearNotes(false);
+    setPendingDeleteNoteId(null);
+    setPlannerMenuNoteId(null);
+  }, [academicProfileDataId, view, filter, notesSearchQuery, clearSelection]);
 
   const plannerStates = useMemo(() => new Map(notes.map((note) => [
     note.id,
@@ -493,42 +554,22 @@ function NotesPage({
   };
 
 
-  const completeNote = (note, plannerState) => {
-    if (getNoteWorkflowStatus(note, plannerState) === "Resolved") return;
-
-    const resolvedAt = new Date().toISOString();
-    if (plannerState.link && plannerState.taskName) {
-      setCompleted?.((current) => (
-        current.includes(plannerState.taskName)
-          ? current
-          : [...current, plannerState.taskName]
-      ));
-    }
-
-    saveNotes(notes.map((item) => (
-      item.id === note.id
-        ? {
-            ...item,
-            status: "Resolved",
-            resolvedAt,
-            updatedAt: resolvedAt,
-          }
-        : item
-    )));
+  const completeNotes = async (targets) => {
+    const { next, tasks, count } = resolveNotes(notes, targets, plannerStates, new Date().toISOString());
+    if (!count) return;
+    selection.clear();
     setPlannerMenuNoteId(null);
-    setNotification?.(
-      plannerState.link && plannerState.taskName
-        ? "Note and planner task marked as completed."
-        : "Note marked as completed.",
-    );
+    if (!await saveNotes(next)) return;
+    if (tasks.size) planner.current.setCompleted?.(current => [...new Set([...current, ...tasks])]);
+    const label = count === 1 ? "Note" : count + " notes";
+    setNotification?.(label + (tasks.size === 1 ? " and linked planner task completed."
+      : tasks.size ? " and linked planner tasks completed." : " resolved."));
   };
-  const reopenNote = (note, plannerState) => {
-    if (plannerState.taskName) {
-      setCompleted?.((current) => current.filter((task) => task !== plannerState.taskName));
-    }
 
+  const reopenNote = async (note, plannerState) => {
+    selection.clear();
     const updatedAt = new Date().toISOString();
-    saveNotes(notes.map((item) => (
+    const next = notes.map((item) => (
       item.id === note.id
         ? {
             ...item,
@@ -538,9 +579,13 @@ function NotesPage({
             updatedAt,
           }
         : item
-    )));
+    ));
 
     setPlannerMenuNoteId(null);
+    if (!await saveNotes(next)) return;
+    if (plannerState.taskName) {
+      planner.current.setCompleted?.(current => current.filter(task => task !== plannerState.taskName));
+    }
     setNotification?.(
       plannerState.link
         ? "Note and planner task reopened."
@@ -583,7 +628,7 @@ function NotesPage({
       if (event.target.closest?.("dialog.study-dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (savingShareRef.current) return;
+        if (savingDraftRef.current) return;
 
         if (noteDialogEditingRef.current) {
           noteDialogEditingRef.current = false;
@@ -678,7 +723,9 @@ function NotesPage({
 
     api.getNotes({ academicProfileId: academicProfileDataId })
       .then((payload) => {
-        if (isMounted) setNotes(payload.notes || []);
+        if (!isMounted) return;
+        setNotes(payload.notes || []);
+        setFolders(payload.folders || []);
       })
       .catch((error) => {
         setNotification?.(error instanceof Error ? error.message : "Could not load notes.");
@@ -696,7 +743,9 @@ function NotesPage({
   // request once so editing, closing or deleting it won't reopen the dialog.
   useEffect(() => {
     const noteId = searchParams.get("note");
-    if (!noteId || isNotesLoading || !notes.some(note => note.id === noteId)) return;
+    const note = notes.find(item => item.id === noteId);
+    if (!noteId || isNotesLoading || !note) return;
+    setView(note.archivedAt ? "archive" : note.folderId || "all");
     setSelectedNoteId(noteId);
     const remaining = new URLSearchParams(searchParams);
     remaining.delete("note");
@@ -721,11 +770,12 @@ function NotesPage({
     ? selectedNote.leftTopics.filter(Boolean)
     : [];
   const selectedCreatedAt = formatNoteDate(selectedNote?.createdAt);
+  const visibleNotes = useMemo(() => notesInView(notes, view), [notes, view]);
   const filteredNotes = useMemo(() => {
     const isPriorityFilter = ["Low", "Medium", "High"].includes(filter);
     const statusFiltered = filter === "All"
-      ? notes
-      : notes.filter((note) => isPriorityFilter
+      ? visibleNotes
+      : visibleNotes.filter((note) => isPriorityFilter
         ? (["Low", "Medium", "High"].includes(note.priority) ? note.priority : "Medium") === filter
         : getNoteWorkflowStatus(note, plannerStates.get(note.id)) === filter);
     if (!notesSearchQuery.trim()) return statusFiltered;
@@ -738,6 +788,7 @@ function NotesPage({
           [
             note.topic,
             note.details,
+            folderNames.get(note.folderId),
             ["Low", "Medium", "High"].includes(note.priority) ? note.priority : "Medium",
             getNoteWorkflowStatus(note, plannerStates.get(note.id)),
             plannerStates.get(note.id)?.state,
@@ -749,8 +800,9 @@ function NotesPage({
       .filter((item) => item.rank > 0)
       .sort((a, b) => b.rank - a.rank || a.index - b.index)
       .map((item) => item.note);
-  }, [filter, notes, notesSearchQuery, plannerStates]);
+  }, [filter, visibleNotes, notesSearchQuery, plannerStates, folderNames]);
 
+  const selectedNotes = filteredNotes.filter(note => selection.selected.has(note.id));
   const notesTotalPages = Math.max(1, Math.ceil(filteredNotes.length / NOTES_PER_PAGE));
   const paginatedNotes = filteredNotes.slice(0, notesPage * NOTES_PER_PAGE);
 
@@ -780,23 +832,10 @@ function NotesPage({
     open: openCount,
     completed: completedCount,
     inProcess: inProcessCount,
-  } = getNotesBoardStatusCounts(notes, plannerStates);
-  const isNotesEmpty = !isNotesLoading && notes.length === 0;
+  } = getNotesBoardStatusCounts(visibleNotes, plannerStates);
 
   return (
-    <section className={`page-stack notes-page${isNotesEmpty ? " is-empty" : ""}`}>
-      {isNotesEmpty ? (
-        <p className="notes-empty-message" ref={notesListHeadingRef} tabIndex={-1}>
-          No notes here yet.{" "}
-          <button
-            className="notes-empty-add"
-            onClick={() => setIsCaptureOpen(true)}
-            type="button"
-          >
-            Add your first note here.
-          </button>
-        </p>
-      ) : (
+    <section className="page-stack notes-page">
       <section className={`card notes-list-card${confirmClearNotes ? " is-confirming-clear" : ""}`}>
         <div className="notes-list-header">
           <div>
@@ -824,7 +863,7 @@ function NotesPage({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               >
-                <option value="All">All Notes</option>
+                <option value="All">All statuses</option>
                 <option value="Open">Open</option>
                 <option value="Resolved">Resolved</option>
                 <option value="High">High priority</option>
@@ -833,13 +872,13 @@ function NotesPage({
               </select>
               <div className="notes-list-utilities">
                 <button
-                  aria-label={`View board status for ${notes.length} ${notes.length === 1 ? "note" : "notes"}`}
+                  aria-label={`View board status for ${visibleNotes.length} ${visibleNotes.length === 1 ? "note" : "notes"}`}
                   className="notes-status-button"
                   onClick={() => setIsStatusOpen(true)}
                   title="View board status"
                   type="button"
                 >
-                  <strong>{notes.length}</strong>
+                  <strong>{visibleNotes.length}</strong>
                 </button>
                 <button
                   className="primary-btn notes-add-btn"
@@ -848,14 +887,14 @@ function NotesPage({
                 >
                   <Pencil aria-hidden="true" size={13} /> Add note
                 </button>
-                {notes.length > 0 && (confirmClearNotes ? (
-                  <div className="notes-clear-confirm-inline inline-destructive-confirm" role="group" aria-label="Confirm clearing all stored notes">
-                    <span className="compact-confirm-copy">{notes.some(note => note.collaboration?.role === "owner") ? "Clear and stop sharing?" : "Clear all?"}</span>
+                {filteredNotes.length > 0 && !selectedNotes.length && (confirmClearNotes ? (
+                  <div className="notes-clear-confirm-inline inline-destructive-confirm" role="group" aria-label="Confirm clearing notes in this view">
+                    <span className="compact-confirm-copy">Delete {filteredNotes.length}{filteredNotes.some(note => note.collaboration?.role === "owner") ? " and stop sharing" : ""}?</span>
                     <div className="compact-confirm-actions">
                       <button
-                        aria-label="Confirm clearing all stored notes"
+                        aria-label="Confirm clearing notes in this view"
                         className="compact-confirm-btn is-confirm"
-                        onClick={clearAllNotes}
+                        onClick={() => deleteNotes(filteredNotes)}
                         title="Confirm clear all"
                         type="button"
                       >
@@ -874,10 +913,10 @@ function NotesPage({
                   </div>
                 ) : (
                   <button
-                    aria-label="Clear all stored notes"
+                    aria-label="Delete all notes in this view"
                     className="notes-clear-all-btn"
                     onClick={() => setConfirmClearNotes(true)}
-                    title="Clear all stored notes"
+                    title="Delete all notes in this view"
                     type="button"
                   >
                     <Trash2 aria-hidden="true" size={15} />
@@ -902,17 +941,39 @@ function NotesPage({
         </div>
 
 
+        {!isNotesLoading && <NoteFolders
+          notes={notes} folders={folders} view={view} onView={changeView}
+          onOpen={openNoteDetails} destination={selection.drag?.destination}
+          profileId={academicProfileDataId}
+          onSaved={(nextFolders, removedId) => {
+            setFolders(nextFolders);
+            if (removedId) {
+              setNotes(current => current.map(note => note.folderId === removedId ? { ...note, folderId: null } : note));
+              changeView("all");
+            } else if (archiveView) changeView("all");
+          }}
+        />}
+
         {isNotesLoading ? (
           <p className="empty-state">Loading stored notes...</p>
         ) : filteredNotes.length === 0 ? (
-          <p className="empty-state">No stored notes match your search.</p>
+          <p className="empty-state">{visibleNotes.length ? "No stored notes match your search or filter."
+            : archiveView ? "No archived notes yet."
+              : folderNames.has(view) ? "This folder is empty. Add a note here or drag notes into it from All notes."
+                : view === "unfiled" ? "No unfiled notes." : "No notes here yet."}</p>
         ) : (
-          <div className="notes-list-grid">
+          <div className="notes-list-grid" onPointerDown={selection.onPointerDown}
+            data-selecting={selection.highlighted.size > 0 || undefined}>
             {paginatedNotes.map((note) => {
               const plannerState = plannerStates.get(note.id) || { state: "unscheduled" };
               const noteStatus = getNoteWorkflowStatus(note, plannerState);
               const notePriority = ["Low", "Medium", "High"].includes(note.priority) ? note.priority : "Medium";
               const isNoteCompleted = noteStatus === "Resolved";
+              const isSelected = selection.highlighted.has(note.id);
+              const activate = event => {
+                if (selection.selected.size || event.ctrlKey || event.metaKey || event.shiftKey) selection.toggle(note.id);
+                else openNoteDetails(note.id);
+              };
               const isConfirmingDelete = pendingDeleteNoteId === note.id;
               const isPlannerMenuOpen = !isNoteCompleted && plannerMenuNoteId === note.id;
               const legacyTopics = Array.isArray(note.leftTopics) ? note.leftTopics.filter(Boolean) : [];
@@ -921,6 +982,7 @@ function NotesPage({
 
               return (
                 <article
+                  data-selected={isSelected || undefined}
                   className={`note-card is-${noteStatus.toLowerCase()}${isConfirmingDelete ? " is-confirming-delete" : ""}${isPlannerMenuOpen ? " is-planner-menu-open" : ""}`}
                   key={note.id}
                   ref={(node) => {
@@ -928,16 +990,20 @@ function NotesPage({
                     else noteCardRefs.current.delete(note.id);
                   }}
                 >
+                  <button type="button" className="note-select" aria-pressed={isSelected}
+                    aria-label={`Select ${note.topic}`} title="Select note" onClick={() => selection.toggle(note.id)}>
+                    {isSelected && <Check size={14} />}
+                  </button>
                   <div
-                    aria-controls="note-details-dialog"
-                    aria-haspopup="dialog"
-                    aria-label={`Open full note: ${note.topic}`}
+                    aria-controls={selection.selected.size ? undefined : "note-details-dialog"}
+                    aria-haspopup={selection.selected.size ? undefined : "dialog"}
+                    aria-label={selection.selected.size ? `Toggle selection for ${note.topic}` : `Open full note: ${note.topic}`}
                     className="note-card-open"
-                    onClick={() => openNoteDetails(note.id)}
+                    onClick={activate}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        openNoteDetails(note.id);
+                        activate(event);
                       }
                     }}
                     role="button"
@@ -948,14 +1014,14 @@ function NotesPage({
                       <div className="note-card-chips">
                         <span className={`note-priority ${notePriority.toLowerCase()}`}>{notePriority}</span>
                         <span className={`note-status is-${noteStatus.toLowerCase()}`}>{noteStatus}</span>
+                        {plannerState.state !== "unscheduled" && (
+                          <span className={`planned-chip${plannerState.state === "completed" ? " is-completed" : ""}`}>
+                            {plannerState.state === "completed" ? "Completed" : "Added to planner"}
+                          </span>
+                        )}
                       </div>
                       <h4>{note.topic}</h4>
                     </div>
-                    {plannerState.state !== "unscheduled" ? (
-                      <span className={`planned-chip${plannerState.state === "completed" ? " is-completed" : ""}`}>
-                        {plannerState.state === "completed" ? "Completed" : "Added to planner"}
-                      </span>
-                    ) : null}
                   </div>
 
                   <p className={`note-card-details${note.details ? "" : " is-empty"}`}>
@@ -970,6 +1036,9 @@ function NotesPage({
                   ) : null}
                   </div>
 
+                  {folderNames.has(note.folderId) && view !== note.folderId && (
+                    <span className="note-filed-in"><Folder size={13} /><span>{folderNames.get(note.folderId)}</span></span>
+                  )}
                   <div className="note-card-actions">
                     {isConfirmingDelete ? (
                       <div
@@ -989,7 +1058,7 @@ function NotesPage({
                             aria-label={`Confirm deleting ${note.topic}`}
                             autoFocus
                             className="compact-confirm-btn is-confirm"
-                            onClick={() => deleteNote(note.id)}
+                            onClick={() => deleteNotes([note])}
                             title="Confirm delete"
                             type="button"
                           >
@@ -1029,11 +1098,20 @@ function NotesPage({
                         <button
                           aria-label={isNoteCompleted ? `Reopen ${note.topic}` : `Mark ${note.topic} as completed`}
                           className={`note-complete-icon-btn${isNoteCompleted ? " is-completed" : ""}`}
-                          onClick={() => isNoteCompleted ? reopenNote(note, plannerState) : completeNote(note, plannerState)}
+                          onClick={() => isNoteCompleted ? reopenNote(note, plannerState) : completeNotes([note])}
                           title={isNoteCompleted ? "Reopen note" : "Mark as completed"}
                           type="button"
                         >
                           {isNoteCompleted ? <Redo2 aria-hidden="true" size={13} /> : <Check aria-hidden="true" size={13} />}
+                        </button>
+                        <button
+                          aria-label={`${archiveView ? "Unarchive" : "Archive"} ${note.topic}`}
+                          className="note-archive-icon-btn"
+                          onClick={() => archiveNotes(new Set([note.id]), !archiveView)}
+                          title={archiveView ? "Unarchive note" : "Archive note"}
+                          type="button"
+                        >
+                          {archiveView ? <ArchiveRestore size={14} /> : <Archive size={14} />}
                         </button>
                         <button
                           aria-label={`Delete ${note.topic}`}
@@ -1118,7 +1196,23 @@ function NotesPage({
             </button>
           </div>
         )}
+        {selectedNotes.length > 0 && !selection.drag && (
+          <NoteSelectionBar key={JSON.stringify(selectedNotes.map(note => note.id))}
+            notes={selectedNotes} folders={folders} archived={archiveView}
+            canResolve={selectedNotes.some(note => getNoteWorkflowStatus(note, plannerStates.get(note.id)) !== "Resolved")}
+            onAll={() => selection.setSelected(new Set(filteredNotes.map(note => note.id)))}
+            onClear={selection.clear} onResolve={() => completeNotes(selectedNotes)}
+            onArchive={() => archiveNotes(selection.selected, !archiveView)}
+            onMove={id => moveNotes(selection.selected, id === "unfiled" ? "" : id)}
+            onDelete={() => deleteNotes(selectedNotes)} />
+        )}
       </section>
+
+      {selection.drag && createPortal(
+        selection.drag.rect ? <div aria-hidden="true" className="note-marquee" style={selection.drag.rect} />
+          : <div aria-hidden="true" className="note-moving" style={{ left: selection.drag.x, top: selection.drag.y }}>
+            {selection.drag.ids.size} {selection.drag.ids.size === 1 ? "note" : "notes"}
+          </div>, document.body,
       )}
 
       {selectedNote && typeof document !== "undefined" && createPortal(
@@ -1155,7 +1249,7 @@ function NotesPage({
               <button
                 aria-label="Close note details"
                 className="note-details-close"
-                disabled={savingShare}
+                disabled={savingDraft}
                 onClick={closeNoteDetails}
                 ref={noteDetailsCloseRef}
                 title="Close"
@@ -1220,7 +1314,7 @@ function NotesPage({
                   <label className="note-details-edit-field">
                     <span>Topic</span>
                     <input
-                      disabled={savingShare}
+                      disabled={savingDraft}
                       maxLength={editShare ? 180 : undefined}
                       required={!!editShare}
                       onChange={(event) => setEditNoteTopic(event.target.value)}
@@ -1234,7 +1328,7 @@ function NotesPage({
                   <label className="note-details-edit-field">
                     <span>Details</span>
                     <textarea
-                      disabled={savingShare}
+                      disabled={savingDraft}
                       maxLength={editShare ? 30000 : undefined}
                       required={!!editShare}
                       onChange={(event) => setEditNoteDetails(event.target.value)}
@@ -1247,7 +1341,7 @@ function NotesPage({
                   <label className="note-details-edit-field is-priority">
                     <span>Priority</span>
                     <select
-                      disabled={savingShare}
+                      disabled={savingDraft}
                       onChange={(event) => setEditNotePriority(event.target.value)}
                       value={editNotePriority}
                     >
@@ -1289,7 +1383,7 @@ function NotesPage({
                 <div key="editing" className="note-dialog-edit-actions">
                   <button
                     className="note-dialog-button is-cancel"
-                    disabled={savingShare}
+                    disabled={savingDraft}
                     onClick={cancelEditingNote}
                     type="button"
                   >
@@ -1297,13 +1391,13 @@ function NotesPage({
                   </button>
                   <button
                     className="note-dialog-button is-save"
-                    disabled={editShare ? !!shareChanged || savingShare || !editNoteTopic.trim() || !editNoteDetails.trim()
-                      : !editNoteTopic.trim() && !editNoteDetails.trim()}
+                    disabled={savingDraft || (editShare ? !!shareChanged || !editNoteTopic.trim() || !editNoteDetails.trim()
+                      : !editNoteTopic.trim() && !editNoteDetails.trim())}
                     form="note-details-edit-form"
                     type="submit"
                   >
                     <Check aria-hidden="true" size={14} />
-                    {savingShare ? "Saving…" : "Save changes"}
+                    {savingDraft ? "Saving…" : "Save changes"}
                   </button>
                 </div>
               ) : noteDialogDeletePending ? (
@@ -1320,7 +1414,7 @@ function NotesPage({
                     </button>
                     <button
                       className="note-dialog-button is-confirm"
-                      onClick={() => deleteNote(selectedNote.id)}
+                      onClick={() => deleteNotes([selectedNote])}
                       type="button"
                     >
                       <Trash2 aria-hidden="true" size={14} />
@@ -1374,13 +1468,15 @@ function NotesPage({
         <div
           className="note-details-overlay notes-dialog-overlay"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setIsCaptureOpen(false);
+            if (!savingDraft && event.target === event.currentTarget) setIsCaptureOpen(false);
           }}
           role="presentation"
         >
           <form
             aria-labelledby="note-capture-title"
             aria-modal="true"
+            aria-busy={savingDraft}
+            inert={savingDraft}
             className="note-details-dialog notes-form-card notes-modal-card"
             onSubmit={addNote}
             ref={noteUtilityDialogRef}
@@ -1422,6 +1518,15 @@ function NotesPage({
               />
             </div>
 
+            {folders.length > 0 && (
+              <label className="field-stack">
+                Folder
+                <select name="folderId" defaultValue={folderNames.has(view) ? view : ""}>
+                  <option value="">Unfiled</option>
+                  {folders.map(folder => <option value={folder.id} key={folder.id}>{folder.name}</option>)}
+                </select>
+              </label>
+            )}
             <div className="notes-form-row">
               <label className="field-stack notes-priority-field">
                 Priority
@@ -1435,7 +1540,7 @@ function NotesPage({
                 </select>
               </label>
               <NoteFormattingToolbar editorRef={noteCaptureDetailsRef} />
-              <button className="primary-btn notes-capture-save" type="submit">Save</button>
+              <button disabled={savingDraft} className="primary-btn notes-capture-save" type="submit">Save</button>
             </div>
           </form>
         </div>,

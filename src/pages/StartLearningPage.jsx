@@ -39,6 +39,7 @@ import { toast } from "../utils/toast";
 import NotebookLibrary from "../components/NotebookLibrary";
 import NotebookCreateDialog from "../components/NotebookCreateDialog";
 import PlacementLibrary from "../components/PlacementLibrary";
+import PreparationCard from "../components/PreparationCard";
 import PlacementCreateDialog from "../components/PlacementCreateDialog";
 import { placementLibraryShortcut } from "../components/placementLibraryModel.js";
 import NotebookContent from "../components/NotebookContent";
@@ -731,7 +732,6 @@ function StartLearningPage({
 
   const [dirty, setDirty] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [deleteCandidateId, setDeleteCandidateId] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [historyMutationKey, setHistoryMutationKey] = useState("");
   const [clearHistoryCandidate, setClearHistoryCandidate] = useState("");
@@ -2611,6 +2611,7 @@ function StartLearningPage({
 
   const persistNotebookHistoryMutation = async (snapshot, {
     errorMessage,
+    historyRename,
     mutationKey,
     notebookPinned,
     successMessage,
@@ -2625,7 +2626,7 @@ function StartLearningPage({
       const submitted = isNotebookPin
         ? { ...latest, pinned: notebookPinned, updatedAt: new Date().toISOString() }
         : snapshot;
-      const payload = await enqueueNotebookPatch(submitted);
+      const payload = await enqueueNotebookPatch(submitted, () => historyRename ? { historyRename } : submitted);
       const normalized = normalizeNotebook(payload?.notebook || submitted);
       if (isNotebookPin) {
         const pending = pendingNotebookSavesRef.current.get(snapshot.id);
@@ -2664,21 +2665,18 @@ function StartLearningPage({
     }
   };
 
-  const toggleActiveNotebookPin = async () => {
-    if (!activeNotebook?.id) return;
-    const nextPinned = activeNotebook.pinned !== true;
-    const snapshot = {
-      ...activeNotebook,
-      pinned: nextPinned,
-      updatedAt: new Date().toISOString(),
-    };
-    await persistNotebookHistoryMutation(snapshot, {
+  const toggleNotebookPin = async (notebook) => {
+    if (!notebook?.id) return false;
+    const nextPinned = notebook.pinned !== true;
+    const saved = await persistNotebookHistoryMutation(notebook, {
       errorMessage: "The notebook pin could not be updated.",
-      mutationKey: `notebook-pin:${activeNotebook.id}`,
+      mutationKey: `notebook-pin:${notebook.id}`,
       notebookPinned: nextPinned,
       successMessage: nextPinned ? "Notebook pinned to the top of history." : "Notebook unpinned.",
     });
+    return Boolean(saved);
   };
+  const toggleActiveNotebookPin = () => toggleNotebookPin(activeNotebook);
 
   const toggleCareerHistoryPin = async () => {
     const historyId = activeCareerHistoryEntry?.id || activeCareerDraft?.id;
@@ -2704,16 +2702,29 @@ function StartLearningPage({
     if (normalized) setCareerDraft((current) => current?.id === historyId ? null : current);
   };
 
-  const togglePlacementCardPin = async (note) => {
+  const renamePreparation = async (note, kind, title) => {
+    const notebook = notebooks.find(item => item.id === note.notebookId);
+    if (!notebook || historyBusy) return false;
+    const saved = await persistNotebookHistoryMutation(notebook, {
+      historyRename: { kind, id: note.historyId, title },
+      errorMessage: "Could not rename this item.",
+      mutationKey: `${kind}-rename:${note.historyId}`,
+      successMessage: kind === "medical" ? "Medical training renamed." : "Preparation renamed.",
+    });
+    return Boolean(saved);
+  };
+
+  const togglePreparationCardPin = async (note, kind) => {
     const notebook = notebooks.find((item) => item.id === note?.notebookId);
     if (!notebook?.id || !note?.historyId || historyBusy) return false;
-    const snapshot = setPlacementHistoryPinned(notebook, note.historyId, !note.pinned, {
+    const setPinned = kind === "medical" ? setMedicalTrainingHistoryPinned : setPlacementHistoryPinned;
+    const snapshot = setPinned(notebook, note.historyId, !note.pinned, {
       updatedAt: new Date().toISOString(),
     });
     const normalized = await persistNotebookHistoryMutation(snapshot, {
       errorMessage: "The preparation pin could not be updated.",
-      mutationKey: `placement-pin:${note.historyId}`,
-      successMessage: note.pinned ? "Preparation guide unpinned." : "Preparation guide pinned.",
+      mutationKey: `${kind}-pin:${note.historyId}`,
+      successMessage: note.pinned ? "Unpinned from list." : "Pinned to the top of the list.",
     });
     return Boolean(normalized);
   };
@@ -2773,7 +2784,6 @@ function StartLearningPage({
         else setActiveCareerHistoryId(nextEntry?.id || "");
         if (!nextEntry) setWorkspaceView("intake");
       }
-      setDeleteCandidateId("");
     }
     if (mountedRef.current) setDeletingId("");
     return Boolean(normalized);
@@ -2880,7 +2890,6 @@ function StartLearningPage({
         setActiveMedicalHistoryId("");
         setWorkspaceView("intake");
       }
-      setDeleteCandidateId("");
       notifyLearningNotebookSaved({ academicProfileId: academicProfileDataId, notebookId });
       setNotification?.("Learning notebook deleted.");
       return true;
@@ -3353,14 +3362,15 @@ function StartLearningPage({
 
       {intakeMode === "notebook" && workspaceView === "intake" ? (
         <NotebookLibrary notebooks={notebookHistory} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
-          onOpen={selectNotebook} onRename={renameNotebook} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
+          onOpen={selectNotebook} onRename={renameNotebook} onPin={toggleNotebookPin} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
           onDelete={(notebook) => deleteNotebook(notebook.id)} onDeleteAll={clearCurrentHistory} busy={historyBusy || Boolean(deletingId) || analyzing}
           completionForNotebook={getNotebookCompletionSummary} shortcutsEnabled={!newNotebookOpen && !privacyConsentOpen} />
       ) : intakeMode === "placement" && workspaceView === "intake" ? (
         <div id="placement-prep">
           <PlacementLibrary preparations={savedPlacementNotes} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
             onOpen={openSavedPlacementNote} onNew={openNewPlacementTopic} onBack={returnToPreparationChoice}
-            onDelete={(note) => deletePreparationHistoryItem(note, "placement")} onDeleteAll={clearCurrentHistory} onPin={togglePlacementCardPin}
+            onDelete={(note) => deletePreparationHistoryItem(note, "placement")} onDeleteAll={clearCurrentHistory}
+            onPin={note => togglePreparationCardPin(note, "placement")} onRename={(note, name) => renamePreparation(note, "placement", name)}
             busy={historyBusy || Boolean(deletingId) || careerAnalyzing} shortcutsEnabled={!newPlacementOpen && !privacyConsentOpen} />
           {careerAnalyzing && <LatticeLoader className="generation-lattice-loader" label="Analyzing preparation topics" />}
         </div>
@@ -3583,7 +3593,11 @@ function StartLearningPage({
             {activeArtifactKind === "notebook" && (
               <div className="learning-notebook-list">
                 {notebookHistory.map((notebook) => (
-                  <article
+                  <PreparationCard title={notebook.title} pinned={notebook.pinned}
+                    locked={careerAnalyzing || saving || historyBusy || Boolean(deletingId)}
+                    onPin={() => toggleNotebookPin(notebook)}
+                    onRename={name => renameNotebook(notebook, name)}
+                    onDelete={() => deleteNotebook(notebook.id)}
                     className={`learning-notebook-row${notebook.pinned ? " is-pinned" : ""}${activeNotebook?.id === notebook.id && workspaceView === "notebook" ? " is-active" : ""}`}
                     key={notebook.id}
                   >
@@ -3603,32 +3617,7 @@ function StartLearningPage({
                         <small>{notebook.chapters.length} chapters · {formatNotebookDate(notebook.updatedAt)}</small>
                       </span>
                     </button>
-                    {deleteCandidateId === notebook.id ? (
-                      <div className="learning-delete-confirm">
-                        <button
-                          aria-label={`Confirm deleting ${notebook.title}`}
-                          disabled={careerAnalyzing || saving || deletingId === notebook.id}
-                          onClick={() => deleteNotebook(notebook.id)}
-                          type="button"
-                        >
-                          {deletingId === notebook.id ? <LoaderCircle className="spinner" size={13} /> : <Check size={13} />}
-                        </button>
-                        <button aria-label="Cancel delete" disabled={careerAnalyzing || saving} onClick={() => setDeleteCandidateId("")} type="button">
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        aria-label={`Delete ${notebook.title}`}
-                        className="learning-notebook-delete"
-                        disabled={careerAnalyzing || saving}
-                        onClick={() => setDeleteCandidateId(notebook.id)}
-                        type="button"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </article>
+                  </PreparationCard>
                 ))}
               </div>
             )}
@@ -3639,7 +3628,12 @@ function StartLearningPage({
                     && activeMedicalHistoryEntry?.id === note.historyId
                     && workspaceView === "medical";
                   return (
-                    <article className={`learning-notebook-row is-medical${note.pinned ? " is-pinned" : ""}${isActive ? " is-active" : ""}`} key={note.id}>
+                    <PreparationCard title={note.title} pinned={note.pinned}
+                      locked={medicalAnalyzing || saving || historyBusy || Boolean(deletingId)}
+                      onPin={() => togglePreparationCardPin(note, "medical")}
+                      onRename={name => renamePreparation(note, "medical", name)}
+                      onDelete={() => deletePreparationHistoryItem(note, "medical")}
+                      className={`learning-notebook-row is-medical${note.pinned ? " is-pinned" : ""}${isActive ? " is-active" : ""}`} key={note.id}>
                       <button
                         aria-current={isActive ? "page" : undefined}
                         className="learning-notebook-select"
@@ -3657,17 +3651,7 @@ function StartLearningPage({
                           <small className="learning-placement-source-label">From {note.notebook.title}</small>
                         </span>
                       </button>
-                      {deleteCandidateId === note.id ? (
-                        <div className="learning-delete-confirm">
-                          <button aria-label={`Confirm deleting ${note.title}`} disabled={saving || deletingId === note.id} onClick={() => deletePreparationHistoryItem(note, "medical")} type="button">
-                            {deletingId === note.id ? <LoaderCircle className="spinner" size={13} /> : <Check size={13} />}
-                          </button>
-                          <button aria-label="Cancel delete" disabled={saving} onClick={() => setDeleteCandidateId("")} type="button"><X size={13} /></button>
-                        </div>
-                      ) : (
-                        <button aria-label={`Delete ${note.title}`} className="learning-notebook-delete" disabled={saving} onClick={() => setDeleteCandidateId(note.id)} type="button"><Trash2 size={13} /></button>
-                      )}
-                    </article>
+                    </PreparationCard>
                   );
                 })}
               </div>
@@ -3850,6 +3834,7 @@ function StartLearningPage({
               <FocusButton profile={academicProfileDataId} item={{ type: "medical", title: medicalAnalysis.trainingTitle }} resume={resumeUrl}/>
             </div>}
             <MedicalTrainingLab
+              title={activeMedicalHistoryEntry?.displayTitle}
               analysis={medicalAnalysis}
               analyzing={medicalAnalyzing}
               focus={medicalAnalysis?.trainingTitle || medicalFocus}
@@ -3897,7 +3882,7 @@ function StartLearningPage({
                 <div className="learning-panel-heading">
                   <div>
                     <span className="section-tag"><Check size={13} /> Preparation guide</span>
-                    <h3>{careerAnalysis.targetRole || careerRole || "Placement preparation"}</h3>
+                    <h3>{activeCareerHistoryEntry?.displayTitle || careerAnalysis.targetRole || careerRole || "Placement preparation"}</h3>
                     <p>{careerAnalysis.overview}</p>
                   </div>
                   <div className="learning-career-results-actions" role="group" aria-label="Placement preparation actions">

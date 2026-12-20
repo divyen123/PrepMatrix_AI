@@ -31,6 +31,8 @@ export function visibleNotebookLibraryEntries(notebooks, { search = "", state = 
       return text.includes(query);
     })
     .sort((left, right) => {
+      const pinOrder = Number(right.notebook.pinned === true) - Number(left.notebook.pinned === true);
+      if (pinOrder) return pinOrder;
       const progressOrder = sort === "completion-high"
         ? right.completion.percent - left.completion.percent
         : sort === "completion-low" ? left.completion.percent - right.completion.percent : 0;

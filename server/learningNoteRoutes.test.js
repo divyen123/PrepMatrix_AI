@@ -24,12 +24,21 @@ class MemoryNotesCollection {
     return structuredClone(this.document);
   }
 
-  async updateOne(query, update) {
+  async updateOne(query, update, options) {
+    if (options?.upsert && !this.document) this.document = structuredClone(update.$setOnInsert);
     if (
       !this.document
       || this.document.userId !== query.userId
       || this.document.academicProfileId !== query.academicProfileId
     ) return { modifiedCount: 0 };
+    if (update.$set.folders) {
+      Object.assign(this.document, structuredClone(update.$set));
+      if (update.$unset?.["notes.$[filed].folderId"] !== undefined) {
+        const id = options.arrayFilters[0]["filed.folderId"];
+        for (const note of this.document.notes) if (note.folderId === id) delete note.folderId;
+      }
+      return { modifiedCount: 1 };
+    }
     const excludedSourceKey = query["notes.sourceKey"]?.$ne;
     if (this.document.notes.some((note) => note.sourceKey === excludedSourceKey)) {
       return { modifiedCount: 0 };
@@ -142,21 +151,55 @@ test("concurrent imports of the same link save once, independent links with the 
 
 function noteRoutes(collection, withProfileWriteFence = async (_db, _req, write) => write()) {
   const routes = new Map();
-  registerLearningNoteRoutes({ post: (path, handler) => routes.set(path, handler) }, {
+  const app = {};
+  for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
+    app[method.toLowerCase()] = (path, handler) => routes.set(method + path, handler);
+  }
+  registerLearningNoteRoutes(app, {
     getDb: async () => ({ collection: () => collection }),
     withProfileWriteFence,
     requireAuth: (handler) => handler,
   });
-  return async (path, body, academicProfileId = "profile-a") => {
+  return async (path, body, academicProfileId = "profile-a", method = "POST", id) => {
     const response = {
+      statusCode: 200,
       status(statusCode) { this.statusCode = statusCode; return this; },
-      json(result) { return { statusCode: this.statusCode, body: result }; },
+      json(result) { this.body = result; return this; },
     };
-    const handler = routes.get(path);
-    assert.ok(handler, `Expected POST ${path}`);
-    return handler({ academicProfileId, body, user: { _id: "user-1" } }, response);
+    const handler = routes.get(method + path);
+    assert.ok(handler, `Expected ${method} ${path}`);
+    await handler({ academicProfileId, body, method, params: { id }, user: { _id: "user-1" } }, response);
+    return { statusCode: response.statusCode, body: response.body };
   };
 }
+
+test("profile folders work on empty boards, accept selections, and can be removed without deleting notes", async () => {
+  const collection = new MemoryNotesCollection();
+  const call = noteRoutes(collection);
+  const path = "/api/notes/folders";
+  const result = await call(path, { name: " Data   structures " });
+  assert.equal(result.statusCode, 201);
+  const [{ id, name }] = result.body.folders;
+  assert.equal(name, "Data structures");
+  assert.equal((await call(path, { name: "data structures" })).statusCode, 409);
+  for (const invalid of [" ", "a".repeat(81), 1]) assert.equal((await call(path, { name: invalid })).statusCode, 400);
+  assert.deepEqual((await call(path, {}, "profile-b", "GET")).body.folders, []);
+  const body = { text: "A study excerpt", requestId: "excerpt", folderId: id };
+  assert.equal((await call("/api/notes/selection", body, "profile-b")).statusCode, 404);
+  const selection = await call("/api/notes/selection", body);
+  assert.equal(selection.statusCode, 201);
+  assert.equal(collection.document.notes[0].folderId, id);
+  const renamed = await call(path + "/:id", { name: "Trees" }, "profile-a", "PATCH", id);
+  assert.deepEqual(renamed.body.folders, [{ id, name: "Trees" }]);
+  assert.deepEqual((await call(path, {}, "profile-a", "GET")).body, renamed.body);
+  collection.document.notes[0].archivedAt = "2026-11-30";
+  const removed = await call(path + "/:id", null, "profile-a", "DELETE", id);
+  assert.deepEqual(removed.body.folders, []);
+  assert.equal(collection.document.notes[0].folderId, undefined);
+  assert.equal(collection.document.notes[0].archivedAt, "2026-11-30");
+  assert.equal(collection.document.notes[0].id, selection.body.noteId);
+  assert.equal((await call("/api/notes/selection", { ...body, requestId: "retry" })).statusCode, 404);
+});
 
 test("registers POST /api/notes and reports created versus already saved", async () => {
   const post = noteRoutes(new MemoryNotesCollection());

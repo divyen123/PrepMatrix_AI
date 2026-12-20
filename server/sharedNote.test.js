@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { studyRole } from "./studyShareRoutes.js";
 import {
-  mergeNoteBoard, pollSharedNotes, refreshSharedNotes, saveSharedNote, sharedNoteContent, updateSavedCopies,
+  mergeNoteBoard, pollSharedNotes, refreshSharedNotes, saveNoteBoard, saveSharedNote, sharedNoteContent, updateSavedCopies,
 } from "./sharedNote.js";
 
 const owner = { userId: "ana", academicProfileId: "owner-profile" };
@@ -104,4 +104,20 @@ test("saving an old board cannot remove a newly shared or selected note", async 
   assert.deepEqual(merged[1], privateNote);
   assert.deepEqual(mergeNoteBoard(current, [privateNote], [copy.id, selection.id]), [privateNote]);
   assert.deepEqual(mergeNoteBoard([privateNote], [copy, privateNote], []), [privateNote]);
+});
+
+test("saving an old board keeps valid folders and cannot restore a removed folder", async () => {
+  const archived = { ...privateNote, archivedAt: "2026-10-01T12:00:00Z", planned: true };
+  const filed = { ...privateNote, id: "filed", folderId: "active" };
+  const board = { ...owner, folders: [{ id: "active", name: "Stacks" }], notes: [archived, filed] };
+  const db = { collection: () => ({
+    findOne: async () => board,
+    updateOne: async (_, { $set }) => {
+      Object.assign(board, $set);
+      return { matchedCount: 1 };
+    },
+  }) };
+  await saveNoteBoard(db, owner, [{ ...archived, folderId: "removed" }, filed], []);
+  assert.deepEqual(board.notes, [archived, filed]);
+  assert.deepEqual(board.folders, [{ id: "active", name: "Stacks" }]);
 });

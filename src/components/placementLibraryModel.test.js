@@ -22,7 +22,7 @@ test("preparations search their role, exact requested topics, and notebook sourc
 });
 
 test("source and pin filters combine with search and chronological sort", () => {
-  assert.deepEqual(visiblePlacementLibraryEntries(preparations).map((entry) => entry.key), ["sql", "java", "design"]);
+  assert.deepEqual(visiblePlacementLibraryEntries(preparations).map((entry) => entry.key), ["design", "sql", "java"]);
   assert.deepEqual(visiblePlacementLibraryEntries(preparations, { sort: "oldest" }).map((entry) => entry.key), ["design", "java", "sql"]);
   assert.deepEqual(visiblePlacementLibraryEntries(preparations, { filter: "pinned" }).map((entry) => entry.key), ["design"]);
   assert.deepEqual(visiblePlacementLibraryEntries(preparations, { filter: "notebook" }).map((entry) => entry.key), ["design"]);

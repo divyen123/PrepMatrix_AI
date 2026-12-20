@@ -110,7 +110,14 @@ export async function saveNoteBoard(db, profile, incoming, removedIds) {
     const board = await boards.findOne(profile);
     const stored = board?.notes || [];
     const next = Array.isArray(removedIds) ? mergeNoteBoard(stored, incoming, removedIds) : incoming;
-    const notes = await refreshSharedNotes(db, profile, next);
+    // A folder can have been removed in another tab since this board loaded.
+    const folderIds = new Set(board?.folders?.map(folder => folder.id));
+    const notes = await refreshSharedNotes(db, profile, next.map(note => {
+      if (!note.folderId || folderIds.has(note.folderId)) return note;
+      const copy = { ...note };
+      delete copy.folderId;
+      return copy;
+    }));
     const result = await boards.updateOne(
       board ? { ...profile, sharedRevision: board.sharedRevision ?? null } : profile,
       { $set: { notes, updatedAt: new Date() }, $setOnInsert: profile },

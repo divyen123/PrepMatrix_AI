@@ -1,4 +1,4 @@
-body > button.selection-note-button,
+body > .selection-note-menu,
 body > .selection-note-confirm {
   position: fixed;
   z-index: 1500;
@@ -7,16 +7,22 @@ body > .selection-note-confirm {
   --note-surface: var(--surface-strong);
 }
 
-body.has-bg-image > :is(.selection-note-button, .selection-note-confirm) {
+body.has-bg-image > :is(.selection-note-menu, .selection-note-confirm) {
   --note-surface: rgb(var(--bg-surface-rgb));
 }
 
 /* Keep the touch target independent of the compact visible control. */
-body > button.selection-note-button[type="button"] {
-  display: inline-flex;
+body .selection-note-menu button.selection-note-button[type="button"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+  color: var(--text) !important;
   align-items: center;
   min-height: 32px;
-  padding: 0;
+  padding: 0 10px !important;
   border-radius: 10px;
   background: transparent !important;
   border: 0 !important;
@@ -33,21 +39,25 @@ body > button.selection-note-button[type="button"] {
   touch-action: manipulation;
 }
 
-body > button.selection-note-button::after {
+body .selection-note-menu button.selection-note-button::after {
   display: none;
 }
 
-body > button.selection-note-button:disabled {
+body .selection-note-menu button.selection-note-button:disabled {
   opacity: 1;
   cursor: progress;
 }
 
-.selection-note-face,
+.selection-note-menu,
 .selection-note-confirm {
   display: inline-grid;
   place-items: center;
-  height: 32px;
-  padding: 0 10px;
+  max-width: calc(100vw - 16px);
+  max-height: min(38dvh, 240px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 3px;
   box-sizing: border-box;
   border-radius: 10px;
   background: linear-gradient(140deg, rgba(var(--accent-rgb), 0.09), transparent), var(--note-surface);
@@ -56,9 +66,15 @@ body > button.selection-note-button:disabled {
   box-shadow: var(--shadow-soft);
 }
 
-.selection-note-face {
-  transition: border-color 140ms ease, transform 120ms ease;
+.selection-note-menu {
+  width: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
 }
+.selection-note-menu:has(:only-child.selection-note-button) { padding: 0; }
+.selection-note-menu .selection-note-label { min-width: 0; }
+.selection-note-label svg { flex: none; }
+.selection-note-label > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Stack both labels to keep the control still during a slow save. */
 .selection-note-label {
@@ -70,18 +86,19 @@ body > button.selection-note-button:disabled {
 
 .selection-note-label[aria-hidden="true"] { visibility: hidden; }
 
-.selection-note-button:hover .selection-note-face {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+body .selection-note-menu button.selection-note-button[type=button]:is(:hover,:focus-visible) {
+  background: var(--accent-soft) !important;
 }
 
-body > button.selection-note-button:focus-visible {
+body .selection-note-menu button.selection-note-button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 
 body > .selection-note-confirm {
   pointer-events: none;
   width: 32px;
+  height: 32px;
   padding: 0;
   margin: -16px;
   animation: selection-note-saved 480ms ease-out both;
@@ -105,7 +122,6 @@ body > .selection-note-confirm {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .selection-note-button:active .selection-note-face { transform: scale(.96); }
   .selection-note-spinner { animation: selection-note-spin 750ms linear infinite; }
 }
 
@@ -114,9 +130,8 @@ body > .selection-note-confirm {
 }
 
 @media (pointer: coarse) {
-  body > button.selection-note-button[type="button"] {
+  body .selection-note-menu button.selection-note-button[type="button"] {
     min-height: 44px;
   }
 
-  .selection-note-face { height: 36px; }
 }

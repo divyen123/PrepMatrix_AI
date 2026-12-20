@@ -85,7 +85,9 @@ test("uses an independent Medical training workspace and persistence contract", 
   const medicalListSource = pageSource.slice(medicalListStart, medicalListEnd);
   assert.ok(medicalListStart >= 0, "expected a saved Medical training list");
   assert.equal(medicalListSource.includes("deleteNotebook"), false);
-  assert.ok(medicalListSource.includes("learning-notebook-delete"));
+  assert.ok(medicalListSource.includes("<PreparationCard"));
+  assert.ok(medicalListSource.includes('togglePreparationCardPin(note, "medical")'));
+  assert.ok(medicalListSource.includes('renamePreparation(note, "medical", name)'));
   assert.ok(medicalListSource.includes('deletePreparationHistoryItem(note, "medical")'));
 });
 

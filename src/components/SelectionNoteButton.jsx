@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { FileCheck2, LoaderCircle, NotebookPen } from "lucide-react";
+import { FileCheck2, Folder, LoaderCircle, NotebookPen } from "lucide-react";
 import api from "../utils/apiClient";
 import { isEditableShortcutTarget } from "../utils/appKeyboardShortcuts.js";
 import { toast } from "../utils/toast";
@@ -65,10 +65,30 @@ function savedNotePosition(button) {
 
 export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
   const [selection, setSelection] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [folders, setFolders] = useState([]);
+  const [savingTo, setSavingTo] = useState(null);
+  const saving = savingTo !== null;
   const [confirmation, setConfirmation] = useState(null);
   const buttonRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let current = true;
+    const refresh = () => {
+      api.get("/api/notes/folders", { academicProfileId }).then(({ folders }) => {
+        if (current) setFolders(folders || []);
+      }).catch(() => {
+        // Keep the default Notes action usable if the folder list is unavailable.
+        if (current) setFolders([]);
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      current = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [academicProfileId]);
 
   useEffect(() => {
     const update = () => {
@@ -90,9 +110,9 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
     const onKey = event => {
       if (event.key === "Escape") setSelection(null);
       if (event.key === "Tab" && !event.shiftKey && !event.defaultPrevented
-        && document.activeElement !== button && button.style.visibility === "visible" && !button.disabled) {
+        && !button.contains(document.activeElement) && button.style.visibility === "visible" && !saving) {
         event.preventDefault();
-        button.focus({ preventScroll: true });
+        button.querySelector("button")?.focus({ preventScroll: true });
       }
     };
     position();
@@ -106,48 +126,57 @@ export default function SelectionNoteButton({ scopeRef, academicProfileId }) {
     window.visualViewport?.addEventListener("resize", position, { signal });
     window.visualViewport?.addEventListener("scroll", position, { signal });
     return () => listeners.abort();
-  }, [selection]);
+  }, [selection, folders, saving]);
 
   if (!selection && !confirmation) return null;
-  const save = async () => {
+  const save = async (folder, trigger) => {
     if (saving) return;
-    setSaving(true);
+    setSavingTo(folder.id);
     try {
       const { text, requestId, range } = selection;
-      const { noteId } = await api.post("/api/notes/selection", { text, requestId }, { academicProfileId });
+      const { noteId } = await api.post("/api/notes/selection", {
+        text, requestId, ...(folder.id && { folderId: folder.id }),
+      }, { academicProfileId });
       if (!noteId) throw new Error("Could not confirm the save. Try again.");
       const current = window.getSelection();
       if (current?.rangeCount && current.getRangeAt(0) === range) {
-        const position = savedNotePosition(buttonRef.current);
+        const position = savedNotePosition(trigger);
         if (position) setConfirmation({ position, requestId });
         current.removeAllRanges();
       }
       setSelection(previous => previous === selection ? null : previous);
-      toast.success("Saved to Notes", {
+      toast.success(`Saved to ${folder.name}`, {
         actionLabel: "Open",
         onAction: () => navigate(`/notes?note=${encodeURIComponent(noteId)}`),
       });
     } catch (error) {
+      if (folder.id && error?.status === 404) setFolders(current => current.filter(item => item.id !== folder.id));
       toast.error(error?.status ? error.message : "Could not save the selected text. Try again.");
     } finally {
-      setSaving(false);
+      setSavingTo(null);
     }
   };
   return createPortal(
     <>
       {selection && (
-        <button className="selection-note-button" type="button" ref={buttonRef}
-          disabled={saving} aria-busy={saving}
-          onPointerDown={event => event.preventDefault()} onClick={save}>
-          <span className="selection-note-face">
-            <span className="selection-note-label" aria-hidden={saving}>
-              <NotebookPen size={14} aria-hidden="true" />Save to Notes
-            </span>
-            {saving && <span className="selection-note-label">
-              <LoaderCircle className="selection-note-spinner" size={14} aria-hidden="true" />Saving…
-            </span>}
-          </span>
-        </button>
+        <div className="selection-note-menu" role="group" aria-label="Save selected text" ref={buttonRef}
+          aria-busy={saving}>
+          {[{ id: "", name: "Notes" }, ...folders].map(folder => {
+            const Icon = folder.id ? Folder : NotebookPen;
+            return (
+              <button className="selection-note-button" type="button" key={folder.id}
+                onPointerDown={event => event.preventDefault()} title={"Save to " + folder.name}
+                disabled={saving} onClick={event => save(folder, event.currentTarget)}>
+                <span className="selection-note-label" aria-hidden={savingTo === folder.id}>
+                  <Icon size={14} aria-hidden="true" /><span>Save to {folder.name}</span>
+                </span>
+                {savingTo === folder.id && <span className="selection-note-label">
+                  <LoaderCircle className="selection-note-spinner" size={14} aria-hidden="true" />Saving…
+                </span>}
+              </button>
+            );
+          })}
+        </div>
       )}
       {confirmation && (
         <span key={confirmation.requestId} aria-hidden="true" style={confirmation.position}

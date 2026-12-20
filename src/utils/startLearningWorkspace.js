@@ -37,7 +37,7 @@ export function getSavedPlacementNotes(notebooks = []) {
       pinned: entry.pinned === true,
       preparationSource,
       sourceLabel,
-      title: cleanText(analysis.targetRole) || "Placement preparation",
+      title: cleanText(entry.displayTitle || analysis.targetRole) || "Placement preparation",
       topicCount: Array.isArray(analysis.topics) ? analysis.topics.length : 0,
       updatedAt: entry.generatedAt || notebook.updatedAt || notebook.createdAt || "",
     }];
