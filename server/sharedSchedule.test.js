@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPlannerTaskCompleted } from "../src/utils/plannerScheduleProgress.js";
+import { isPlannerDayLockEnabled, isPlannerTaskCompleted } from "../src/utils/plannerScheduleProgress.js";
 import { reconcileSubjectSchedule } from "../src/utils/scheduleReconciliation.js";
 import { hasSharedSchedule, mergeSharedSchedule, shiftedSchedule } from "../src/utils/sharedSchedule.js";
 import { scheduleItem } from "../src/utils/studyContent.js";
@@ -64,6 +64,16 @@ test("overlaps preserve existing records and never inherit completion from a mat
   assert.deepEqual(merged[0].tasks.map(t => isPlannerTaskCompleted(t, completed)), [true, false, false]);
   assert.equal(prior[0].tasks.length, 1);
   assert.deepEqual(mergeSharedSchedule([...prior, ...prior], options.start, shiftedSchedule(sections, options)), []);
+});
+
+test("importing an earlier day keeps the recipient's day lock setting", () => {
+  const shifted = shiftedSchedule(sections, options);
+  for (const lockNextDayTasks of [false, true]) {
+    const prior = [{ day: 1, date: "2028-03-01", lockNextDayTasks, tasks: [{ task: "Existing" }] }];
+    const merged = mergeSharedSchedule(prior, "", shifted);
+    assert.equal(merged[0].date, options.start);
+    assert.equal(isPlannerDayLockEnabled(merged), lockNextDayTasks);
+  }
 });
 
 test("changing a subject does not replace imported tasks with similar labels", () => {

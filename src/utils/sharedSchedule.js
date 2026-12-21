@@ -1,4 +1,5 @@
 import { addDaysToDateKey, getScheduleDateKey, toLocalDateKey } from "./scheduleDates.js";
+import { isPlannerDayLockEnabled, withPlannerDayLock } from "./plannerScheduleProgress.js";
 
 const validDate = date => typeof date === "string" && /^\d{4}-\d\d-\d\d$/u.test(date) && toLocalDateKey(date) === date;
 const duration = /[·•]\s*(\d+)\s*(?:min(?:ute)?s?|m)$/iu;
@@ -74,5 +75,6 @@ export function mergeSharedSchedule(schedule, base, shifted, completed = []) {
     }
     days.set(day.date, day);
   }
-  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).map((day, i) => ({ ...day, day: i + 1 }));
+  const merged = [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).map((day, i) => ({ ...day, day: i + 1 }));
+  return withPlannerDayLock(merged, isPlannerDayLockEnabled(schedule));
 }

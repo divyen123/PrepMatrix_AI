@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
   ArrowDownUp,
   ArrowRight,
   Download,
+  Info,
   LockOpen,
   RotateCcw,
   Trash2,
@@ -14,8 +15,8 @@ import successSound from "../assets/success.mp3";
 import PlannerUnlockQuizDialog from "./PlannerUnlockQuizDialog";
 import PlannerScheduleReorderDialog from "./PlannerScheduleReorderDialog";
 import SquishSwitch from "./SquishSwitch";
+import WarmTooltip from "./WarmTooltip";
 import api from "../utils/apiClient";
-import { academicProfileStorageKey } from "../utils/academicProfileScope";
 import { createAiIdempotencyKey, getAiRequestErrorMessage } from "../utils/aiQuota";
 import { generateSchedule } from "../utils/scheduleGenerator";
 import { normalizeSubjectNames } from "../utils/subjectPlanning";
@@ -47,9 +48,90 @@ import {
   isPlannerTaskRecheckPending,
   preparePlannerMemoryReviewNavigation,
   reopenPlannerTask,
-  withPlannerDayLock,
 } from "../utils/plannerScheduleProgress";
 import { buildPlannerUnlockQuizRequest } from "../utils/plannerUnlockQuiz";
+
+export function PlannerDayLock({ choice, disabled, onChange }) {
+  const id = useId();
+  const controlRef = useRef(null);
+  const confirming = choice === "confirming";
+  const locked = choice === "on";
+
+  useEffect(() => {
+    if (!confirming) return;
+    const dismissOutside = (event) => {
+      if (!controlRef.current?.contains(event.target)) onChange("off");
+    };
+    // Wait for the click to finish so dismissing cannot enable Generate mid-press.
+    document.addEventListener("click", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    return () => {
+      document.removeEventListener("click", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+    };
+  }, [confirming, onChange]);
+
+  const cancel = () => {
+    onChange("off");
+    document.getElementById(id)?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div
+      className="planner-day-lock"
+      ref={controlRef}
+      onKeyDown={(event) => {
+        if (confirming && event.key === "Escape") {
+          event.preventDefault();
+          cancel();
+        }
+      }}
+    >
+      <label htmlFor={id}>Lock next day’s tasks</label>
+      <WarmTooltip
+        content={(
+          <span className="planner-day-lock-hint">
+            Future tasks stay locked until their scheduled date. Finish the previous study day and pass a quiz to unlock the next day early.
+          </span>
+        )}
+        delay={200}
+        disabled={confirming}
+        inkColor="var(--text)"
+        surfaceColor="var(--planner-lock-surface, var(--surface-strong))"
+      >
+        <button aria-label="How the task lock works" className="planner-day-lock-info" type="button">
+          <Info aria-hidden="true" size={15} />
+        </button>
+      </WarmTooltip>
+      <SquishSwitch
+        checked={locked}
+        disabled={disabled || locked}
+        id={id}
+        onChange={(enabled) => {
+          if (enabled && !locked) onChange(confirming ? "off" : "confirming");
+        }}
+        thumbColor="var(--text-muted)"
+      />
+      {confirming && (
+        <div
+          aria-describedby={id + "-description"}
+          aria-labelledby={id + "-title"}
+          className="planner-day-lock-confirmation"
+          role="alertdialog"
+        >
+          <strong id={id + "-title"}>Are you sure?</strong>
+          <p id={id + "-description"}>
+            You can’t turn this lock off until you finish this schedule and start a new one.
+          </p>
+          <div className="planner-day-lock-actions">
+            <button autoFocus className="secondary-btn" onClick={cancel} type="button">Cancel</button>
+            <button onClick={() => onChange("on")} type="button">Lock tasks</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ClearScheduleConfirmation({
   onCancel = () => {},
@@ -258,16 +340,7 @@ function Timetable({
 }) {
   const [examDate, setExamDate] = useState("");
   const [planMode, setPlanMode] = useState("balanced");
-  const dayLockKey = academicProfileStorageKey(academicProfileDataId, "planner-day-lock");
-  const [draftDayLock, setDraftDayLock] = useState(() => {
-    if (schedule.length) return isPlannerDayLockEnabled(schedule);
-    try {
-      return !dayLockKey || globalThis.localStorage?.getItem(dayLockKey) !== "false";
-    } catch {
-      return true;
-    }
-  });
-  const lockNextDayTasks = schedule.length ? isPlannerDayLockEnabled(schedule) : draftDayLock;
+  const [draftDayLock, setDraftDayLock] = useState("off");
   const [draftExclusions, setDraftExclusions] = useState(null);
   const subjectNames = useMemo(() => normalizeSubjectNames(subjects), [subjects]);
   const savedExclusions = schedule[0]?.excludedSubjectNames;
@@ -284,6 +357,10 @@ function Timetable({
   const [showClearConfirmation, setShowClearConfirmation] = useState(false);
   const [showReorderDialog, setShowReorderDialog] = useState(false);
   const scheduleComplete = getScheduleCompletion(schedule, completed).complete;
+  const canChooseDayLock = showGenerateForm && canManageSchedule && (!schedule.length || scheduleComplete);
+  const confirmingDayLock = canChooseDayLock && draftDayLock === "confirming";
+  // Replanning unfinished tasks keeps the original schedule's lock.
+  const lockNextDayTasks = canChooseDayLock ? draftDayLock === "on" : isPlannerDayLockEnabled(schedule);
   const [today, setToday] = useState(() => new Date());
   const [unlockQuizTarget, setUnlockQuizTarget] = useState(null);
   const academicProfileIdRef = useRef(academicProfileDataId);
@@ -346,22 +423,9 @@ function Timetable({
 
   useEffect(() => subscribeToLocalDateChanges(setToday), []);
 
-  // Keep the empty generator's preference when a profile clears its schedule.
   useEffect(() => {
-    if (!dayLockKey) return;
-    try {
-      globalThis.localStorage?.setItem(dayLockKey, String(lockNextDayTasks));
-    } catch {
-      // Active schedules still persist the setting with the workspace.
-    }
-  }, [dayLockKey, lockNextDayTasks]);
-
-  const changeDayLock = (enabled) => {
-    if (!canManageSchedule) return requestParentAccess();
-    setDraftDayLock(enabled);
-    setUnlockQuizTarget(null);
-    if (schedule.length) setSchedule(withPlannerDayLock(schedule, enabled));
-  };
+    if (!canChooseDayLock) setDraftDayLock("off");
+  }, [canChooseDayLock]);
 
   const activeUnlockProgression = unlockQuizTarget
     ? getPlannerDayProgression(
@@ -592,6 +656,7 @@ function Timetable({
   }, [completed, schedule]);
 
   const generate = useCallback(() => {
+    if (loading || confirmingDayLock) return;
     if (!canManageSchedule) {
       requestParentAccess();
       return;
@@ -634,11 +699,11 @@ function Timetable({
         toast.error("Add chapters or topics to a selected subject before generating a schedule.");
         return;
       }
-      result[0] = { ...result[0], momentumToken: crypto.randomUUID() };
+      result[0] = { ...result[0], momentumToken: crypto.randomUUID(), lockNextDayTasks };
 
       setUnlockQuizTarget(null);
       setDraftExclusions(null);
-      setSchedule(withPlannerDayLock(result, lockNextDayTasks));
+      setSchedule(result);
       setScheduleStartDate?.(startDate);
       setLoading(false);
       setPreviousSchedule(null);
@@ -652,10 +717,12 @@ function Timetable({
     }, 450);
   }, [
     canManageSchedule,
+    confirmingDayLock,
     examDate,
     exclusions,
     getBacklogTasks,
     includedCount,
+    loading,
     lockNextDayTasks,
     planMode,
     requestParentAccess,
@@ -705,6 +772,7 @@ function Timetable({
         || event.shiftKey
         || isEditableShortcutTarget(event.target)
         || unlockQuizTarget
+        || confirmingDayLock
         || showClearConfirmation
         || showReorderDialog
       ) return;
@@ -762,6 +830,7 @@ function Timetable({
     return () => document.removeEventListener("keydown", handlePlannerKeyboardShortcut);
   }, [
     canManageSchedule,
+    confirmingDayLock,
     requestParentAccess,
     showClearConfirmation,
     showReorderDialog,
@@ -862,7 +931,7 @@ function Timetable({
     });
 
     setUnlockQuizTarget(null);
-    setDraftDayLock(lockNextDayTasks);
+    setDraftDayLock("off");
     setSchedule(clearedState.schedule);
     setCompleted(clearedState.completed);
     setScheduleStartDate?.(clearedState.scheduleStartDate);
@@ -1080,9 +1149,8 @@ function Timetable({
       return;
     }
     if (previousSchedule) {
-      const restored = withPlannerDayLock(previousSchedule, lockNextDayTasks);
-      scheduleRef.current = restored;
-      setSchedule(restored);
+      scheduleRef.current = previousSchedule;
+      setSchedule(previousSchedule);
       setPreviousSchedule(null);
       setLastAction(null);
       toast.success("Changes undone successfully.", {
@@ -1109,26 +1177,18 @@ function Timetable({
 
   return (
     <section className={`card schedule-card${schedule.length === 0 ? " is-unplanned" : ""}`}>
-      <div className="schedule-card-header">
-        <div className="schedule-card-copy">
-          {schedule.length > 0 && <h2>Study schedule</h2>}
-          <p className="card-subtext" aria-live="polite">
-            {lockNextDayTasks
-              ? "Future tasks unlock on schedule or when you pass a quiz."
-              : "You can check off tasks for any day now."}
-          </p>
-        </div>
-        {canManageSchedule && (
-          <SquishSwitch
-            checked={lockNextDayTasks}
-            className="planner-day-lock"
-            disabled={loading}
-            label="Lock next day’s tasks"
-            onChange={changeDayLock}
-            thumbColor="var(--text-muted)"
-          />
-        )}
-        {schedule.length > 0 && (
+      {schedule.length > 0 && (
+        <div className="schedule-card-header">
+          <div className="schedule-card-copy">
+            <h2>Study schedule</h2>
+            {!scheduleComplete && (
+              <p className="card-subtext">
+                {isPlannerDayLockEnabled(schedule)
+                  ? "Future tasks unlock on schedule or when you pass a quiz."
+                  : "You can check off tasks for any day now."}
+              </p>
+            )}
+          </div>
           <div className="planner-clear-control">
             <button
               aria-controls="clear-schedule-confirmation"
@@ -1149,8 +1209,8 @@ function Timetable({
               />
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="timetable-topbar" ref={timetableTopbarRef}>
         {showGenerateForm ? (
@@ -1185,7 +1245,7 @@ function Timetable({
                 ))}
               </div>
             </fieldset>
-            <div className="form-grid planner-target-grid">
+            <div className={`form-grid planner-target-grid${canChooseDayLock ? " has-day-lock" : ""}`}>
               <label className="field-stack compact-field">
                 Exam date
                 <input disabled={loading} onChange={(event) => setExamDate(event.target.value)} type="date" value={examDate} />
@@ -1202,8 +1262,11 @@ function Timetable({
               </label>
             </div>
 
+            {canChooseDayLock && (
+              <PlannerDayLock choice={draftDayLock} disabled={loading} onChange={setDraftDayLock} />
+            )}
             <div className="timetable-actions">
-              <button className="action-btn" disabled={loading || !includedCount} onClick={generate} type="button">
+              <button className="action-btn" disabled={loading || confirmingDayLock || !includedCount} onClick={generate} type="button">
                 {loading ? (
                   <span className="spinner" />
                 ) : (

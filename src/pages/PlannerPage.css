@@ -354,24 +354,115 @@ body .planner-route-page .planner-subpage-content.is-schedule .schedule-card.is-
   gap: 20px;
 }
 
-body .planner-route-page .schedule-card.is-unplanned .card-subtext {
-  font-size: 0.9rem;
-  line-height: 1.6;
+.planner-target-grid.has-day-lock {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
-.schedule-card-header .planner-day-lock {
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 38px;
+.planner-day-lock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  min-width: 0;
+  min-height: 40px;
+  gap: 4px;
   color: var(--text);
   font-size: .88rem;
   font-weight: 600;
 }
 
-@media (min-width: 769px) {
-  .schedule-card.is-unplanned .schedule-card-header { align-items: center; }
-  .schedule-card-header .planner-day-lock { margin-left: auto; }
+.planner-day-lock .squish-switch-root {
+  margin-left: 8px;
+}
+
+.planner-day-lock:has(.squish-switch:enabled) label {
+  cursor: pointer;
+}
+
+body .planner-day-lock .squish-switch[data-on]:disabled {
+  opacity: .8;
+}
+
+body .planner-route-page .planner-day-lock-info {
+  display: grid;
+  place-items: center;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  transform: none !important;
+  cursor: help;
+}
+
+body .planner-route-page .planner-day-lock-info:is(:hover, :focus-visible) {
+  color: var(--accent) !important;
+}
+
+.planner-day-lock-info::before,
+.planner-day-lock-info::after {
+  display: none !important;
+}
+
+body.has-bg-image {
+  --planner-lock-surface: rgb(var(--bg-surface-rgb, 18, 27, 45));
+}
+
+/* The tooltip portal uses viewport coordinates, outside the scaled planner. */
+.warm-tooltip:has(.planner-day-lock-hint) {
+  zoom: var(--app-ui-scale-inverse, 1);
+}
+
+.planner-day-lock-hint {
+  width: min(252px, calc(100vw - 48px));
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.planner-day-lock-confirmation {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  width: min(296px, calc(100vw - 84px));
+  padding: 14px;
+  color: var(--text);
+  background: var(--planner-lock-surface, var(--surface-strong));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft);
+}
+
+.planner-day-lock-confirmation p {
+  margin: 5px 0 12px;
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.planner-day-lock-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body .planner-day-lock-actions button {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+body .planner-day-lock-actions button:last-child {
+  background: rgba(var(--accent-rgb), .16) !important;
+  border-color: rgba(var(--accent-rgb), .36) !important;
 }
 
 @media (max-width: 768px) {

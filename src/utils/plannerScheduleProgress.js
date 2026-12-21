@@ -326,7 +326,7 @@ export function getPlannerDayAvailability(
 }
 
 // Schedule-wide preferences live alongside the generation options on day one.
-// Older plans keep the date and quiz gates until explicitly switched off.
+// Older plans without a saved choice keep their original date and quiz gates.
 export function isPlannerDayLockEnabled(schedule) {
   return schedule?.[0]?.lockNextDayTasks !== false;
 }

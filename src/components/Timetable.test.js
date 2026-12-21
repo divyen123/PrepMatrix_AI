@@ -50,8 +50,10 @@ test("requires a subject before enabling schedule generation", async () => {
     assert.doesNotMatch(configuredMarkup, /Add a subject first|>Add subject/u);
     assert.match(configuredMarkup, /Exam date|Exam strategy/u);
     assert.match(configuredMarkup, /Subjects to include/u);
-    assert.match(configuredMarkup, /aria-checked="true"[^>]*role="switch"/u);
-    assert.match(configuredMarkup, /Lock next day’s tasks/u);
+    assert.match(configuredMarkup, /aria-checked="false"[^>]*role="switch"/u);
+    assert.match(configuredMarkup, /Exam strategy[\s\S]*Lock next day’s tasks[\s\S]*Generate schedule/u);
+    assert.match(configuredMarkup, /aria-label="How the task lock works"/u);
+    assert.doesNotMatch(configuredMarkup, /Are you sure\?/u);
     assert.match(configuredMarkup, /type="checkbox" checked=""\/><span>Maths<\/span>/u);
     assert.match(configuredMarkup, /1 of 1 selected/u);
     assert.match(configuredMarkup, /No timetable generated yet/u);
@@ -61,7 +63,34 @@ test("requires a subject before enabling schedule generation", async () => {
       schedule: [{ day: 1, date: "2026-12-01", tasks: [{ task: "Shared review", time: "Morning" }] }],
     }));
     assert.match(importedMarkup, /Shared review/u);
-    assert.doesNotMatch(importedMarkup, /Add a subject first/u);
+    assert.doesNotMatch(importedMarkup, /Add a subject first|role="switch"/u);
+    const restrictedMarkup = renderToStaticMarkup(React.createElement(Timetable, {
+      ...baseProps, canManageSchedule: false, subjects: [{ name: "Maths", chapters: 4 }],
+    }));
+    assert.doesNotMatch(restrictedMarkup, /role="switch"|Lock next day’s tasks/u);
+  } finally {
+    await vite.close();
+  }
+});
+
+test("asks before locking and disables the confirmed switch for this plan", async () => {
+  const vite = await createServer({
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+  try {
+    const { PlannerDayLock } = await vite.ssrLoadModule("/src/components/Timetable.jsx");
+    const render = choice => renderToStaticMarkup(React.createElement(PlannerDayLock, {
+      choice, disabled: false, onChange: () => {},
+    }));
+    const pending = render("confirming");
+    assert.match(pending, /aria-checked="false"/u);
+    assert.match(pending, /role="alertdialog"[\s\S]*Are you sure\?/u);
+    assert.match(pending, />Cancel<\/button>[\s\S]*>Lock tasks<\/button>/u);
+    const confirmed = render("on");
+    assert.match(confirmed, /aria-checked="true"[^>]*disabled=""[^>]*role="switch"/u);
+    assert.doesNotMatch(confirmed, /role="alertdialog"/u);
   } finally {
     await vite.close();
   }
@@ -271,7 +300,14 @@ test("shows an unlock icon only for the immediate eligible next study day", asyn
     const unlocked = renderPlanner(["Day 1 topic"], {
       schedule: [{ ...schedule[0], lockNextDayTasks: false }, ...schedule.slice(1)],
     });
-    assert.match(unlocked, /aria-checked="false"[^>]*role="switch"/u);
+    const finished = renderPlanner(["Day 1 topic", "Day 2 topic", "Day 3 topic"]);
+    assert.match(beforeCompletion, /Future tasks unlock on schedule/u);
+    assert.match(unlocked, /You can check off tasks for any day/u);
+    assert.match(finished, /Schedule complete/u);
+    assert.doesNotMatch(finished, /Future tasks unlock on schedule/u);
+    for (const markup of [beforeCompletion, afterDayOne, unlocked, finished]) {
+      assert.doesNotMatch(markup, /role="switch"|Lock next day’s tasks|How the task lock works/u);
+    }
     assert.doesNotMatch(unlocked, /Take unlock quiz|Locked until|is-locked/u);
     const futureTasks = unlocked.match(/<input[^>]*aria-label="Mark Day [23] topic complete"[^>]*>/gu);
     assert.equal(futureTasks.length, 2);

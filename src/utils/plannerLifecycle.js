@@ -1,4 +1,4 @@
-import { isPlannerMemoryReviewTask, isPlannerTaskPending } from "./plannerScheduleProgress.js";
+import { isPlannerDayLockEnabled, isPlannerMemoryReviewTask, isPlannerTaskPending, withPlannerDayLock } from "./plannerScheduleProgress.js";
 
 const list = (value) => Array.isArray(value) ? value : [];
 const validDays = (value) => list(value).filter((day) => day && typeof day === "object").map((day) => ({
@@ -15,8 +15,9 @@ export function normalizeMemoryReviewData(value = {}) {
 export function separatePlannerRecall(workspace = {}) {
   const memoryReviewData = normalizeMemoryReviewData(workspace.memoryReviewData);
   const memoryKeys = new Set();
+  const days = validDays(workspace.schedule);
   const schedule = [];
-  for (const day of validDays(workspace.schedule)) {
+  for (const day of days) {
     const recallTasks = day.tasks.filter(isPlannerMemoryReviewTask);
     const studyTasks = day.tasks.filter((task) => !isPlannerMemoryReviewTask(task));
     recallTasks.forEach((task) => {
@@ -47,7 +48,7 @@ export function separatePlannerRecall(workspace = {}) {
     }
     return false;
   });
-  return { schedule, completed, memoryReviewData };
+  return { schedule: withPlannerDayLock(schedule, isPlannerDayLockEnabled(days)), completed, memoryReviewData };
 }
 
 export function getScheduleCompletion(schedule = [], completed = []) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { acknowledgeScheduleExam, getScheduleCompletion, separatePlannerRecall } from "./plannerLifecycle.js";
-import { clearPlannerScheduleState } from "./plannerScheduleProgress.js";
+import { clearPlannerScheduleState, isPlannerDayLockEnabled } from "./plannerScheduleProgress.js";
 import { getPlannerMetrics } from "./plannerMetrics.js";
 
 const study = { id: "study-1", task: "Networks - TCP/IP" };
@@ -18,6 +18,17 @@ test("migrates legacy recall out of the timetable without losing learning or rec
   assert.equal(state.memoryReviewData.schedule.length, 2);
   assert.equal(state.memoryReviewData.schedule[0].tasks[0].recheckPending, true);
   assert.deepEqual(state.memoryReviewData.completed, [recall.task]);
+  assert.deepEqual(separatePlannerRecall(state), state);
+});
+
+test("removing a recall-only first day keeps the study schedule's day lock setting", () => {
+  const input = { schedule: [
+    { ...schedule[0], tasks: [recall], lockNextDayTasks: false },
+    { ...schedule[1], tasks: [study] },
+  ] };
+  const state = separatePlannerRecall(input);
+  assert.equal(state.schedule[0].date, schedule[1].date);
+  assert.equal(isPlannerDayLockEnabled(state.schedule), false);
   assert.deepEqual(separatePlannerRecall(state), state);
 });
 
