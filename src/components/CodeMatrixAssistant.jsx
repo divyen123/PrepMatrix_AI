@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, CheckCheck, ChevronDown, Coins, Lightbulb, LoaderCircle, MapPin, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
-import { useAiQuota } from '../utils/aiQuota';
+import { getAiRequestErrorMessage, useAiQuota } from '../utils/aiQuota';
 import { CODE_REVIEW_FEATURE } from '../utils/codeMatrixReview';
 import './CodeMatrixAssistant.css';
 
 export default function CodeMatrixAssistant({ snapshot, session, stale, availability, onRetryAvailability, onGoToLine, onRun }) {
-  const { getCost, quota, isKnown, hasInsufficientCredits, refresh, loading: creditsLoading } = useAiQuota();
+  const { getCost, quota, isKnown, isPersonal, hasInsufficientCredits, refresh, loading: creditsLoading } = useAiQuota();
   const [open, setOpen] = useState(true);
   const [review, setReview] = useState(() => session.peek(snapshot));
   const [loading, setLoading] = useState(false);
@@ -17,8 +17,9 @@ export default function CodeMatrixAssistant({ snapshot, session, stale, availabi
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const cost = getCost(CODE_REVIEW_FEATURE);
   const insufficient = hasInsufficientCredits(CODE_REVIEW_FEATURE);
+  const needsBalance = !isPersonal && !isKnown;
   const requestReview = async () => {
-    if (inFlight.current || stale || ((!isKnown || insufficient) && !retryPending)) return;
+    if (inFlight.current || stale || ((needsBalance || insufficient) && !retryPending)) return;
     inFlight.current = true;
     setLoading(true);
     setError('');
@@ -29,11 +30,9 @@ export default function CodeMatrixAssistant({ snapshot, session, stale, availabi
       if (!alive.current) return;
       const uncertain = !failure.status || ['AI_QUOTA_UNAVAILABLE', 'AI_REQUEST_IN_PROGRESS'].includes(failure.code);
       setRetryPending(uncertain);
-      setError(failure.code === 'AI_USER_QUOTA_EXHAUSTED'
-        ? 'You have used your available AI credits. Your monthly allowance will reset automatically.'
-        : uncertain
-          ? 'The review has not been confirmed yet. Retry to retrieve it without a duplicate charge.'
-          : `${failure.message || 'The review could not be completed.'}${failure.details?.creditsRefunded ? ' Your AI credit was returned.' : ''}`);
+      setError(uncertain
+        ? 'The review has not been confirmed yet. Retry to retrieve it without a duplicate charge.'
+        : getAiRequestErrorMessage(failure, 'The review could not be completed.'));
     } finally {
       inFlight.current = false;
       if (alive.current) setLoading(false);
@@ -63,14 +62,14 @@ export default function CodeMatrixAssistant({ snapshot, session, stale, availabi
             {availability === 'unavailable' && <p className="cmx-assistant-info">The assistant is not available yet. You can keep editing and running your code. No credits used.</p>}
             {availability === 'error' && <p className="cmx-assistant-info">Could not connect to the assistant. <button type="button" onClick={onRetryAvailability}>Try connecting again</button></p>}
             {error && <p className="cmx-assistant-error" role="alert">{error}</p>}
-            {!isKnown && availability === 'available' && !retryPending && <p className="cmx-assistant-info">{creditsLoading ? 'Checking your AI credits…' : <>Your AI credit balance is not available. <button type="button" onClick={() => void refresh()}>Check credits again</button></>}</p>}
+            {needsBalance && availability === 'available' && !retryPending && <p className="cmx-assistant-info">{creditsLoading ? 'Checking your AI credits…' : <>Your AI credit balance is not available. <button type="button" onClick={() => void refresh()}>Check credits again</button></>}</p>}
             {insufficient && !retryPending && !error && <p className="cmx-assistant-info">Not enough AI credits for a new review.{quota?.resetAt && ` Resets ${new Date(quota.resetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.`}</p>}
             <div className="cmx-assistant-actions">
-              <button className="cmx-assistant-primary" type="button" disabled={stale || (!retryPending && (!isKnown || insufficient || availability !== 'available'))} onClick={requestReview}>
+              <button className="cmx-assistant-primary" type="button" disabled={stale || (!retryPending && (needsBalance || insufficient || availability !== 'available'))} onClick={requestReview}>
                 <Sparkles size={14} aria-hidden="true" />{retryPending ? 'Retrieve review' : availability === 'loading' ? 'Connecting…' : error ? 'Try review again' : 'Review this error'}
-                {!retryPending && isKnown && <span><Coins size={12} aria-hidden="true" />{cost} credit{cost === 1 ? '' : 's'}</span>}
+                {!retryPending && isKnown && !isPersonal && <span><Coins size={12} aria-hidden="true" />{cost} credit{cost === 1 ? '' : 's'}</span>}
               </button>
-              {isKnown && <small>{quota.remaining} credits left</small>}
+              {isPersonal ? <small>My API key</small> : isKnown && <small>{quota.remaining} credits left</small>}
             </div>
             <p className="cmx-assistant-privacy">Only this run’s code and error are sent for review.</p>
           </>}

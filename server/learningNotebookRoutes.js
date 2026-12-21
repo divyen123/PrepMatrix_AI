@@ -705,7 +705,7 @@ async function fetchProviderJsonWithRetryRaw(
       ? { ...options, signal: learningRequestSignal(deadline) }
       : options;
     requestOptions?.signal?.throwIfAborted?.();
-    const response = await fetchImpl(url, requestOptions);
+    const response = await fetchImpl(url, { ...requestOptions, redirect: "error" });
     const payload = await response.json().catch(() => ({}));
 
     if (
@@ -1677,7 +1677,7 @@ async function refundLearningAiAction(aiQuota, res, reservation, error) {
       outcome: cleanInline(error?.code, 100) || "failed",
     });
     setLearningQuotaHeaders(res, aiQuota, result?.quota, reservation.cost);
-    return { refunded: result?.refunded === true || result?.status === "refunded" };
+    return { refunded: reservation.cost !== 0 && (result?.refunded === true || result?.status === "refunded") };
   } catch (refundError) {
     return {
       refunded: false,
@@ -1806,7 +1806,7 @@ function sendLearningError(res, error, {
   if (error?.name === "TimeoutError" || (creditsRefunded && error instanceof TypeError)) {
     return res.status(503).json({
       code: "AI_PROVIDER_UNAVAILABLE",
-      error: withRefundMessage("The shared AI provider is temporarily unavailable. Please try again shortly."),
+      error: withRefundMessage("The AI provider is temporarily unavailable. Please try again shortly."),
       ...(creditsRefunded ? { creditsRefunded: true } : {}),
     });
   }
@@ -1864,6 +1864,82 @@ function learningGroqModels(configuredModel, configuredModels) {
   );
 }
 
+// Status and generation use the same model order. This selection never contains credentials.
+export function selectLearningProviders(preferences, {
+  geminiModels, groqModels, groqModel, groqVisionModel, geminiReviewModel, groqReviewModel,
+}, { analysis = false } = {}) {
+  const personal = preferences?.source === "personal";
+  const verified = new Set(personal ? preferences.models : []);
+  const providers = [];
+  for (const [provider, configured, reviewer] of [
+    ["gemini", geminiModels, geminiReviewModel],
+    ["groq", groqModels, groqReviewModel],
+  ]) {
+    const chosen = preferences?.provider === provider;
+    if (personal && !chosen) continue;
+    const preferred = chosen && preferences.model;
+    if (personal && preferred && !verified.has(preferred)) continue;
+    const compatible = preferred && (personal || configured.includes(preferred)
+      || (analysis && provider === "groq" && preferred === groqModel));
+    const candidates = [...new Set([compatible && preferred, ...configured, ...verified])]
+      .filter(model => model && (!personal || verified.has(model)));
+    if (!candidates.length) continue;
+    const vision = personal
+      ? (preferences.visionModels || []).filter(model => verified.has(model))
+      : [groqVisionModel];
+    const visionModel = [preferred, groqVisionModel, candidates[0]].find(model => vision.includes(model)) || vision[0];
+    // Keep an independent reviewer even if its family falls outside the generation limit.
+    const family = learningModelFamily(provider, candidates[0]);
+    const reviewModel = personal && (!verified.has(reviewer) || learningModelFamily(provider, reviewer) === family)
+      ? candidates.find(model => learningModelFamily(provider, model) !== family)
+      : reviewer;
+    const selection = {
+      provider,
+      models: candidates.slice(0, MAX_LEARNING_MODEL_CANDIDATES_PER_PROVIDER),
+      reviewModel: reviewModel || "",
+      visionModel: provider === "groq" ? visionModel : "",
+    };
+    if (compatible) providers.unshift(selection);
+    else providers.push(selection);
+  }
+  return providers;
+}
+
+async function tryLearningProviders(providers, generate) {
+  let failure;
+  for (const [index, provider] of providers.entries()) {
+    try {
+      return await generate(provider, index);
+    } catch (error) {
+      if (!isLearningProviderFallbackError(error)) throw error;
+      failure = preferLearningProviderFailure(failure, error);
+    }
+  }
+  if (isLearningTransportError(failure)) {
+    throw new LearningNotebookError("The AI provider is temporarily unavailable. Please try again shortly.", {
+      code: "AI_PROVIDER_UNAVAILABLE", status: 503,
+    });
+  }
+  throw failure;
+}
+
+function requestLearningAnalysis(providers, {
+  deadline, expectedTopics, fetchImpl, medical = false, prompts, requiredCodeTopics,
+}) {
+  return tryLearningProviders(providers, async ({ provider, apiKey, models: [model] }) => {
+    const request = provider === "gemini"
+      ? medical ? requestGeminiMedicalTrainingAnalysisJson : requestGeminiCareerTopicAnalysisJson
+      : medical ? requestGroqMedicalTrainingAnalysisJson : requestGroqCareerTopicAnalysisJson;
+    const generated = await request({
+      apiKey, deadline, expectedTopics, fetchImpl, model, requiredCodeTopics,
+      systemPrompt: prompts.systemPrompt,
+      userPrompt: prompts.userPrompt,
+      userContent: prompts.userPrompt,
+    });
+    return { generated, providerModel: model };
+  });
+}
+
 function logLearningProviderFailure(logger, {
   model,
   phase,
@@ -1919,6 +1995,35 @@ export function registerLearningNotebookRoutes(app, {
   const resolvedProviderAdvertisedWaitBudgetMs = Number.isFinite(requestedProviderAdvertisedWaitBudgetMs)
     ? Math.max(0, Math.min(PROVIDER_RETRY_MAX_DELAY_MS, requestedProviderAdvertisedWaitBudgetMs))
     : PROVIDER_RETRY_MAX_DELAY_MS;
+  const modelConfig = {
+    geminiModels: learningGeminiModels(geminiLearningModel, geminiLearningModels),
+    groqModels: learningGroqModels(groqLearningModel || groqModel, groqLearningModels),
+    geminiReviewModel: geminiLearningReviewModel,
+    groqReviewModel: groqLearningReviewModel,
+    groqModel,
+    groqVisionModel,
+  };
+  function providersFor(req, options) {
+    const preferences = req.aiPreferences;
+    const selected = selectLearningProviders(preferences, modelConfig, options);
+    if (preferences?.source === "personal") {
+      if (!selected.length || !preferences.apiKey) {
+        throw new LearningNotebookError("Choose an available model for your API key in Data & Security.", {
+          code: "AI_PERSONAL_MODEL_UNAVAILABLE", status: 422,
+        });
+      }
+      return selected.map(row => ({ ...row, apiKey: preferences.apiKey }));
+    }
+    const configs = { gemini: getGeminiConfigStatus(), groq: getGroqConfigStatus() };
+    const available = selected.filter(({ provider }) => configs[provider]?.available && configs[provider].apiKey);
+    if (!available.length) {
+      throw new LearningNotebookError("The shared AI provider is not configured on the server.", {
+        code: "AI_PROVIDER_UNAVAILABLE", status: 503,
+      });
+    }
+    return available.map(row => ({ ...row, apiKey: configs[row.provider].apiKey }));
+  }
+
   app.get("/api/learning-notebooks", requireAuth(async (req, res) => {
     try {
       const db = await getDb();
@@ -2054,21 +2159,11 @@ export function registerLearningNotebookRoutes(app, {
         return res.status(201).json(payload);
       }
 
-      const geminiConfig = getGeminiConfigStatus();
-      const groqConfig = getGroqConfigStatus();
-      const geminiAvailable = Boolean(geminiConfig?.available && geminiConfig?.apiKey);
-      const groqAvailable = Boolean(groqConfig?.available && groqConfig?.apiKey);
-      if (!geminiAvailable && !groqAvailable) {
-        return res.status(503).json({
-          code: "AI_PROVIDER_UNAVAILABLE",
-          error: geminiConfig?.message || groqConfig?.message || "The shared AI provider is not configured on the server.",
-        });
-      }
-      if (
-        !geminiAvailable
-        && groqAvailable
-        && chapterNames.length > MAX_GROQ_LEARNING_CHAPTERS
-      ) {
+      const providers = providersFor(req);
+      const generators = providers.filter(({ provider }) => (
+        provider !== "groq" || chapterNames.length <= MAX_GROQ_LEARNING_CHAPTERS
+      ));
+      if (!generators.length) {
         return res.status(400).json({
           code: "LEARNING_GROQ_CHAPTER_LIMIT",
           error: "With the current AI provider, generate up to "
@@ -2109,95 +2204,48 @@ export function registerLearningNotebookRoutes(app, {
       const learnerContext = buildLearnerAcademicContext(req.user);
       const careerEligibility = getLearningCareerEligibility(req.user);
       const medicalTrainingEligibility = getLearningMedicalTrainingEligibility(req.user);
+      const providerLogger = req.aiPreferences?.source === "personal" ? null : logger;
       const reviewBatch = (options) => reviewLearningNotebookBatch({
-        ...options, deadline: generationDeadline, fetchImpl,
-        geminiConfig, geminiLearningModel, geminiLearningModels, geminiLearningReviewModel,
-        groqConfig, groqLearningModel: groqLearningModel || groqModel, groqLearningModels, groqLearningReviewModel,
-        learnerContext, logger, subjectName,
+        ...options, deadline: generationDeadline, fetchImpl, providers,
+        learnerContext, logger: providerLogger, subjectName,
       });
-      let generationResult = null;
-      let geminiFailure = null;
-      if (geminiAvailable) {
-        const geminiModels = learningGeminiModels(geminiLearningModel, geminiLearningModels);
-        for (const [index, model] of geminiModels.entries()) {
+      const generationResult = await tryLearningProviders(generators, async (generator, providerIndex) => {
+        const { provider, models, apiKey, visionModel } = generator;
+        const options = {
+          apiKey, attachments, careerEligibility, chapterNames,
+          compactOutput: detailedTopicOutput,
+          depthTargets: lessonDepthTargets,
+          deadline: generationDeadline,
+          fetchImpl, learningPrompt, learnerContext, medicalTrainingEligibility,
+          manualMode, providerRetryBudget, requestedOutline, reviewBatch,
+          subjectName, textSources,
+          youngKidsProfile: youngKidsLesson ? youngKidsProfile : null,
+        };
+        const providerPhase = providerIndex ? "fallback" : "primary";
+        if (provider === "groq") {
+          return generateLearningNotebookWithGroq({
+            ...options, models, groqVisionModel: visionModel, logger: providerLogger,
+            prepareAttachmentContext, providerPhase,
+          });
+        }
+        let failure;
+        for (const [index, model] of models.entries()) {
           try {
-            generationResult = await generateLearningNotebookWithGemini({
-              apiKey: geminiConfig.apiKey,
-              attachments,
-              careerEligibility,
-              chapterNames,
-              compactOutput: detailedTopicOutput,
-              depthTargets: lessonDepthTargets,
-              deadline: generationDeadline,
-              fetchImpl,
-              hasModelFallback: index + 1 < geminiModels.length || groqAvailable,
-              learningPrompt,
-              learnerContext,
-              medicalTrainingEligibility,
-              manualMode,
-              model,
-              providerRetryBudget,
-              requestedOutline,
-              reviewBatch,
-              subjectName,
-              textSources,
-              youngKidsProfile: youngKidsLesson ? youngKidsProfile : null,
+            return await generateLearningNotebookWithGemini({
+              ...options, model,
+              hasModelFallback: index + 1 < models.length || providerIndex + 1 < generators.length,
             });
-            break;
           } catch (error) {
-            const canTryNextModel = isLearningModelFallbackError(error);
-            const canTryOtherProvider = isLearningProviderFallbackError(error);
-            logLearningProviderFailure(logger, {
-              model,
-              phase: index === 0 ? "primary" : "secondary",
-              provider: "gemini",
+            logLearningProviderFailure(providerLogger, {
+              model, phase: index === 0 ? providerPhase : "secondary", provider,
             }, error);
-            if (!canTryOtherProvider) throw error;
-            geminiFailure = preferLearningProviderFailure(geminiFailure, error);
-            if (!canTryNextModel) break;
+            if (!isLearningProviderFallbackError(error)) throw error;
+            failure = preferLearningProviderFailure(failure, error);
+            if (!isLearningModelFallbackError(error)) break;
           }
         }
-      }
-      if (!generationResult && groqAvailable && chapterNames.length <= MAX_GROQ_LEARNING_CHAPTERS) {
-        try {
-          generationResult = await generateLearningNotebookWithGroq({
-            apiKey: groqConfig.apiKey,
-            attachments,
-            careerEligibility,
-            chapterNames,
-            compactOutput: detailedTopicOutput,
-            depthTargets: lessonDepthTargets,
-            deadline: generationDeadline,
-            fetchImpl,
-            groqLearningModel,
-            groqLearningModels,
-            groqModel,
-            groqVisionModel,
-            learningPrompt,
-            learnerContext,
-            medicalTrainingEligibility,
-            logger,
-            manualMode,
-            prepareAttachmentContext,
-            providerPhase: geminiFailure ? "fallback" : "primary",
-            providerRetryBudget,
-            requestedOutline,
-            reviewBatch,
-            subjectName,
-            textSources,
-            youngKidsProfile: youngKidsLesson ? youngKidsProfile : null,
-          });
-        } catch (error) {
-          throw preferLearningProviderFailure(geminiFailure, error);
-        }
-      }
-      if (!generationResult) {
-        if (geminiFailure) throw geminiFailure;
-        throw new LearningNotebookError(
-          "The shared AI provider is temporarily unavailable.",
-          { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
-        );
-      }
+        throw failure;
+      });
 
       const generatedAt = now();
       const notebook = normalizeLearningNotebook(generationResult.generated, {
@@ -2323,16 +2371,7 @@ export function registerLearningNotebookRoutes(app, {
         careerEligibility, requestedTopics, targetRole,
       });
 
-      const geminiConfig = getGeminiConfigStatus();
-      const groqConfig = getGroqConfigStatus();
-      const geminiAvailable = Boolean(geminiConfig?.available && geminiConfig?.apiKey);
-      const groqAvailable = Boolean(groqConfig?.available && groqConfig?.apiKey);
-      if (!geminiAvailable && !groqAvailable) {
-        return res.status(503).json({
-          code: "AI_PROVIDER_UNAVAILABLE",
-          error: geminiConfig?.message || groqConfig?.message || "The shared AI provider is not configured on the server.",
-        });
-      }
+      const providers = providersFor(req, { analysis: true });
 
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
@@ -2364,50 +2403,9 @@ export function registerLearningNotebookRoutes(app, {
         requestedTopics,
         targetRole,
       });
-      let generated = null;
-      let providerModel = "";
-      let geminiFailure = null;
-
-      if (geminiAvailable) {
-        try {
-          generated = await requestGeminiCareerTopicAnalysisJson({
-            apiKey: geminiConfig.apiKey,
-            expectedTopics: requestedTopics,
-            requiredCodeTopics,
-            deadline: generationDeadline,
-            fetchImpl,
-            model: geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL,
-            systemPrompt: prompts.systemPrompt,
-            userPrompt: prompts.userPrompt,
-          });
-          providerModel = geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL;
-        } catch (error) {
-          if (!isLearningProviderFallbackError(error)) throw error;
-          geminiFailure = preferLearningProviderFailure(geminiFailure, error);
-        }
-      }
-
-      if (!generated && groqAvailable) {
-        providerModel = groqLearningModel || groqModel;
-        generated = await requestGroqCareerTopicAnalysisJson({
-          apiKey: groqConfig.apiKey,
-          expectedTopics: requestedTopics,
-          requiredCodeTopics,
-          deadline: generationDeadline,
-          fetchImpl,
-          model: providerModel,
-          systemPrompt: prompts.systemPrompt,
-          userContent: prompts.userPrompt,
-        });
-      }
-
-      if (!generated) {
-        if (geminiFailure) throw geminiFailure;
-        throw new LearningNotebookError(
-          "The shared AI provider is temporarily unavailable.",
-          { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
-        );
-      }
+      const { generated, providerModel } = await requestLearningAnalysis(providers, {
+        deadline: generationDeadline, expectedTopics: requestedTopics, fetchImpl, prompts, requiredCodeTopics,
+      });
 
       const topicAnalysis = normalizeLearningCareerTopicAnalysis(generated, {
         requestedTopics,
@@ -2521,16 +2519,7 @@ export function registerLearningNotebookRoutes(app, {
         careerEligibility, requestedTopics, targetRole,
       });
 
-      const geminiConfig = getGeminiConfigStatus();
-      const groqConfig = getGroqConfigStatus();
-      const geminiAvailable = Boolean(geminiConfig?.available && geminiConfig?.apiKey);
-      const groqAvailable = Boolean(groqConfig?.available && groqConfig?.apiKey);
-      if (!geminiAvailable && !groqAvailable) {
-        return res.status(503).json({
-          code: "AI_PROVIDER_UNAVAILABLE",
-          error: geminiConfig?.message || groqConfig?.message || "The shared AI provider is not configured on the server.",
-        });
-      }
+      const providers = providersFor(req, { analysis: true });
 
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
@@ -2571,50 +2560,9 @@ export function registerLearningNotebookRoutes(app, {
         requestedTopics,
         targetRole,
       });
-      let generated = null;
-      let providerModel = "";
-      let geminiFailure = null;
-
-      if (geminiAvailable) {
-        try {
-          generated = await requestGeminiCareerTopicAnalysisJson({
-            apiKey: geminiConfig.apiKey,
-            expectedTopics: requestedTopics,
-            requiredCodeTopics,
-            deadline: generationDeadline,
-            fetchImpl,
-            model: geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL,
-            systemPrompt: prompts.systemPrompt,
-            userPrompt: prompts.userPrompt,
-          });
-          providerModel = geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL;
-        } catch (error) {
-          if (!isLearningProviderFallbackError(error)) throw error;
-          geminiFailure = preferLearningProviderFailure(geminiFailure, error);
-        }
-      }
-
-      if (!generated && groqAvailable) {
-        providerModel = groqLearningModel || groqModel;
-        generated = await requestGroqCareerTopicAnalysisJson({
-          apiKey: groqConfig.apiKey,
-          expectedTopics: requestedTopics,
-          requiredCodeTopics,
-          deadline: generationDeadline,
-          fetchImpl,
-          model: providerModel,
-          systemPrompt: prompts.systemPrompt,
-          userContent: prompts.userPrompt,
-        });
-      }
-
-      if (!generated) {
-        if (geminiFailure) throw geminiFailure;
-        throw new LearningNotebookError(
-          "The shared AI provider is temporarily unavailable.",
-          { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
-        );
-      }
+      const { generated, providerModel } = await requestLearningAnalysis(providers, {
+        deadline: generationDeadline, expectedTopics: requestedTopics, fetchImpl, prompts, requiredCodeTopics,
+      });
 
       const topicAnalysis = normalizeLearningCareerTopicAnalysis(generated, {
         requestedTopics,
@@ -2722,16 +2670,7 @@ export function registerLearningNotebookRoutes(app, {
         ));
       }
 
-      const geminiConfig = getGeminiConfigStatus();
-      const groqConfig = getGroqConfigStatus();
-      const geminiAvailable = Boolean(geminiConfig?.available && geminiConfig?.apiKey);
-      const groqAvailable = Boolean(groqConfig?.available && groqConfig?.apiKey);
-      if (!geminiAvailable && !groqAvailable) {
-        return res.status(503).json({
-          code: "AI_PROVIDER_UNAVAILABLE",
-          error: geminiConfig?.message || groqConfig?.message || "The shared AI provider is not configured on the server.",
-        });
-      }
+      const providers = providersFor(req, { analysis: true });
 
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
@@ -2756,45 +2695,9 @@ export function registerLearningNotebookRoutes(app, {
         requestedTopics,
         trainingFocus,
       });
-      let generated = null;
-      let providerModel = "";
-      let geminiFailure = null;
-      if (geminiAvailable) {
-        try {
-          providerModel = geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL;
-          generated = await requestGeminiMedicalTrainingAnalysisJson({
-            deadline: generationDeadline,
-            apiKey: geminiConfig.apiKey,
-            expectedTopics: requestedTopics,
-            fetchImpl,
-            model: providerModel,
-            systemPrompt: prompts.systemPrompt,
-            userPrompt: prompts.userPrompt,
-          });
-        } catch (error) {
-          if (!isLearningProviderFallbackError(error)) throw error;
-          geminiFailure = preferLearningProviderFailure(geminiFailure, error);
-        }
-      }
-      if (!generated && groqAvailable) {
-        providerModel = groqLearningModel || groqModel;
-        generated = await requestGroqMedicalTrainingAnalysisJson({
-            deadline: generationDeadline,
-          apiKey: groqConfig.apiKey,
-          expectedTopics: requestedTopics,
-          fetchImpl,
-          model: providerModel,
-          systemPrompt: prompts.systemPrompt,
-          userContent: prompts.userPrompt,
-        });
-      }
-      if (!generated) {
-        if (geminiFailure) throw geminiFailure;
-        throw new LearningNotebookError(
-          "The shared AI provider is temporarily unavailable.",
-          { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
-        );
-      }
+      const { generated, providerModel } = await requestLearningAnalysis(providers, {
+        deadline: generationDeadline, expectedTopics: requestedTopics, fetchImpl, prompts, medical: true,
+      });
       const medicalTraining = normalizeLearningMedicalTrainingAnalysis(generated, {
         requestedTopics,
         trainingFocus,
@@ -2911,16 +2814,7 @@ export function registerLearningNotebookRoutes(app, {
         ));
       }
 
-      const geminiConfig = getGeminiConfigStatus();
-      const groqConfig = getGroqConfigStatus();
-      const geminiAvailable = Boolean(geminiConfig?.available && geminiConfig?.apiKey);
-      const groqAvailable = Boolean(groqConfig?.available && groqConfig?.apiKey);
-      if (!geminiAvailable && !groqAvailable) {
-        return res.status(503).json({
-          code: "AI_PROVIDER_UNAVAILABLE",
-          error: geminiConfig?.message || groqConfig?.message || "The shared AI provider is not configured on the server.",
-        });
-      }
+      const providers = providersFor(req, { analysis: true });
 
       const db = await getDb();
       const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
@@ -2951,45 +2845,9 @@ export function registerLearningNotebookRoutes(app, {
         requestedTopics,
         trainingFocus,
       });
-      let generated = null;
-      let providerModel = "";
-      let geminiFailure = null;
-      if (geminiAvailable) {
-        try {
-          providerModel = geminiLearningModel || DEFAULT_GEMINI_LEARNING_MODEL;
-          generated = await requestGeminiMedicalTrainingAnalysisJson({
-            deadline: generationDeadline,
-            apiKey: geminiConfig.apiKey,
-            expectedTopics: requestedTopics,
-            fetchImpl,
-            model: providerModel,
-            systemPrompt: prompts.systemPrompt,
-            userPrompt: prompts.userPrompt,
-          });
-        } catch (error) {
-          if (!isLearningProviderFallbackError(error)) throw error;
-          geminiFailure = preferLearningProviderFailure(geminiFailure, error);
-        }
-      }
-      if (!generated && groqAvailable) {
-        providerModel = groqLearningModel || groqModel;
-        generated = await requestGroqMedicalTrainingAnalysisJson({
-            deadline: generationDeadline,
-          apiKey: groqConfig.apiKey,
-          expectedTopics: requestedTopics,
-          fetchImpl,
-          model: providerModel,
-          systemPrompt: prompts.systemPrompt,
-          userContent: prompts.userPrompt,
-        });
-      }
-      if (!generated) {
-        if (geminiFailure) throw geminiFailure;
-        throw new LearningNotebookError(
-          "The shared AI provider is temporarily unavailable.",
-          { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
-        );
-      }
+      const { generated, providerModel } = await requestLearningAnalysis(providers, {
+        deadline: generationDeadline, expectedTopics: requestedTopics, fetchImpl, prompts, medical: true,
+      });
       const medicalTraining = normalizeLearningMedicalTrainingAnalysis(generated, {
         requestedTopics,
         trainingFocus,
@@ -3558,7 +3416,8 @@ function buildTopicStudySections(value) {
   };
 }
 
-function groqLearningModelFamily(model) {
+function learningModelFamily(provider, model) {
+  if (provider !== "groq") return model;
   const name = String(model || "").toLocaleLowerCase();
   if (/^openai\/gpt-oss-/u.test(name)) return "openai/gpt-oss";
   return name.split("/")[0];
@@ -3592,9 +3451,7 @@ async function collectLearningNotebookBatches(batches, generateBatch, reviewBatc
 
 async function reviewLearningNotebookBatch({
   batch, deadline, fetchImpl, generated, generationModel, generationProvider, deriveStudySections = false,
-  geminiConfig, geminiLearningModel, geminiLearningModels, geminiLearningReviewModel,
-  groqConfig, groqLearningModel, groqLearningModels, groqLearningReviewModel,
-  learnerContext, logger, subjectName,
+  providers, learnerContext, logger, subjectName,
 }) {
   if (!batch?.topicNames?.length || !needsLearningNotebookAccuracyReview(generated, {
     subjectName, topicNames: batch.topicNames,
@@ -3608,25 +3465,21 @@ async function reviewLearningNotebookBatch({
   });
   const candidates = [];
   const reviewerFamilies = new Set();
-  const addReviewer = (provider, candidate) => {
-    const model = cleanInline(candidate, 120);
-    const config = provider === "groq" ? groqConfig : geminiConfig;
-    if (!model || !(config?.available && config.apiKey)) return;
-    const family = provider === "groq" ? groqLearningModelFamily(model) : model;
-    if (provider === generationProvider && (provider === "groq"
-      ? family === groqLearningModelFamily(generationModel)
-      : model === generationModel)) return;
+  const addReviewer = ({ provider, apiKey }, candidate) => {
+    const model = cleanInline(candidate, 128);
+    if (!model) return;
+    const family = learningModelFamily(provider, model);
+    if (provider === generationProvider && family === learningModelFamily(provider, generationModel)) return;
     const key = `${provider}:${family}`;
     if (reviewerFamilies.has(key)) return;
     reviewerFamilies.add(key);
-    candidates.push({ provider, model });
+    candidates.push({ provider, model, apiKey });
   };
   // Prefer the configured independent reviewers, then an available distinct
   // family/model. A failed review never restarts the generation chain.
-  addReviewer("groq", groqLearningReviewModel);
-  addReviewer("gemini", geminiLearningReviewModel);
-  learningGroqModels(groqLearningModel, groqLearningModels).forEach((model) => addReviewer("groq", model));
-  learningGeminiModels(geminiLearningModel, geminiLearningModels).forEach((model) => addReviewer("gemini", model));
+  const ordered = [...providers].sort((a, b) => Number(b.provider === "groq") - Number(a.provider === "groq"));
+  for (const row of ordered) addReviewer(row, row.reviewModel);
+  for (const row of ordered) row.models.forEach(model => addReviewer(row, model));
   const reviewers = candidates.slice(0, 2);
   if (!reviewers.length) {
     throw new LearningNotebookError("An independent learning review model is unavailable. Please retry after the AI configuration is updated.", {
@@ -3634,7 +3487,7 @@ async function reviewLearningNotebookBatch({
     });
   }
   let lastError;
-  for (const [index, { provider, model }] of reviewers.entries()) {
+  for (const [index, { provider, model, apiKey }] of reviewers.entries()) {
     assertLearningGenerationDeadline(deadline);
     try {
       // Reviews never sample or truncate teaching content. A draft which cannot
@@ -3645,7 +3498,7 @@ async function reviewLearningNotebookBatch({
           prompts.systemPrompt, prompts.userPrompt, 1_200);
       const options = provider === "groq" ? {
         url: GROQ_COMPLETIONS_URL,
-        headers: { Authorization: `Bearer ${groqConfig.apiKey}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: {
           model, temperature: 0.1,
           ...groqCompletionRequestOptions(model, completionTokens),
@@ -3657,7 +3510,7 @@ async function reviewLearningNotebookBatch({
         },
       } : {
         url: `${GEMINI_GENERATE_CONTENT_BASE_URL}/${encodeURIComponent(model)}:generateContent`,
-        headers: { "x-goog-api-key": geminiConfig.apiKey, "Content-Type": "application/json" },
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
         body: {
           systemInstruction: { parts: [{ text: prompts.systemPrompt }] },
           contents: [{ role: "user", parts: [{ text: prompts.userPrompt }] }],
@@ -4257,7 +4110,7 @@ async function requestGeminiLearningJson({
   maximumCompletionTokens = MAX_GEMINI_LEARNING_OUTPUT_TOKENS,
   outputDescription = "notes",
 }) {
-  const resolvedModel = cleanInline(model, 120) || DEFAULT_GEMINI_LEARNING_MODEL;
+  const resolvedModel = cleanInline(model, 128) || DEFAULT_GEMINI_LEARNING_MODEL;
   const { response, payload } = await fetchProviderJsonWithRetry(
     fetchImpl,
     `${GEMINI_GENERATE_CONTENT_BASE_URL}/${encodeURIComponent(resolvedModel)}:generateContent`,
@@ -4318,7 +4171,7 @@ export async function requestGeminiCareerTopicAnalysisJson({
   systemPrompt,
   userPrompt,
 }) {
-  const resolvedModel = cleanInline(model, 120) || DEFAULT_GEMINI_LEARNING_MODEL;
+  const resolvedModel = cleanInline(model, 128) || DEFAULT_GEMINI_LEARNING_MODEL;
   const { response, payload } = await fetchProviderJsonWithRetry(
     fetchImpl,
     `${GEMINI_GENERATE_CONTENT_BASE_URL}/${encodeURIComponent(resolvedModel)}:generateContent`,
@@ -4486,7 +4339,7 @@ export async function requestGeminiMedicalTrainingAnalysisJson({
   systemPrompt,
   userPrompt,
 }) {
-  const resolvedModel = cleanInline(model, 120) || DEFAULT_GEMINI_LEARNING_MODEL;
+  const resolvedModel = cleanInline(model, 128) || DEFAULT_GEMINI_LEARNING_MODEL;
   const { response, payload } = await fetchProviderJsonWithRetry(
     fetchImpl,
     `${GEMINI_GENERATE_CONTENT_BASE_URL}/${encodeURIComponent(resolvedModel)}:generateContent`,
@@ -4771,9 +4624,7 @@ async function generateLearningNotebookWithGroq({
   depthTargets,
   deadline,
   fetchImpl,
-  groqLearningModel,
-  groqLearningModels,
-  groqModel,
+  models,
   groqVisionModel,
   learningPrompt,
   learnerContext,
@@ -4798,6 +4649,11 @@ async function generateLearningNotebookWithGroq({
   let visionText = "";
   let visionReadWarning = "";
   if (attachmentContext.visionImages.length) {
+    if (!groqVisionModel) {
+      throw new LearningNotebookError("Your API key needs a vision model to read images or scanned pages.", {
+        code: "AI_PERSONAL_MODEL_UNAVAILABLE", status: 422,
+      });
+    }
     try {
       visionText = await requestLearningVisionText({
         apiKey,
@@ -4861,7 +4717,6 @@ async function generateLearningNotebookWithGroq({
     pdfDocuments: compactSources.pdfDocuments,
     visionImages: [],
   };
-  const models = learningGroqModels(groqLearningModel || groqModel, groqLearningModels);
   const usedModels = new Set();
   let preferredModel = models[0];
   if (!youngKidsProfile && !promptOptions.chapterNames.length) {
@@ -5019,7 +4874,7 @@ async function generateLearningNotebookWithGroq({
       }
     }
     throw lastError || new LearningNotebookError(
-      "The shared AI provider is temporarily unavailable.",
+      "The AI provider is temporarily unavailable.",
       { code: "AI_PROVIDER_UNAVAILABLE", status: 503 },
     );
   }

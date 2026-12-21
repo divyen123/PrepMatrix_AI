@@ -183,7 +183,7 @@ function AnswerCoachQuestion({ question, paper, reportId, diagnostic, onDiagnost
 }
 
 export default function AnswerCoachPanel({ papers = [], onAddRevisionTask }) {
-  const { getCost, hasInsufficientCredits } = useAiQuota();
+  const { getCost, hasInsufficientCredits, isPersonal } = useAiQuota();
   const [paperId, setPaperId] = useState(() => idOf(papers[0]));
   const [paper, setPaper] = useState(null);
   const [attachments, setAttachments] = useState([]);
@@ -312,7 +312,7 @@ export default function AnswerCoachPanel({ papers = [], onAddRevisionTask }) {
                 </li>
               ))}</ul>}
               <button className="answer-coach-primary" disabled={!paperId || !attachments.length || preparingFiles || analyzing || hasInsufficientCredits(AI_FEATURES.ANSWER_COACH)} onClick={analyze} type="button">
-                {analyzing ? <><LoaderCircle className="spin" size={17} /> Reviewing answers...</> : `Review answers · ${getCost(AI_FEATURES.ANSWER_COACH)} credits`}
+                {analyzing ? <><LoaderCircle className="spin" size={17} /> Reviewing answers...</> : isPersonal ? "Review answers · My API key" : `Review answers · ${getCost(AI_FEATURES.ANSWER_COACH)} credits`}
               </button>
               <p className="answer-coach-input__note">Your answer pages are sent to the configured AI provider for review. Photos and PDFs are not saved; the text review is saved to your academic profile. Marks are provisional study guidance.</p>
         </section>

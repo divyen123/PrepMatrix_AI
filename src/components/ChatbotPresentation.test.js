@@ -5,6 +5,12 @@ import test from "node:test";
 const componentSource = readFileSync(new URL("./Chatbot.jsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../App.css", import.meta.url), "utf8");
 
+test("refreshes the authenticated assistant model after AI settings change", () => {
+  assert.match(componentSource, /api\.get\("\/api\/study-assistant\/status"/u);
+  assert.match(componentSource, /window\.addEventListener\(AI_SETTINGS_CHANGED_EVENT, getStatus\)/u);
+  assert.match(componentSource, /window\.removeEventListener\(AI_SETTINGS_CHANGED_EVENT, getStatus\)/u);
+});
+
 test("keeps chat sharing beside Close with its own neutral button colors", () => {
   const header = componentSource.slice(componentSource.indexOf('className="chat-header-actions"'), componentSource.indexOf('className="chat-messages"'));
   assert.match(header, /className="chat-share-btn"[\s\S]*?className="chat-close-btn"/u);

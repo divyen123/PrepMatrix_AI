@@ -21844,6 +21844,17 @@ body .ai-credit-trigger.is-low:not(.is-empty):focus-visible {
   font-size: 1.05rem;
 }
 
+.ai-credit-settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
 body .ai-credit-popover-head button {
   min-width: 30px !important;
   min-height: 30px !important;

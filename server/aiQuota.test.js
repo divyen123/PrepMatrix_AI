@@ -163,10 +163,12 @@ function withDefaultAcademicProfile(service) {
 function createHarness({
   initialTime = "2026-07-15T12:00:00.000Z",
   config = {},
+  isPersonalRequest,
   db = createFakeDb(),
 } = {}) {
   let clock = new Date(initialTime);
   const service = withDefaultAcademicProfile(createAiQuotaService({
+    isPersonalRequest,
     getDb: async () => db,
     now: () => new Date(clock),
     config: {
@@ -221,6 +223,37 @@ test("loads documented defaults and accepts server-side environment overrides", 
   assert.equal(configured.costs.chat, 2);
   assert.equal(configured.costs.secure_exam, 20);
   assert.equal(configured.costs.quiz, 3);
+});
+
+test("only verified personal requests can reserve and retry at zero balance without spending app credits", async () => {
+  let personal = false;
+  const { service } = createHarness({
+    config: { limit: 1 },
+    isPersonalRequest: userId => personal && userId === "student-a",
+  });
+  const first = await service.reserve({ userId: "student-a", feature: "chat", requestId: IDS.chat1 });
+  await service.commit({ ...first, replayPayload: { result: "done" } });
+  const request = { userId: "student-a", feature: "quiz", requestId: IDS.quiz1, source: "personal" };
+  await expectQuotaError(service.reserve(request), "AI_USER_QUOTA_EXHAUSTED", 429);
+  personal = true;
+  await expectQuotaError(service.reserve({ ...request, userId: "student-b" }), "AI_USER_QUOTA_EXHAUSTED", 429);
+  assert.equal((await service.lookup(request)).cost, 0);
+  const reservation = await service.reserve(request);
+  assert.equal(reservation.cost, 0);
+  assert.equal(reservation.quota.remaining, 0);
+  await expectQuotaError(service.lookup(request), "AI_REQUEST_IN_PROGRESS", 409);
+  const refund = await service.refund(reservation);
+  assert.equal(refund.status, "released");
+  assert.equal(refund.refunded, false);
+  const retry = await service.reserve(request);
+  await service.commit({ ...retry, replayPayload: { result: "ready" } });
+  personal = false;
+  const replay = await service.lookup(request);
+  assert.equal(replay.state, "replay");
+  assert.equal(replay.cost, 0);
+  assert.equal(replay.replayPayload.result, "ready");
+  assert.equal((await service.getStatus("student-a")).used, 1);
+  await expectQuotaError(service.reserve({ ...request, requestId: IDS.quiz2 }), "AI_USER_QUOTA_EXHAUSTED", 429);
 });
 
 test("reports a fresh UTC-month allowance and weighted committed usage", async () => {

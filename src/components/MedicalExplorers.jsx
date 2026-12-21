@@ -16,7 +16,8 @@ function StudyCoach({ part, context }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const controller = useRef(null);
-  const { hasInsufficientCredits, getCost } = useAiQuota();
+  const { hasInsufficientCredits, getCost, isPersonal } = useAiQuota();
+  const cost = getCost(AI_FEATURES.CHAT);
   useEffect(() => () => controller.current?.abort(), []);
   async function explain() {
     if (pending) return;
@@ -47,7 +48,7 @@ function StudyCoach({ part, context }) {
         {pending ? "Preparing explanation…" : "Explain with AI"}
       </button>}
     {error && <p role="alert">{error}</p>}
-    <small>{!answer && "Uses " + getCost(AI_FEATURES.CHAT) + " AI credits and saves to chat history. "}For study only. Check AI answers against the source.</small>
+    <small>{!answer && <>Uses {isPersonal ? "your API key" : `${cost} AI credit${cost === 1 ? "" : "s"}`} and saves to chat history. </>}For study only. Check AI answers against the source.</small>
   </div>;
 }
 

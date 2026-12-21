@@ -11,6 +11,8 @@ import nodemailer from "nodemailer";
 import webpush from "web-push";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createAiSettings, isPersonalAiRequest } from "./aiSettings.js";
+import { buildAiCatalog, completionConfig, completionModel, completionUrl, visionOptions } from "./aiProviders.js";
 import registerExamRoutes, { requestGroqJson } from "./examRoutes.js";
 import registerAnswerCoachRoutes from "./answerCoachRoutes.js";
 import registerSubjectSyllabusRoutes from "./subjectSyllabusRoutes.js";
@@ -91,6 +93,7 @@ import {
   MEDICAL_TRAINING_WORKSPACE_ARTIFACT_KIND,
   PLACEMENT_WORKSPACE_ARTIFACT_KIND,
   buildLearningModelCandidates,
+  selectLearningProviders,
   registerLearningNotebookRoutes,
 } from "./learningNotebookRoutes.js";
 import { registerLearningNoteRoutes } from "./learningNoteRoutes.js";
@@ -268,7 +271,12 @@ async function ensureVapidConfigured() {
 }
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+function configuredApiKey(value) {
+  const key = value?.trim() || "";
+  return /^(?:your_.*key_here|placeholder)$/i.test(key) ? "" : key;
+}
+
+const GEMINI_API_KEY = configuredApiKey(process.env.GEMINI_API_KEY);
 const GEMINI_LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || "gemini-3.5-flash-lite";
 const GEMINI_LEARNING_REVIEW_MODEL = process.env.GEMINI_LEARNING_REVIEW_MODEL || DEFAULT_GEMINI_LEARNING_REVIEW_MODEL;
 const GEMINI_LEARNING_MODELS = buildLearningModelCandidates(
@@ -276,7 +284,7 @@ const GEMINI_LEARNING_MODELS = buildLearningModelCandidates(
   process.env.GEMINI_LEARNING_MODELS,
   DEFAULT_GEMINI_LEARNING_FALLBACK_MODELS,
 );
-const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+const GROQ_API_KEY = configuredApiKey(process.env.GROQ_API_KEY);
 const LEGACY_OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
 const GROQ_CHAT_MODEL = process.env.GROQ_CHAT_MODEL || process.env.OPENAI_CHAT_MODEL || "openai/gpt-oss-20b";
 const GROQ_VISION_MODEL = process.env.GROQ_VISION_MODEL || DEFAULT_GROQ_VISION_MODEL;
@@ -297,6 +305,7 @@ const PUSH_TEST_COOLDOWN_MS = 60 * 1000;
 const ADDITIONAL_PUSH_ENDPOINT_HOSTS = parseAdditionalPushHosts(process.env.PUSH_ENDPOINT_HOSTS);
 const AI_QUOTA_CONFIG = getAiQuotaConfig(process.env);
 const AI_CREDIT_RESPONSE_HEADERS = [
+  "X-AI-Source",
   "X-AI-Credit-Limit",
   "X-AI-Credit-Remaining",
   "X-AI-Credit-Reset-At",
@@ -391,6 +400,7 @@ async function getDb() {
         db.collection(AI_USAGE_EVENTS_COLLECTION).createIndex({ userId: 1, periodStart: 1, status: 1, reservationExpiresAt: 1 }),
         db.collection(AI_USAGE_EVENTS_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection(AI_QUOTA_LOCKS_COLLECTION).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+        db.collection("aiKeyChecks").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       ]);
       } catch (error) {
         await client.close().catch(() => undefined);
@@ -408,7 +418,36 @@ async function getDb() {
   return mongoInitializationPromise;
 }
 
-const aiQuota = createAiQuotaService({ getDb, config: AI_QUOTA_CONFIG });
+const aiQuota = createAiQuotaService({ getDb, config: AI_QUOTA_CONFIG, isPersonalRequest: isPersonalAiRequest });
+const aiSettings = createAiSettings({
+  getDb,
+  visionModel: GROQ_VISION_MODEL,
+  models: buildAiCatalog({
+    groq: {
+      available: Boolean(GROQ_API_KEY), chat: GROQ_CHAT_MODEL, vision: GROQ_VISION_MODEL,
+      learning: GROQ_LEARNING_MODELS, review: GROQ_LEARNING_REVIEW_MODEL,
+    },
+    gemini: {
+      available: Boolean(GEMINI_API_KEY), learning: GEMINI_LEARNING_MODELS, review: GEMINI_LEARNING_REVIEW_MODEL,
+    },
+    code: {
+      model: process.env.CODEMATRIX_AI_MODEL || "openai/gpt-oss-20b",
+      available: Boolean(configuredApiKey(process.env.CODEMATRIX_AI_API_KEY)),
+    },
+    transcriptionModel: process.env.GROQ_TRANSCRIPTION_MODEL,
+  }),
+});
+
+// Express reports the matched route pattern, including :id, independently of
+// URL casing or a trailing slash. Only AI actions need access to a saved key.
+const aiActions = new Set([
+  "/api/study-assistant/chat", "/api/quizzes/generate", "/api/quiz-battles",
+  "/api/exams/generate", "/api/question-papers/generate", "/api/answer-coach/analyze",
+  "/api/subjects/import-syllabus", "/api/code-matrix/review",
+  "/api/learning-notebooks/analyze", "/api/learning-notebooks/career-analyze",
+  "/api/learning-notebooks/:id/career-analyze", "/api/learning-notebooks/medical-training-analyze",
+  "/api/learning-notebooks/:id/medical-training-analyze",
+]);
 
 function parseCookies(cookieHeader = "") {
   return cookieHeader.split(";").reduce((cookies, item) => {
@@ -872,6 +911,8 @@ async function getAuthenticatedSession(req) {
     persistentSessionTouch(now),
   );
 
+  // Keep encrypted credentials out of serialized account data and prompt context.
+  if (user.aiSettings) Object.defineProperty(user, "aiSettings", { enumerable: false });
   return { user, token, session, reason: null };
 }
 
@@ -990,6 +1031,9 @@ function requireAuth(handler) {
       req.session = auth.session;
       attachAcademicProfileRequestContext(req);
       setSessionCookie(res, auth.token);
+      if ((req.method === "POST" && aiActions.has(req.route.path)) || req.route.path === "/api/code-matrix/assistant") {
+        return aiSettings.run(req, res, handler);
+      }
       return handler(req, res);
     } catch (error) {
       if (error instanceof AcademicProfileScopeError) {
@@ -1024,6 +1068,12 @@ function requireParentGuidedFeature(featureLabel, handler) {
 
 function clampQuizLimit(value) {
   return Number(value) >= 10 ? 10 : 5;
+}
+
+function getCompletionConfig(req) {
+  return completionConfig(req.aiPreferences, getGroqConfigStatus(), getGeminiConfigStatus(), {
+    chat: GROQ_CHAT_MODEL, vision: GROQ_VISION_MODEL, gemini: GEMINI_LEARNING_MODEL,
+  });
 }
 
 function getGroqConfigStatus() {
@@ -1095,7 +1145,14 @@ function requireNotificationMutationSecurity(req, res, next) {
   return res.status(403).json({ error: "This notification update was blocked." });
 }
 
+// Body parser errors may include fragments of the submitted key.
+app.use("/api/ai/settings", express.json({ limit: "4kb" }), (error, _req, res, next) => {
+  if (!error.type) return next(error);
+  res.set("Cache-Control", "private, no-store");
+  return res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid AI settings request." });
+});
 app.use(express.json({ limit: "25mb" }));
+aiSettings.register(app, requireAuth, requireNotificationMutationSecurity);
 
 app.get("/api/database/status", async (_req, res) => {
   try {
@@ -1314,6 +1371,7 @@ app.delete("/api/auth/account", requireAuth(async (req, res) => {
         db.collection(RESUME_GENERATION_LOCKS_COLLECTION).deleteMany({ _id: `resume-generation:${String(userId)}` }),
         db.collection(AI_USAGE_EVENTS_COLLECTION).deleteMany({ userId }),
         db.collection(AI_QUOTA_LOCKS_COLLECTION).deleteMany({ userId }),
+        db.collection("aiKeyChecks").deleteMany({ userId }),
         db.collection("quizBattleRewardLedger").deleteMany({ userId }),
         db.collection("sessions").deleteMany({ userId }),
       ]);
@@ -1966,7 +2024,7 @@ registerNearbyRoutes(app, { getDb, requireAuth, mutationSecurity: requireNotific
 registerQuizBattleRoutes(app, {
   aiQuota,
   getDb,
-  getGroqConfigStatus,
+  getGroqConfigStatus: getCompletionConfig,
   groqModel: GROQ_CHAT_MODEL,
   mutationSecurity: requireNotificationMutationSecurity,
   requireAuth,
@@ -2186,7 +2244,7 @@ app.post("/api/quizzes/generate", requireParentGuidedFeature("Quiz", async (req,
       return res.json({ ...priorRequest.replayPayload, idempotent: true });
     }
 
-    const config = getGroqConfigStatus();
+    const config = getCompletionConfig(req);
     if (!config.available) {
       return sendStructuredAiError(
         res,
@@ -2217,10 +2275,10 @@ app.post("/api/quizzes/generate", requireParentGuidedFeature("Quiz", async (req,
     }
     reservation = quotaResult;
 
-    const modelState = { model: GROQ_CHAT_MODEL };
+    const modelState = { model: config.model };
     let questions;
     try {
-      questions = await requestGroqJson(config, GROQ_CHAT_MODEL, {
+      questions = await requestGroqJson(config, config.model, {
         system: QUIZ_GENERATION_SYSTEM_PROMPT, prompt, modelState,
         maxTokens: limit === 10 ? 3600 : 2200,
         temperature: 0.15,
@@ -2229,7 +2287,7 @@ app.post("/api/quizzes/generate", requireParentGuidedFeature("Quiz", async (req,
       });
     } catch (error) {
       if (error?.providerStatus === 429) {
-        throw createProviderAiError({ status: 429 }, {}, "Quiz generation");
+        throw createProviderAiError({ status: 429 }, "Quiz generation");
       }
       throw error;
     }
@@ -2335,36 +2393,34 @@ app.post("/api/quizzes", requireParentGuidedFeature("Quiz", async (req, res) => 
   });
 }));
 
-app.get("/api/study-assistant/status", (_req, res) => {
-  const config = getGroqConfigStatus();
-  const geminiConfig = getGeminiConfigStatus();
-  const learningModelChain = [
-    ...(geminiConfig.available
-      ? GEMINI_LEARNING_MODELS.map((model) => ({ provider: "gemini", model }))
-      : []),
-    ...(config.available
-      ? GROQ_LEARNING_MODELS.map((model) => ({ provider: "groq", model }))
-      : []),
-  ];
+function assistantStatus(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  const config = getCompletionConfig(req);
+  const learningModelChain = selectLearningProviders(req.aiPreferences, {
+    geminiModels: GEMINI_LEARNING_MODELS, groqModels: GROQ_LEARNING_MODELS,
+    groqModel: GROQ_CHAT_MODEL, groqVisionModel: GROQ_VISION_MODEL,
+    geminiReviewModel: GEMINI_LEARNING_REVIEW_MODEL, groqReviewModel: GROQ_LEARNING_REVIEW_MODEL,
+  }).filter(({ provider }) => config.personal || (provider === "gemini" ? GEMINI_API_KEY : GROQ_API_KEY))
+    .flatMap(({ provider, models }) => models.map(model => ({ provider, model })));
   res.json({
     available: config.available,
-    model: GROQ_CHAT_MODEL,
-    learningAvailable: geminiConfig.available || config.available,
-    learningProvider: geminiConfig.available ? "gemini" : config.available ? "groq" : null,
+    model: config.model,
+    learningAvailable: Boolean(learningModelChain.length),
+    learningProvider: learningModelChain[0]?.provider || null,
     learningModel: learningModelChain[0]?.model || null,
     learningFallbackModel: learningModelChain[1]?.model || null,
     learningFallbackModels: learningModelChain.slice(1).map(({ model }) => model),
     learningModelChain,
-    learningMessage: geminiConfig.available
-      ? geminiConfig.message
-      : config.available
-        ? "Gemini is not configured; Start Learning will use the Groq fallback."
-        : "Start Learning requires GEMINI_API_KEY or GROQ_API_KEY on the server.",
-    visionModel: GROQ_VISION_MODEL,
+    learningMessage: learningModelChain.length ? "Start Learning is available." : "Start Learning requires an AI provider.",
+    visionModel: config.visionModel || null,
     message: config.message,
     keySource: config.keySource,
   });
-});
+}
+
+app.get("/api/study-assistant/status", (req, res) => getRequestToken(req)
+  ? requireAuth((request, response) => aiSettings.run(request, response, assistantStatus))(req, res)
+  : assistantStatus(req, res));
 
 // Chat History Endpoints
 app.get("/api/chat-sessions", requireAuth(async (req, res) => {
@@ -2688,7 +2744,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       return res.json({ ...priorRequest.replayPayload, idempotent: true });
     }
 
-    const config = getGroqConfigStatus();
+    const config = getCompletionConfig(req);
     if (!config.available) {
       return sendStructuredAiError(
         res,
@@ -2718,9 +2774,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
     const userContent = attachmentContext
       ? buildChatAttachmentUserContent(baseUserContent, attachmentContext)
       : baseUserContent;
-    const requestModel = attachmentContext?.visionImages?.length
-      ? GROQ_VISION_MODEL
-      : GROQ_CHAT_MODEL;
+    const requestModel = completionModel(config, GROQ_CHAT_MODEL, Boolean(attachmentContext?.visionImages?.length));
     const outlineResponseEnabled = supportsChatSubjectOutlines({
       clientSupportsOutlines: supportsSubjectOutlines,
       youngKidsChat,
@@ -2804,15 +2858,16 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
     }
     reservation = quotaResult;
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch(completionUrl(config), {
       method: "POST",
+      redirect: "error",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(60000),
       body: JSON.stringify({
         model: requestModel,
         temperature: attachmentContext?.visionImages?.length ? 0.7 : 0.6,
         ...(attachmentContext?.visionImages?.length
-          ? { max_completion_tokens: 1024, reasoning_effort: "none" }
+          ? visionOptions(config, 1024)
           : { max_tokens: outlineResponseEnabled ? 4096 : 1024 }),
         ...(outlineResponseEnabled ? { response_format: { type: "json_object" } } : {}),
         messages: [
@@ -2847,7 +2902,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw createProviderAiError(response, payload, "The study assistant");
+    if (!response.ok) throw createProviderAiError(response, "The study assistant");
 
     const { reply: outputText, subjectOutline } = parseChatSubjectOutlineResponse(
       payload?.choices?.[0]?.message?.content,
@@ -3210,14 +3265,14 @@ registerExamRoutes(app, {
   getDb,
   requireAuth,
   withProfileWriteFence: withAcademicProfileWriteFence,
-  getGroqConfigStatus,
+  getGroqConfigStatus: getCompletionConfig,
   groqModel: GROQ_CHAT_MODEL,
 });
 registerAnswerCoachRoutes(app, {
   aiQuota,
   getDb,
   requireAuth,
-  getGroqConfigStatus,
+  getGroqConfigStatus: getCompletionConfig,
   visionModel: GROQ_VISION_MODEL,
   textModel: GROQ_CHAT_MODEL,
   withProfileWriteFence: withAcademicProfileWriteFence,
@@ -3226,7 +3281,7 @@ registerSubjectSyllabusRoutes(app, {
   aiQuota,
   getDb,
   requireAuth,
-  getGroqConfigStatus,
+  getGroqConfigStatus: getCompletionConfig,
   visionModel: GROQ_VISION_MODEL,
   textModel: GROQ_CHAT_MODEL,
   withProfileWriteFence: withAcademicProfileWriteFence,
@@ -3286,20 +3341,19 @@ function createStructuredAiError(status, code, message, extra = {}) {
   return error;
 }
 
-function createProviderAiError(response, payload, actionLabel) {
-  const providerMessage = payload?.error?.message;
+function createProviderAiError(response, actionLabel) {
   if (response.status === 429) {
     return createStructuredAiError(
       429,
       "AI_PROVIDER_RATE_LIMITED",
-      "The shared AI provider is temporarily rate-limited. Please try again shortly.",
+      "The AI provider is temporarily rate-limited. Please try again shortly.",
       { providerStatus: response.status },
     );
   }
   return createStructuredAiError(
     503,
     "AI_PROVIDER_UNAVAILABLE",
-    providerMessage || (actionLabel + " is temporarily unavailable. Please try again shortly."),
+    actionLabel + " is temporarily unavailable. Please try again shortly.",
     { providerStatus: response.status },
   );
 }
@@ -3338,8 +3392,10 @@ app.get("/api/ai/quota", requireAuth(async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
     const quota = await aiQuota.getStatus(req.user._id);
+    const { source, personalAllowed, keyStorageAvailable } = aiSettings.describe(req.user);
+    res.set("X-AI-Source", source);
     setAiQuotaHeaders(res, quota, 0);
-    return res.json({ ...quota, costs: quota.costs });
+    return res.json({ ...quota, source, personalAllowed: personalAllowed && keyStorageAvailable, costs: quota.costs });
   } catch (error) {
     if (error instanceof AiQuotaError) return sendStructuredAiError(res, error);
     return sendStructuredAiError(

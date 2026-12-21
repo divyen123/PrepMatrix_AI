@@ -4,6 +4,7 @@ import { Save, Shield, Palette, User, Check, Settings2, Download, Upload, Trash2
 import api from "../utils/apiClient";
 import KidsPerformanceSettings from "../components/kids/KidsPerformanceSettings";
 import SettingsDataInfo from "../components/SettingsDataInfo";
+import SettingsAiModels from "../components/SettingsAiModels";
 import SettingsProfileInfo from "../components/SettingsProfileInfo";
 import SettingsActionAlertsInfo from "../components/SettingsActionAlertsInfo";
 import AssistantVoiceSticker from "../components/AssistantVoiceSticker";
@@ -529,7 +530,9 @@ function SettingsPage({
   const navigate = useNavigate();
   const location = useLocation();
   const profileCardHighlightRequested = location.state?.highlightProfileInstitution === true;
-  const requestedSettingsSection = new URLSearchParams(location.search).get("section");
+  const settingsQuery = new URLSearchParams(location.search);
+  const requestedSettingsSection = settingsQuery.get("section");
+  const aiIntent = settingsQuery.get("ai");
   const selectedSettingsSection = SETTINGS_SECTIONS.find(({ id }) => id === requestedSettingsSection);
   const settingsSection = profileCardHighlightRequested ? "profile" : selectedSettingsSection?.id || "home";
   const settingsPageFixed = ["home", "profile", "system", "appearance"].includes(settingsSection);
@@ -547,14 +550,14 @@ function SettingsPage({
     if (sectionChanged) settingsTitleRef.current?.focus({ preventScroll: true });
   }, [settingsSection, settingsPageFixed]);
 
-  const { isKnown: creditsKnown, loading: creditsLoading, quota: creditsQuota } = useAiQuota();
+  const { isKnown: creditsKnown, isPersonal, loading: creditsLoading, quota: creditsQuota } = useAiQuota();
   const creditsRemaining = creditsKnown ? Math.max(0, creditsQuota.remaining) : 0;
   const creditsLimit = creditsKnown ? Math.max(1, creditsQuota.limit || 100) : 100;
   const creditsProcessing = creditsKnown ? Math.max(0, creditsQuota.reserved || 0) : 0;
   const creditsUsed = creditsKnown
     ? Math.max(0, creditsQuota.used ?? creditsLimit - creditsRemaining - creditsProcessing)
     : 0;
-  const creditsLow = creditsKnown && creditsRemaining < 15;
+  const creditsLow = !isPersonal && creditsKnown && creditsRemaining < 15;
   const assistantVoicePreferences = normalizeVoicePreferences(voicePreferences);
   const updateVoicePreference = (key, value) => {
     setVoicePreferences?.((currentPreferences) => {
@@ -2302,8 +2305,8 @@ function SettingsPage({
               </div>
             </CometDial>
             <div className="settings-credit-copy">
-              <span className="settings-credit-kicker">AI CREDITS</span>
-              <h3>Monthly allowance</h3>
+              <span className="settings-credit-kicker">{isPersonal ? "PREPMATRIX AI CREDITS" : "AI CREDITS"}</span>
+              <h3>{isPersonal ? "Personal key active" : "Monthly allowance"}</h3>
               {!creditsKnown && <p>{creditsLoading
                 ? "Checking your AI credit balance…"
                 : "Your AI credit balance is unavailable."}</p>}
@@ -2312,6 +2315,14 @@ function SettingsPage({
                 <span><strong>{creditsKnown ? creditsProcessing : "—"}</strong> processing</span>
                 <span><strong>{creditsKnown ? creditsLimit : "—"}</strong> total</span>
               </div>
+              {(isPersonal || (creditsKnown && creditsRemaining === 0 && creditsQuota.personalAllowed)) && (
+                <Link
+                  className="settings-credit-link"
+                  to={`/settings?section=data-security&ai=${isPersonal ? "manage" : "personal"}`}
+                >
+                  {isPersonal ? "Manage API key" : "Add API key"} <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              )}
             </div>
           </section>
           <nav className="settings-home-cards" aria-label="Settings sections">
@@ -3338,6 +3349,10 @@ function SettingsPage({
                     </button>
                   </div>
                 </section>
+                <SettingsAiModels
+                  key={`${userProfile?.id}-${academicProfileDataId}-${aiIntent}`}
+                  intent={aiIntent}
+                />
                 {/* Data Management & Danger Zone */}
                 <section className="settings-data-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   <header className="settings-data-card-header">

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { completionModel, completionUrl, visionOptions } from "./aiProviders.js";
 import yauzl from "yauzl";
 import { AiQuotaError } from "./aiQuota.js";
 import { ChatAttachmentError, decodeChatAttachments, prepareChatAttachmentContext, sanitizeChatAttachmentName } from "./chatAttachments.js";
@@ -258,12 +259,13 @@ export async function extractSyllabusWithProvider({ context, target, subjectName
   ].join("\n");
   let response;
   try {
-    response = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+    response = await fetchImpl(completionUrl(config), {
       method: "POST",
+      redirect: "error",
       headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(90_000),
       body: JSON.stringify({ model: vision ? visionModel : textModel, temperature: 0,
-        ...(vision ? { max_completion_tokens: 7000, reasoning_effort: "none" } : { max_tokens: 7000, response_format: { type: "json_object" } }),
+        ...(vision ? visionOptions(config, 7000) : { max_tokens: 7000, response_format: { type: "json_object" } }),
         messages: [{ role: "system", content: system }, { role: "user", content: vision ? content : content[0].text }],
       }),
     });
@@ -332,12 +334,16 @@ export default function registerSubjectSyllabusRoutes(app, {
       identity = { userId: req.user._id, academicProfileId, feature: FEATURE, requestId: requestedId || hashId };
       const previous = await aiQuota.lookup(identity);
       if (previous.state === "replay") return replay(previous, requestHash);
-      const config = getGroqConfigStatus();
+      const config = getGroqConfigStatus(req);
       if (!config.available) throw new SubjectSyllabusError("AI syllabus extraction is unavailable. Try bulk paste or a TXT/PDF containing clear chapter or topic lists.", { status: 503, code: "AI_PROVIDER_UNAVAILABLE" });
       reservation = await withProfileWriteFence(db, req, () => aiQuota.reserve(identity));
       headers(reservation.quota, reservation.cost);
       if (reservation.state === "replay") return replay(reservation, requestHash);
-      const raw = await provider({ context, target, subjectName, chapterCount, config, textModel, visionModel });
+      const raw = await provider({
+        context, target, subjectName, chapterCount, config,
+        textModel: completionModel(config, textModel),
+        visionModel: context.visionImages?.length ? completionModel(config, visionModel, true) : visionModel,
+      });
       const result = normalizeSyllabusResult(raw, { target, sourceText, requireSourceMatch: !context.visionImages?.length });
       const payload = { ...result, warnings: [...new Set([...warnings, ...result.warnings])], usedAi: true, cost: reservation.cost };
       commitStarted = true;
@@ -361,7 +367,7 @@ export default function registerSubjectSyllabusRoutes(app, {
           return res.status(503).json({ code: "AI_QUOTA_UNAVAILABLE", error: "Your import credit reservation could not be confirmed. Retry the same file shortly." });
         }
       }
-      const known = error instanceof SubjectSyllabusError || error instanceof ChatAttachmentError || error instanceof AiQuotaError || String(error.code || "").startsWith("ACADEMIC_PROFILE");
+      const known = error instanceof SubjectSyllabusError || error instanceof ChatAttachmentError || error instanceof AiQuotaError || String(error.code || "").startsWith("ACADEMIC_PROFILE") || error.code === "AI_PERSONAL_MODEL_UNAVAILABLE";
       headers(error.quota, error.cost);
       return res.status(known ? error.status || 400 : 503).json({
         code: known ? error.code : "SYLLABUS_IMPORT_UNAVAILABLE",

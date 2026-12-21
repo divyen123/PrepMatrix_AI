@@ -67,10 +67,35 @@ export function canonicalAiFeature(feature) {
   return FEATURE_ALIASES[feature] || feature;
 }
 
+// The monthly balance still belongs to PrepMatrix when a personal key is in use.
+export function getAiCreditPolicy(quota) {
+  const isPersonal = quota?.source === "personal";
+  const isKnown = Number.isFinite(quota?.remaining);
+  const getCost = (feature) => {
+    if (isPersonal) return 0;
+    const name = canonicalAiFeature(feature);
+    return quota?.costs?.[name] ?? AI_DEFAULT_COSTS[name] ?? 0;
+  };
+  const hasInsufficientCredits = (feature) => !isPersonal && isKnown && quota.remaining < getCost(feature);
+  return { isPersonal, isKnown, getCost, hasInsufficientCredits };
+}
+
 export function getAiRequestErrorMessage(error, fallback = "The AI request could not be completed.") {
   const code = error?.code || error?.details?.code;
   const serverMessage = error instanceof Error && error.message ? error.message : fallback;
 
+  if (code === "AI_SOURCE_CHANGED") {
+    return "Your AI source changed. Check the active source in Settings before trying again.";
+  }
+  if (error?.aiSource === "personal" || String(code || "").startsWith("AI_PERSONAL_")) {
+    if (code === "AI_PROVIDER_RATE_LIMITED") {
+      return "Your API key reached its provider limit. Try again later or choose PrepMatrix AI in Settings.";
+    }
+    if (code === "AI_PROVIDER_UNAVAILABLE") {
+      return "Your API provider is unavailable. Try again later or check your key in Settings.";
+    }
+    return serverMessage;
+  }
   if (code === "AI_USER_QUOTA_EXHAUSTED") {
     return "You do not have enough AI credits for this action. Your work is still here, and your balance will reset next month.";
   }

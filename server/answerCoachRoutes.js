@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { completionModel, completionUrl, visionOptions } from "./aiProviders.js";
 import { ObjectId } from "mongodb";
 import { decodeChatAttachments, prepareChatAttachmentContext } from "./chatAttachments.js";
 import { readYoungKidsParentFeatureAccess } from "./kidsParentAccess.js";
@@ -48,14 +49,15 @@ function parseModelJson(value) {
 }
 
 async function askGroq(config, model, { system, content, maxTokens = 5000, vision = false, fetchImpl = fetch }) {
-  const response = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+  const response = await fetchImpl(completionUrl(config), {
     method: "POST",
+    redirect: "error",
     headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(MAX_PROVIDER_MS),
     body: JSON.stringify({
-      model,
+      model: completionModel(config, model, vision),
       temperature: 0,
-      ...(vision ? { max_completion_tokens: maxTokens, reasoning_effort: "none" } : { max_tokens: maxTokens, response_format: { type: "json_object" } }),
+      ...(vision ? visionOptions(config, maxTokens) : { max_tokens: maxTokens, response_format: { type: "json_object" } }),
       messages: [
         { role: "system", content: system },
         { role: "user", content },
@@ -349,7 +351,7 @@ export default function registerAnswerCoachRoutes(app, {
         if (saved.requestHash !== requestHash) return res.status(409).json({ code: "AI_IDEMPOTENCY_KEY_CONFLICT", error: "This request key was already used for different answers." });
         return res.json({ report: publicReport(saved), analysis: saved.analysis, idempotent: true });
       }
-      const config = getGroqConfigStatus();
+      const config = getGroqConfigStatus(req);
       if (!config.available) return res.status(503).json({ code: "AI_PROVIDER_UNAVAILABLE", error: config.message || "The AI provider is unavailable." });
       const reserved = await aiQuota.reserve({
         userId: req.user._id,

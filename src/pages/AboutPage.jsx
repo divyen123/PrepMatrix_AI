@@ -71,7 +71,7 @@ function AboutPage({ academicProfile = {} }) {
   const navigate = useNavigate();
   const [guideOpen, setGuideOpen] = useState(false);
   const shortcutsRef = useRef(null);
-  const { isKnown, loading, quota, refresh } = useAiQuota();
+  const { isKnown, isPersonal, loading, quota, refresh } = useAiQuota();
   const remainingCredits = isKnown ? quota.remaining : null;
   const usedCredits = isKnown
     ? Math.max(0, quota.used ?? quota.limit - quota.remaining - (quota.reserved || 0))
@@ -121,12 +121,14 @@ function AboutPage({ academicProfile = {} }) {
       <SpotlightCard aria-labelledby="about-credits-title" as="section" className="card about-credits-card" spotlightColor="rgba(var(--accent-rgb), 0.2)">
         <div className="about-credits-intro">
           <span className="section-tag">AI credits</span>
-          <h3 id="about-credits-title">Your monthly AI allowance</h3>
+          <h3 id="about-credits-title">Your monthly PrepMatrix AI allowance</h3>
           <p>
-            Credits are used only when you request an AI action. If an AI request cannot be completed, its credits are returned automatically.
+            {isPersonal
+              ? "Your API key is active. Requests use your provider’s quota and leave these credits available."
+              : "Credits are used only when you request an AI action. If an AI request cannot be completed, its credits are returned automatically."}
           </p>
 
-          <div className={`about-credit-balance${isKnown && remainingCredits < LOW_CREDIT_THRESHOLD ? " is-low" : ""}`}>
+          <div className={`about-credit-balance${!isPersonal && isKnown && remainingCredits < LOW_CREDIT_THRESHOLD ? " is-low" : ""}`}>
             <Coins aria-hidden="true" size={22} />
             <div>
               <strong>{isKnown ? `${remainingCredits} credit${remainingCredits === 1 ? "" : "s"} left` : "Your current balance"}</strong>

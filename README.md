@@ -57,7 +57,7 @@ graph TD
 * **Client Layer:** Built with React and Vite as a single-page application. It manages interactive study workflows and communicates through a centralized credential-aware API client.
 * **Server Layer:** An Express API server handles authentication, workspace persistence, scheduling operations, notifications, attachments, AI requests, and secure assessment rules.
 * **Database & Storage:** MongoDB Atlas is the document store for user-scoped academic, planning, chat, quiz, mind-map, exam, and paper data.
-* **AI Integrations:** Start Learning sends consented study material to an environment-configured Gemini model first, including native inline PDFs, and lazily prepares the existing Groq text/OCR fallback only if needed. Other Groq requests and browser Web Speech features are unchanged.
+* **AI Integrations:** Start Learning defaults to Gemini for consented study material, including native inline PDFs, with a Groq text/OCR fallback. Students can choose a preferred model or connect their own provider in Settings.
 
 ---
 
@@ -68,6 +68,22 @@ graph TD
 * **Integrated AI Operations:** Connects profile-aware chat, privacy-gated native PDF learning notebooks, quiz generation, exams, question papers, and browser voice features through configurable services.
 * **Data Integrity & Backups:** Persists user-scoped study data and provides JSON export, import, workspace reset, and password-confirmed account deletion controls.
 
+
+## AI models and personal API keys
+
+**Settings → Data & Security → AI Models & API Keys** defaults to **PrepMatrix AI → Automatic**. The catalog lists each configured model and its roles, including fallback models. A preferred model takes priority on compatible tasks. Image extraction, independent review and code review can require different models.
+
+**My API Key** connects one provider per account, shared across academic profiles. Verification requests the provider's model list. Saving a new key verifies it again. Personal requests use the provider's limits and billing, even after the monthly PrepMatrix allowance is exhausted. They never retry with a PrepMatrix key. Switching back preserves the encrypted credential until the student removes it. Removing an active key restores PrepMatrix AI. The provider may charge for retries or multiple steps within a task.
+
+To enable personal keys, generate a 32-byte encryption secret once and set `AI_KEY_ENCRYPTION_SECRET` on the **backend only**. For example, run the following in a private shell and store the result in your secret manager.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Use HTTPS and exclude request bodies and authorization headers from logs. Keep the same secret on all server instances and across restarts. Losing or replacing it makes existing keys unreadable. Students can reconnect their keys or select PrepMatrix AI. Without a valid secret, personal keys are disabled. The server stores keys using AES-256-GCM bound to the account and provider. Settings responses show only the last four characters.
+
+Personal keys require a student aged 18 or older with an age recorded in **Profile & Information**. Early years and grades 1–3 profiles cannot use personal keys. Review the [Groq Services Agreement](https://console.groq.com/docs/legal/services-agreement) before enabling them. Personal Gemini keys also require `AI_PERSONAL_GEMINI_ENABLED=true`. Leave this off on deployments likely to be accessed by minors. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) before enabling Gemini.
 
 ## CodeMatrix configuration
 

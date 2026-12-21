@@ -1,101 +1,47 @@
 import {
   useCallback,
-  useContext,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Coins, RefreshCcw, X } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { Coins, KeyRound, RefreshCcw, X } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import api, {
   AI_AUTH_CLEARED_EVENT,
   AI_AUTH_READY_EVENT,
+  AI_PERSONAL_REQUEST_FAILED_EVENT,
   AI_QUOTA_UPDATED_EVENT,
+  AI_SETTINGS_CHANGED_EVENT,
+  setApiAiSource,
 } from "../utils/apiClient";
-import { AiQuotaContext } from "../utils/aiQuota";
+import {
+  AI_DEFAULT_COSTS,
+  AI_FEATURE_LABELS,
+  AI_FEATURES,
+  AiQuotaContext,
+  canonicalAiFeature,
+  getAiCreditPolicy,
+  useAiQuota,
+} from "../utils/aiQuota";
 import { toast } from "../utils/toast";
 
 const LOW_CREDIT_THRESHOLD = 15;
-
-const AI_FEATURES = Object.freeze({
-  CHAT: "chat",
-  CODE_REVIEW: "code_review",
-  QUIZ: "quiz",
-  CAREER_ANALYSIS: "career_analysis",
-  LEARNING_NOTEBOOK: "learning_notebook",
-  SECURE_EXAM: "secure_exam",
-  QUESTION_PAPER: "question_paper",
-  ANSWER_COACH: "answer_coach",
-  SUBJECT_SYLLABUS: "subject_syllabus",
-});
-
-const DEFAULT_COSTS = Object.freeze({
-  [AI_FEATURES.CHAT]: 1,
-  [AI_FEATURES.CODE_REVIEW]: 1,
-  [AI_FEATURES.QUIZ]: 3,
-  [AI_FEATURES.CAREER_ANALYSIS]: 5,
-  [AI_FEATURES.LEARNING_NOTEBOOK]: 10,
-  [AI_FEATURES.SECURE_EXAM]: 15,
-  [AI_FEATURES.QUESTION_PAPER]: 15,
-  [AI_FEATURES.ANSWER_COACH]: 8,
-  [AI_FEATURES.SUBJECT_SYLLABUS]: 1,
-});
-
-const FEATURE_ALIASES = Object.freeze({
-  chat: AI_FEATURES.CHAT,
-  study_chat: AI_FEATURES.CHAT,
-  studyChat: AI_FEATURES.CHAT,
-  voice: AI_FEATURES.CHAT,
-  quiz: AI_FEATURES.QUIZ,
-  quiz_generation: AI_FEATURES.QUIZ,
-  quizGeneration: AI_FEATURES.QUIZ,
-  career: AI_FEATURES.CAREER_ANALYSIS,
-  career_analysis: AI_FEATURES.CAREER_ANALYSIS,
-  careerAnalysis: AI_FEATURES.CAREER_ANALYSIS,
-  notebook: AI_FEATURES.LEARNING_NOTEBOOK,
-  learning_notebook: AI_FEATURES.LEARNING_NOTEBOOK,
-  learningNotebook: AI_FEATURES.LEARNING_NOTEBOOK,
-  secure_exam: AI_FEATURES.SECURE_EXAM,
-  secureExam: AI_FEATURES.SECURE_EXAM,
-  secureExamPreparation: AI_FEATURES.SECURE_EXAM,
-  question_paper: AI_FEATURES.QUESTION_PAPER,
-  questionPaper: AI_FEATURES.QUESTION_PAPER,
-  questionPaperGeneration: AI_FEATURES.QUESTION_PAPER,
-  answer_coach: AI_FEATURES.ANSWER_COACH,
-  answerCoach: AI_FEATURES.ANSWER_COACH,
-  subject_syllabus: AI_FEATURES.SUBJECT_SYLLABUS,
-});
-
-const FEATURE_LABELS = Object.freeze({
-  [AI_FEATURES.CHAT]: "Study chat or voice question",
-  [AI_FEATURES.CODE_REVIEW]: "CodeMatrix error review",
-  [AI_FEATURES.QUIZ]: "Quiz generation",
-  [AI_FEATURES.CAREER_ANALYSIS]: "Professional-topic analysis",
-  [AI_FEATURES.LEARNING_NOTEBOOK]: "Learning notebook",
-  [AI_FEATURES.SECURE_EXAM]: "Secure exam preparation",
-  [AI_FEATURES.QUESTION_PAPER]: "Question paper",
-  [AI_FEATURES.ANSWER_COACH]: "Answer coach review",
-  [AI_FEATURES.SUBJECT_SYLLABUS]: "Syllabus extraction",
-});
-
+const AI_SETTINGS_PATH = "/settings?section=data-security&ai=";
 
 function finiteNumber(value) {
+  if (value == null || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
 
-function canonicalFeature(feature) {
-  return FEATURE_ALIASES[feature] || feature;
-}
-
 function normalizeCosts(value, previous = {}) {
   const source = value && typeof value === "object" ? value : {};
-  const next = { ...DEFAULT_COSTS, ...previous };
+  const next = { ...AI_DEFAULT_COSTS, ...previous };
 
   Object.entries(source).forEach(([feature, rawCost]) => {
-    const canonical = canonicalFeature(feature);
+    const canonical = canonicalAiFeature(feature);
     const cost = finiteNumber(
       rawCost && typeof rawCost === "object"
         ? rawCost.cost ?? rawCost.credits
@@ -132,11 +78,14 @@ function normalizeQuota(value, previous = null) {
     || envelope.costs
     || envelope.featureCosts;
 
-  if (limit === null && remaining === null && !sourceCosts && !previous) {
+  const billingSource = source.source || envelope.source || previous?.source;
+  if (limit === null && remaining === null && !sourceCosts && !previous && !billingSource) {
     return null;
   }
 
   return {
+    source: billingSource === "personal" ? "personal" : "app",
+    personalAllowed: source.personalAllowed ?? envelope.personalAllowed ?? previous?.personalAllowed,
     limit,
     used,
     reserved,
@@ -162,18 +111,21 @@ function formatResetDate(value) {
   }).format(date);
 }
 
-
 export function AiQuotaProvider({ children }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [quota, setQuota] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const requestSequenceRef = useRef(0);
-  const lowCreditNotifiedRef = useRef(false);
+  const lowCreditToastRef = useRef("");
 
   const clear = useCallback(() => {
     requestSequenceRef.current += 1;
-    lowCreditNotifiedRef.current = false;
+    setApiAiSource("");
+    if (lowCreditToastRef.current) toast.dismiss(lowCreditToastRef.current);
+    lowCreditToastRef.current = "";
+    toast.dismiss("ai-personal-request-failed");
     setQuota(null);
     setLoading(false);
     setError("");
@@ -190,13 +142,15 @@ export function AiQuotaProvider({ children }) {
     try {
       const payload = await api.getAiQuota();
       if (requestId !== requestSequenceRef.current) return null;
+      const source = payload?.quota?.source || payload?.source;
+      if (source === "app" || source === "personal") setApiAiSource(source);
       setQuota((current) => normalizeQuota(payload, current));
       setError("");
       return payload;
     } catch (requestError) {
       if (requestId !== requestSequenceRef.current) return null;
-      if (requestError?.status === 401) {
-        setQuota(null);
+      if (requestError?.status === 401 || requestError?.code === "STALE_AUTH_REQUEST") {
+        clear();
       } else {
         setError(requestError instanceof Error ? requestError.message : "AI credits could not be refreshed.");
       }
@@ -209,9 +163,39 @@ export function AiQuotaProvider({ children }) {
   useEffect(() => {
     const handleQuotaUpdate = (event) => {
       if (!localStorage.getItem("prepmatrix_auth_token")) return;
-      setQuota((current) => normalizeQuota(event.detail, current));
+      // An action started before a settings change may finish afterwards.
+      setQuota((current) => (
+        current?.source && event.detail?.source && current.source !== event.detail.source
+          ? current
+          : normalizeQuota(event.detail, current)
+      ));
       setError("");
       if (event.detail?.partial) refresh();
+    };
+    const handleSettingsChange = (event) => {
+      toast.dismiss("ai-personal-request-failed");
+      const source = event.detail?.source;
+      if (source === "app" || source === "personal") {
+        setApiAiSource(source);
+        setQuota((current) => normalizeQuota({ source }, current));
+        // Other tabs re-read their authenticated account. No keys or settings are stored.
+        try { localStorage.setItem(AI_SETTINGS_CHANGED_EVENT, String(Date.now())); } catch { /* storage disabled */ }
+      }
+      refresh();
+    };
+    const handleStorage = (event) => {
+      if (event.key === AI_SETTINGS_CHANGED_EVENT) {
+        window.dispatchEvent(new CustomEvent(AI_SETTINGS_CHANGED_EVENT));
+      }
+    };
+    const handlePersonalFailure = () => {
+      toast.warn("Your personal API request failed.", {
+        description: "Check your key or switch to PrepMatrix credits in Settings.",
+        actionLabel: "AI settings",
+        onAction: () => navigate(AI_SETTINGS_PATH + "app"),
+        toastId: "ai-personal-request-failed",
+        autoClose: 7500,
+      });
     };
     const handleAuthReady = () => {
       clear();
@@ -219,19 +203,26 @@ export function AiQuotaProvider({ children }) {
     };
 
     window.addEventListener(AI_QUOTA_UPDATED_EVENT, handleQuotaUpdate);
+    window.addEventListener(AI_SETTINGS_CHANGED_EVENT, handleSettingsChange);
+    window.addEventListener(AI_PERSONAL_REQUEST_FAILED_EVENT, handlePersonalFailure);
+    window.addEventListener("storage", handleStorage);
     window.addEventListener(AI_AUTH_READY_EVENT, handleAuthReady);
     window.addEventListener(AI_AUTH_CLEARED_EVENT, clear);
 
     return () => {
       window.removeEventListener(AI_QUOTA_UPDATED_EVENT, handleQuotaUpdate);
+      window.removeEventListener(AI_SETTINGS_CHANGED_EVENT, handleSettingsChange);
+      window.removeEventListener(AI_PERSONAL_REQUEST_FAILED_EVENT, handlePersonalFailure);
+      window.removeEventListener("storage", handleStorage);
       window.removeEventListener(AI_AUTH_READY_EVENT, handleAuthReady);
       window.removeEventListener(AI_AUTH_CLEARED_EVENT, clear);
     };
-  }, [clear, refresh]);
+  }, [clear, navigate, refresh]);
 
   useEffect(() => {
     if (localStorage.getItem("prepmatrix_auth_token")) refresh();
   }, [location.key, refresh]);
+
   useEffect(() => {
     const resetTimestamp = new Date(quota?.resetAt || "").getTime();
     if (!Number.isFinite(resetTimestamp)) return undefined;
@@ -260,63 +251,55 @@ export function AiQuotaProvider({ children }) {
 
   useEffect(() => {
     const remaining = quota?.remaining;
-    if (!Number.isFinite(remaining) || remaining >= LOW_CREDIT_THRESHOLD) {
-      lowCreditNotifiedRef.current = false;
-      return;
-    }
-    if (lowCreditNotifiedRef.current) return;
-    lowCreditNotifiedRef.current = true;
+    const suggestKey = remaining === 0 && quota?.personalAllowed === true;
+    // A visible low-balance warning must not suppress the new action at zero.
+    const low = quota?.source !== "personal" && Number.isFinite(remaining) && remaining < LOW_CREDIT_THRESHOLD;
+    const toastId = !low ? "" : suggestKey ? "ai-credits-add-key" : remaining === 0 ? "ai-credits-empty" : "ai-credits-low";
+    if (lowCreditToastRef.current === toastId) return;
+    if (lowCreditToastRef.current) toast.dismiss(lowCreditToastRef.current);
+    lowCreditToastRef.current = toastId;
+    if (!toastId) return;
     toast.warn(`${remaining} AI credit${remaining === 1 ? "" : "s"} left.`, {
-      toastId: "ai-credits-low",
-      autoClose: 4200,
+      toastId,
+      autoClose: suggestKey ? 7500 : 4200,
+      ...(suggestKey && {
+        description: "Use your own provider’s quota to keep studying.",
+        actionLabel: "Add API key",
+        onAction: () => navigate(AI_SETTINGS_PATH + "personal"),
+      }),
       swipeClassName: "swipe-toast--low-credit",
     });
-  }, [quota?.remaining]);
+  }, [navigate, quota?.personalAllowed, quota?.remaining, quota?.source]);
 
-
-  const value = useMemo(() => {
-    const getCost = (feature) => quota?.costs?.[canonicalFeature(feature)]
-      ?? DEFAULT_COSTS[canonicalFeature(feature)]
-      ?? 0;
-    const isKnown = Number.isFinite(quota?.remaining);
-    const hasInsufficientCredits = (feature) => (
-      isKnown && quota.remaining < getCost(feature)
-    );
-
-    return {
-      quota,
-      loading,
-      error,
-      isKnown,
-      getCost,
-      hasInsufficientCredits,
-      refresh,
-      clear,
-    };
-  }, [clear, error, loading, quota, refresh]);
+  const value = useMemo(() => ({
+    quota,
+    loading,
+    error,
+    ...getAiCreditPolicy(quota),
+    refresh,
+    clear,
+  }), [clear, error, loading, quota, refresh]);
 
   return <AiQuotaContext.Provider value={value}>{children}</AiQuotaContext.Provider>;
 }
 
-function useAiQuota() {
-  const value = useContext(AiQuotaContext);
-  if (!value) throw new Error("useAiQuota must be used within AiQuotaProvider.");
-  return value;
-}
-
 export function AiCreditCost({ feature, className = "" }) {
-  const { getCost } = useAiQuota();
+  const { getCost, isPersonal } = useAiQuota();
   const cost = getCost(feature);
   return (
     <span className={`ai-credit-cost ${className}`.trim()}>
-      <Coins aria-hidden="true" size={13} />
-      {cost} AI credit{cost === 1 ? "" : "s"}
+      {isPersonal ? <><KeyRound aria-hidden="true" size={13} /> My API key</> : (
+        <><Coins aria-hidden="true" size={13} /> {cost} AI credit{cost === 1 ? "" : "s"}</>
+      )}
     </span>
   );
 }
 
 export function AiCreditIndicator() {
-  const { quota, loading, error, isKnown, refresh } = useAiQuota();
+  const { quota, loading, error, isKnown, isPersonal, getCost, refresh } = useAiQuota();
+  const low = !isPersonal && isKnown && quota.remaining < LOW_CREDIT_THRESHOLD;
+  const empty = low && quota.remaining === 0;
+  const SourceIcon = isPersonal ? KeyRound : Coins;
   const detailsId = useId();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef(null);
@@ -343,35 +326,37 @@ export function AiCreditIndicator() {
         aria-expanded={open}
         aria-controls={detailsId}
         aria-haspopup="dialog"
-        aria-label={isKnown ? `AI Credits ${quota.remaining}` : "AI Credits balance unavailable"}
-        className={`ai-credit-trigger${isKnown && quota.remaining < LOW_CREDIT_THRESHOLD ? " is-low" : ""}${isKnown && quota.remaining === 0 ? " is-empty" : ""}`}
+        aria-label={isPersonal ? "My API key is active" : isKnown ? `AI Credits ${quota.remaining}` : "AI Credits balance unavailable"}
+        className={`ai-credit-trigger${low ? " is-low" : ""}${empty ? " is-empty" : ""}`}
         onClick={() => {
           setOpen((current) => !current);
           if (!open) refresh();
         }}
-        title="View monthly AI credits"
+        title={isPersonal ? "View AI source" : "View monthly AI credits"}
         type="button"
       >
-        <Coins aria-hidden="true" size={17} />
+        <SourceIcon aria-hidden="true" size={17} />
         <span className="ai-credit-trigger-copy" aria-hidden="true">
-          <span className="ai-credit-trigger-label">AI Credits</span>
-        <strong>{isKnown ? quota.remaining : "—"}</strong>
+          <span className="ai-credit-trigger-label">{isPersonal ? "My API key" : "AI Credits"}</span>
+          {!isPersonal && <strong>{isKnown ? quota.remaining : "—"}</strong>}
         </span>
       </button>
 
       {open && (
-        <section aria-label="Monthly AI credits" className="ai-credit-popover" id={detailsId} role="dialog">
+        <section aria-label={isPersonal ? "AI source" : "Monthly AI credits"} className="ai-credit-popover" id={detailsId} role="dialog">
           <div className="ai-credit-popover-head">
             <div>
-              <span>Monthly allowance</span>
-              <strong>{isKnown ? `${quota.remaining} credits left` : "Balance unavailable"}</strong>
+              <span>{isPersonal ? "Active AI source" : "Monthly allowance"}</span>
+              <strong>{isPersonal ? "My API key" : isKnown ? `${quota.remaining} credits left` : "Balance unavailable"}</strong>
             </div>
-            <button aria-label="Close AI credits" onClick={() => setOpen(false)} type="button">
+            <button aria-label="Close AI details" onClick={() => setOpen(false)} type="button">
               <X aria-hidden="true" size={16} />
             </button>
           </div>
 
-          {isKnown && (
+          {isPersonal ? (
+            <p className="ai-credit-reset">Requests use your provider’s quota. Your PrepMatrix credits stay available.</p>
+          ) : isKnown && (
             <>
               <div className="ai-credit-meter" aria-label={`${quota.remaining} of ${quota.limit} AI credits remaining`}>
                 <span style={{ width: `${Math.max(0, Math.min(100, (quota.remaining / Math.max(1, quota.limit)) * 100))}%` }} />
@@ -385,22 +370,30 @@ export function AiCreditIndicator() {
             </>
           )}
 
-          {error && <p className="ai-credit-error">{error} The last confirmed balance is still shown.</p>}
+          {(isPersonal || (empty && quota.personalAllowed)) && (
+            <Link className="ai-credit-settings-link" onClick={() => setOpen(false)} to={AI_SETTINGS_PATH + (isPersonal ? "manage" : "personal")}>
+              <KeyRound aria-hidden="true" size={14} /> {isPersonal ? "Manage API key" : "Add API key"}
+            </Link>
+          )}
 
-          <div className="ai-credit-cost-list">
-            <span>Cost per action</span>
-            {Object.values(AI_FEATURES).map((feature) => (
-              <div key={feature}>
-                <span>{FEATURE_LABELS[feature]}</span>
-                <b>{quota?.costs?.[feature] ?? DEFAULT_COSTS[feature]}</b>
-              </div>
-            ))}
-          </div>
+          {error && <p className="ai-credit-error">{error}</p>}
 
-          {(!isKnown || error) && (
+          {!isPersonal && (
+            <div className="ai-credit-cost-list">
+              <span>Cost per action</span>
+              {Object.values(AI_FEATURES).map((feature) => (
+                <div key={feature}>
+                  <span>{AI_FEATURE_LABELS[feature]}</span>
+                  <b>{getCost(feature)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {((!isKnown && !isPersonal) || error) && (
             <button className="ai-credit-refresh" disabled={loading} onClick={refresh} type="button">
               <RefreshCcw aria-hidden="true" className={loading ? "spinner" : ""} size={14} />
-              {loading ? "Refreshing…" : "Refresh balance"}
+              {loading ? "Refreshing…" : isPersonal ? "Refresh AI source" : "Refresh balance"}
             </button>
           )}
         </section>

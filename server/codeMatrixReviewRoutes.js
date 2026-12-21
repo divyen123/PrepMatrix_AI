@@ -8,9 +8,10 @@ import { CodeMatrixError } from './codeMatrixWorkspace.js';
 
 export function registerCodeMatrixReviewRoutes(app, {
   getDb, requireAuth, aiQuota, mutationSecurity,
-  provider = createCodeReviewProvider(), now = () => new Date(),
+  provider: fixedProvider, now = () => new Date(),
   withProfileWriteFence = withAcademicProfileWriteFence, getEligibility = getCodeMatrixEligibility,
 }) {
+  const providerFor = req => fixedProvider || createCodeReviewProvider({ preferences: req.aiPreferences });
   const headers = (res, quota, cost) => {
     if (quota) Object.entries(aiQuota.responseHeaders(quota, cost)).forEach(([key, value]) => res.set(key, String(value)));
   };
@@ -36,7 +37,7 @@ export function registerCodeMatrixReviewRoutes(app, {
   app.get('/api/code-matrix/assistant', guard(async (req, res) => {
     const db = await getDb();
     await eligible(db, req);
-    return res.json({ available: provider.configured });
+    return res.json({ available: providerFor(req).configured });
   }));
   const handler = guard(async (req, res) => {
     const input = normalizeCodeReviewRequest(req.body);
@@ -50,6 +51,10 @@ export function registerCodeMatrixReviewRoutes(app, {
     };
     const prior = await aiQuota.lookup(identity);
     if (prior.state === 'replay') return replay(prior);
+    const provider = providerFor(req);
+    if (!provider.configured && req.aiPreferences?.source === 'personal') {
+      throw new CodeReviewError(422, 'AI_PERSONAL_MODEL_UNAVAILABLE', 'This key has no compatible code review model. Check your AI settings.');
+    }
     if (!provider.configured) throw new CodeReviewError(503, 'CODE_REVIEW_NOT_CONFIGURED', 'AI Code Assistant is not available yet. No credits were used.');
     let reservation;
     let commitStarted = false;

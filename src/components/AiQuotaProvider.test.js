@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import { AI_FEATURES, getAiCreditPolicy, getAiRequestErrorMessage } from "../utils/aiQuota.js";
 
 const stylesheet = readFileSync(new URL("../App.css", import.meta.url), "utf8");
 const providerSource = readFileSync(new URL("./AiQuotaProvider.jsx", import.meta.url), "utf8");
@@ -50,4 +54,50 @@ test("refreshes the authoritative account balance after navigation and when deta
   assert.match(providerSource, /const location = useLocation\(\)/u);
   assert.match(providerSource, /\[location\.key, refresh\]/u);
   assert.match(providerSource, /if \(!open\) refresh\(\)/u);
+});
+
+test("a personal key bypasses exhausted app credits for every AI feature", () => {
+  const app = getAiCreditPolicy({ remaining: 0 });
+  const own = getAiCreditPolicy({ source: "personal", remaining: 0 });
+  for (const feature of Object.values(AI_FEATURES)) {
+    assert.equal(app.hasInsufficientCredits(feature), true, feature);
+    assert.equal(own.hasInsufficientCredits(feature), false, feature);
+    assert.equal(own.getCost(feature), 0, feature);
+  }
+  const restored = getAiCreditPolicy({ source: "app", remaining: 3, costs: { quiz: 4 } });
+  assert.equal(restored.hasInsufficientCredits("quizGeneration"), true);
+  assert.equal(restored.hasInsufficientCredits("studyChat"), false);
+});
+
+test("personal provider errors do not promise a PrepMatrix credit refund", () => {
+  const error = Object.assign(new Error("Provider error"), {
+    aiSource: "personal", code: "AI_PROVIDER_UNAVAILABLE", details: { creditsRefunded: true },
+  });
+  assert.doesNotMatch(getAiRequestErrorMessage(error), /refund|shared/iu);
+  error.aiSource = "app";
+  assert.match(getAiRequestErrorMessage(error), /refunded/u);
+});
+
+test("the top bar and CodeMatrix show the active key even with zero or unknown app credits", async t => {
+  const vite = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true } });
+  t.after(() => vite.close());
+  const { AiQuotaContext } = await vite.ssrLoadModule("/src/utils/aiQuota.js");
+  const { AiCreditIndicator, AiCreditCost } = await vite.ssrLoadModule("/src/components/AiQuotaProvider.jsx");
+  const { default: Assistant } = await vite.ssrLoadModule("/src/components/CodeMatrixAssistant.jsx");
+  const render = quota => renderToStaticMarkup(
+    React.createElement(AiQuotaContext.Provider, { value: { quota, ...getAiCreditPolicy(quota) } },
+      React.createElement(AiCreditIndicator),
+      React.createElement(AiCreditCost, { feature: AI_FEATURES.CHAT }),
+      React.createElement(Assistant, { availability: "available", session: { peek: () => null } }),
+    ),
+  );
+  const app = render({ source: "app", remaining: 0 });
+  assert.match(app, /ai-credit-trigger is-low is-empty/u);
+  assert.match(app, /cmx-assistant-primary"[^>]* disabled=/u);
+  for (const remaining of [0, null]) {
+    const own = render({ source: "personal", remaining });
+    assert.match(own, /My API key is active/u);
+    assert.match(own, /Review this error/u);
+    assert.doesNotMatch(own, /is-empty|is-low| disabled=|credits|credit balance/iu);
+  }
 });

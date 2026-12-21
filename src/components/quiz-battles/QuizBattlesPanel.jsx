@@ -98,7 +98,7 @@ function confirmationCopy(pendingAction) {
     return {
       cancelLabel: "Keep battle",
       confirmLabel: "Cancel battle",
-      description: "This ends the pending challenge for both learners. The generated quiz credits cannot be refunded.",
+      description: "This ends the pending challenge for both learners. Any credits used to generate the quiz cannot be refunded.",
       kind: "cancel",
       note: "No attempt or score will be recorded.",
       title: "Cancel this battle?",
@@ -921,7 +921,7 @@ export default function QuizBattlesPanel({
               Cancel
             </button>
           </div>
-          <small>Cancellation does not refund credits because the shared quiz was already generated.</small>
+          <small>Cancellation does not refund any credits used to generate the shared quiz.</small>
         </div>
       )}
 
@@ -1253,7 +1253,7 @@ export default function QuizBattlesPanel({
           <div className="battle-form-footer">
             <div>
               <AiCreditCost feature={AI_FEATURES.QUIZ} />
-              <small>Charged once to the creator. Joining, playing, and results cost 0 credits.</small>
+              <small>Only the creator uses AI to generate the quiz. Joining, playing and viewing results are free.</small>
             </div>
             <button
               className="primary-btn"

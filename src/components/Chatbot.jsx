@@ -25,7 +25,7 @@ import { normalizeChatAssistantContext } from "../utils/chatAssistantContext";
 import { formatChatSubjectOutline, isChatSubjectOutlineRequest, normalizeChatSubjectOutline } from "../utils/chatSubjectOutline";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import { readStoredWakeMode } from "../utils/voicePreferences";
-import api, { API_BASE } from "../utils/apiClient";
+import api, { AI_SETTINGS_CHANGED_EVENT } from "../utils/apiClient";
 import {
   CHAT_ATTACHMENT_ACCEPT,
   DEFAULT_ATTACHMENT_PROMPT,
@@ -305,7 +305,7 @@ function Chatbot({
 
   const [assistantStatus, setAssistantStatus] = useState({
     available: false,
-    model: "llama-3.1-8b-instant",
+    model: "",
     message: "",
   });
   const [messages, setMessages] = useState(() => (
@@ -1302,31 +1302,34 @@ function Chatbot({
   }, [pendingAutoSendMessage, sendMessage]);
 
   useEffect(() => {
+    let statusRequest = 0;
     const getStatus = async () => {
+      const request = ++statusRequest;
       try {
-        const response = await fetch(`${API_BASE}/api/study-assistant/status`);
-        const payload = await response.json();
-
-        if (!response.ok) {
-          throw new Error();
-        }
-
+        const payload = await api.get("/api/study-assistant/status", { academicProfileId: academicProfileDataId, cache: "no-store" });
+        if (request !== statusRequest) return;
         setAssistantStatus({
           available: Boolean(payload.available),
-          model: payload.model || "llama-3.1-8b-instant",
+          model: payload.model || "",
           message: payload.message || "",
         });
       } catch {
+        if (request !== statusRequest) return;
         setAssistantStatus({
           available: false,
-          model: "llama-3.1-8b-instant",
+          model: "",
           message: "Unable to reach the AI assistant service.",
         });
       }
     };
 
     getStatus();
-  }, []);
+    window.addEventListener(AI_SETTINGS_CHANGED_EVENT, getStatus);
+    return () => {
+      statusRequest += 1;
+      window.removeEventListener(AI_SETTINGS_CHANGED_EVENT, getStatus);
+    };
+  }, [academicProfileDataId]);
 
   useEffect(() => {
     const openChatSession = (event) => {
@@ -2149,7 +2152,7 @@ function Chatbot({
 
                 {hasInsufficientCredits(AI_FEATURES.CHAT) && (
                   <div className="chat-credit-row">
-                    <span>Local commands still work. Add credits next month for AI answers.</span>
+                    <span>Local commands still work. AI credits reset next month.</span>
                   </div>
                 )}
                 <div className={`chat-composer-row${isVoiceRecording ? " is-voice-listening" : ""}`}>

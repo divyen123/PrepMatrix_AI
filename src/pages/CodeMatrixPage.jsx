@@ -6,7 +6,7 @@ import CodeMatrixTerminal from "../components/CodeMatrixTerminal";
 import CodeMatrixAssistant from '../components/CodeMatrixAssistant';
 import CodeMatrixPracticePanel from '../components/CodeMatrixPracticePanel';
 import CodeMatrixTestResults from '../components/CodeMatrixTestResults';
-import api from '../utils/apiClient';
+import api, { AI_SETTINGS_CHANGED_EVENT } from '../utils/apiClient';
 import { codeReviewSnapshot, codeReviewMatchesDraft, createCodeReviewSession } from '../utils/codeMatrixReview';
 import useCodeMatrixWorkspace from "../hooks/useCodeMatrixWorkspace.js";
 import useCodeRunRewards from '../hooks/useCodeRunRewards';
@@ -178,11 +178,16 @@ export default function CodeMatrixPage({
   useEffect(() => {
     if (!compilerAvailable) return undefined;
     let active = true;
+    const reconnect = () => setAssistantConnectionAttempt((value) => value + 1);
+    window.addEventListener(AI_SETTINGS_CHANGED_EVENT, reconnect);
     setAssistantAvailability('loading');
-    api.get('/api/code-matrix/assistant', { academicProfileId: academicProfileDataId }).then((response) => {
+    api.get('/api/code-matrix/assistant', { academicProfileId: academicProfileDataId, cache: 'no-store' }).then((response) => {
       if (active) setAssistantAvailability(response.available ? 'available' : 'unavailable');
     }).catch(() => { if (active) setAssistantAvailability('error'); });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.removeEventListener(AI_SETTINGS_CHANGED_EVENT, reconnect);
+    };
   }, [academicProfileDataId, assistantConnectionAttempt, compilerAvailable]);
 
   useEffect(() => {

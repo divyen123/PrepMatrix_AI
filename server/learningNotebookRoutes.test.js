@@ -1207,6 +1207,7 @@ function scopedGroqNotebookResponse(options) {
 }
 
 function createLearningRouteHarness({
+  aiPreferences,
   fetchImpl,
   reviewFetchImpl,
   generationDeadlineMs,
@@ -1297,6 +1298,7 @@ function createLearningRouteHarness({
     get prepareCalls() { return prepareCalls; },
     async analyze(body = {}, userOverrides = {}, requestId = TEST_IDEMPOTENCY_KEY) {
       const req = {
+        aiPreferences,
         body: {
           privacyConsent: {
             accepted: true,
@@ -4111,6 +4113,157 @@ test("review fallback keeps twelve topics within thirty-six bounded calls and th
   } finally { Date.now = originalNow; }
 });
 
+test("a selected app fallback becomes the first learning model on its provider", async () => {
+  for (const [provider, model] of [
+    ["gemini", DEFAULT_GEMINI_LEARNING_FALLBACK_MODELS[0]],
+    ["groq", "openai/gpt-oss-20b"],
+  ]) {
+    const calls = [];
+    const harness = createLearningRouteHarness({
+      aiPreferences: { source: "app", provider, model },
+      fetchImpl: async (url, options) => {
+        calls.push([url, options]);
+        return provider === "groq" ? scopedGroqNotebookResponse(options) : geminiNotebookResponse();
+      },
+    });
+    const res = await harness.analyze();
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.body.notebook.model, model);
+    const [url, options] = calls[0];
+    assert.equal(options.redirect, "error");
+    if (provider === "groq") {
+      assert.equal(new URL(url).hostname, "api.groq.com");
+      assert.equal(options.headers.Authorization, "Bearer groq-key");
+      assert.equal(JSON.parse(options.body).model, model);
+    } else {
+      assert.ok(url.endsWith("/" + model + ":generateContent"));
+      assert.equal(options.headers["x-goog-api-key"], "gemini-key");
+    }
+  }
+});
+
+test("personal Groq generation and independent review use only verified models on the same key", async () => {
+  const calls = [];
+  const model = "openai/gpt-oss-20b";
+  const reviewer = "qwen/personal-reviewer";
+  const capture = (url, options) => {
+    const request = JSON.parse(options.body);
+    calls.push([new URL(url).hostname, request.model, options.headers.Authorization, options.redirect]);
+    return request;
+  };
+  const harness = createLearningRouteHarness({
+    aiPreferences: {
+      source: "personal", provider: "groq", apiKey: "student-key", model,
+      models: [DEFAULT_GROQ_LEARNING_MODEL, model, reviewer],
+    },
+    fetchImpl: async (url, options) => {
+      const request = capture(url, options);
+      return groqNotebookResponse(requestedTopicNotebookPart(request.response_format.json_schema.schema));
+    },
+    reviewFetchImpl: async (url, options) => {
+      capture(url, options);
+      return groqNotebookResponse({ status: "verified", corrections: [] });
+    },
+  });
+  const res = await harness.analyze({ subjectName: "Physics", chapterNames: [], topicNames: ["Coulomb's law"] });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.deepEqual(calls, [model, reviewer].map(id => ["api.groq.com", id, "Bearer student-key", "error"]));
+  assert.doesNotMatch(JSON.stringify([res.body, harness.stored, harness.aiQuota.calls]), /student-key/u);
+});
+
+test("personal generation retries a failed model only with verified alternatives", async () => {
+  const calls = [];
+  const harness = createLearningRouteHarness({
+    aiPreferences: {
+      source: "personal", provider: "gemini", apiKey: "student-key", model: "gemini-preferred",
+      models: ["gemini-alternative", "gemini-preferred"],
+    },
+    fetchImpl: async (url, options) => {
+      calls.push([new URL(url).pathname, options.headers["x-goog-api-key"]]);
+      return calls.length === 1
+        ? { ok: false, status: 404, json: async () => ({ error: { message: "Model unavailable" } }) }
+        : geminiNotebookResponse();
+    },
+  });
+  const res = await harness.analyze();
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.equal(res.body.notebook.model, "gemini-alternative");
+  assert.deepEqual(calls, [
+    ["/v1beta/models/gemini-preferred:generateContent", "student-key"],
+    ["/v1beta/models/gemini-alternative:generateContent", "student-key"],
+  ]);
+});
+
+test("personal Gemini generation cannot borrow an app reviewer when no independent model is verified", async () => {
+  const calls = [];
+  const harness = createLearningRouteHarness({
+    aiPreferences: { source: "personal", provider: "gemini", apiKey: "student-key", models: ["gemini-student"] },
+    fetchImpl: async (url, options) => {
+      calls.push([new URL(url).pathname, options.headers["x-goog-api-key"], options.redirect]);
+      return geminiNotebookResponse(requestedTopicNotebookPart(JSON.parse(options.body).generationConfig.responseJsonSchema));
+    },
+  });
+  const res = await harness.analyze({ subjectName: "Physics", chapterNames: [], topicNames: ["Coulomb's law"] });
+  assert.equal(res.body.code, "LEARNING_REVIEW_UNAVAILABLE");
+  assert.deepEqual(calls, [["/v1beta/models/gemini-student:generateContent", "student-key", "error"]]);
+  assert.equal(harness.stored.length, 0);
+});
+
+test("personal requests reject unverified selections and never fall back to app keys or leak provider errors", async () => {
+  for (const mode of ["unverified", "rejected", "transport"]) {
+    const calls = [];
+    const warnings = [];
+    const harness = createLearningRouteHarness({
+      aiPreferences: {
+        source: "personal", provider: "gemini", apiKey: "student-key", models: ["gemini-student"],
+        model: mode === "unverified" ? DEFAULT_GEMINI_LEARNING_MODEL : "gemini-student",
+      },
+      aiQuota: createTestAiQuota({
+        reserve: async () => ({ state: "reserved", eventId: "personal", cost: 0, quota: TEST_QUOTA }),
+      }),
+      logger: { warn: (...args) => warnings.push(args) },
+      fetchImpl: async (url, options) => {
+        calls.push([new URL(url).hostname, options.headers["x-goog-api-key"]]);
+        if (mode === "transport") throw new TypeError("redirect blocked for student-key");
+        return { ok: false, status: 401, json: async () => ({ error: { code: "student-key", message: "student-key" } }) };
+      },
+    });
+    const res = await harness.analyze();
+    assert.equal(res.body.code, mode === "unverified" ? "AI_PERSONAL_MODEL_UNAVAILABLE" : "AI_PROVIDER_UNAVAILABLE");
+    assert.deepEqual(calls, mode === "unverified" ? [] : [["generativelanguage.googleapis.com", "student-key"]]);
+    assert.deepEqual(warnings, []);
+    assert.doesNotMatch(JSON.stringify([res.body, harness.aiQuota.calls]), /student-key|credits were refunded/u);
+    assert.equal(harness.stored.length, 0);
+  }
+});
+
+test("image extraction requires a verified vision model and uses the personal Groq key", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAAXNSR0IArs4c6QAAAARzQklUCAgICHwIZIgAAAAUSURBVAiZY6yxevufgYGBgYkBCgAn5wKm8Nhy+QAAAABJRU5ErkJggg==";
+  const image = { name: "scan.png", type: "image/png", size: Buffer.from(png, "base64").length, dataUrl: "data:image/png;base64," + png };
+  const vision = "meta-llama/llama-4-scout";
+  for (const hasVision of [true, false]) {
+    const calls = [];
+    const harness = createLearningRouteHarness({
+      aiPreferences: {
+        source: "personal", provider: "groq", apiKey: "student-key", model: DEFAULT_GROQ_LEARNING_MODEL,
+        models: [DEFAULT_GROQ_LEARNING_MODEL, ...(hasVision ? [vision] : [])], visionModels: [vision],
+      },
+      prepareAttachmentContext: async () => ({ metadata: [], pdfDocuments: [], visionImages: [image] }),
+      fetchImpl: async (url, options) => {
+        const request = JSON.parse(options.body);
+        calls.push([new URL(url).hostname, request.model, options.headers.Authorization, options.redirect]);
+        return request.model === vision
+          ? { ok: true, json: async () => ({ choices: [{ message: { content: "Process scheduling." } }] }) }
+          : scopedGroqNotebookResponse(options);
+      },
+    });
+    const res = await harness.analyze({ attachments: [image] });
+    assert.equal(res.statusCode, hasVision ? 201 : 422, JSON.stringify(res.body));
+    assert.deepEqual(calls, hasVision ? [vision, DEFAULT_GROQ_LEARNING_MODEL, DEFAULT_GROQ_LEARNING_MODEL]
+      .map(id => ["api.groq.com", id, "Bearer student-key", "error"]) : []);
+  }
+});
+
 test("supports Gemini-first, Gemini-only, Groq-only, and unavailable provider configurations", async (t) => {
   const cases = [
     { name: "both", gemini: true, groq: true, status: 201, provider: "gemini" },
@@ -4351,6 +4504,7 @@ function validMedicalTrainingAnalysis(topics = ["Fluid balance", "Tissue perfusi
 }
 
 function createCareerRouteHarness({
+  aiPreferences,
   fetchImpl,
   geminiConfig = { available: true, apiKey: "gemini-key" },
   groqConfig = { available: true, apiKey: "groq-key" },
@@ -4468,6 +4622,7 @@ function createCareerRouteHarness({
     groqVisionModel: "qwen/qwen3.6-27b",
     now: () => new Date("2026-07-26T12:00:00.000Z"),
     requireAuth: (handler) => async (req, res) => {
+      req.aiPreferences = aiPreferences;
       req.academicProfileId ||= `legacy:${req.user?._id}:profile-a`;
       return handler(req, res);
     },
@@ -5409,6 +5564,30 @@ test("refunds without writing career data when transient quota commit fails", as
   assert.equal(aiQuota.calls.commit[0].reservationToken, "reservation-1");
   assert.equal(aiQuota.calls.refund.length, 1);
   assert.equal(aiQuota.calls.refund[0].reservationToken, "reservation-1");
+});
+
+test("career and medical analyses honor the personal model and key even when both app providers are available", async () => {
+  for (const medical of [false, true]) {
+    const calls = [];
+    const model = medical ? "gemini-student" : "llama-student";
+    const provider = medical ? "gemini" : "groq";
+    const harness = createCareerRouteHarness({
+      aiPreferences: { source: "personal", apiKey: "student-key", provider, model, models: [model] },
+      fetchImpl: async (url, options) => {
+        calls.push([new URL(url).hostname, options.headers["x-goog-api-key"] || options.headers.Authorization, options.redirect]);
+        return medical
+          ? geminiNotebookResponse(validMedicalTrainingAnalysis(["Fluid balance", "Tissue perfusion"]))
+          : groqNotebookResponse(validCareerTopicAnalysis(["Arrays", "Graphs"]));
+      },
+    });
+    const res = medical ? await harness.analyzeMedical() : await harness.analyze();
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(res.body.providerModel, model);
+    assert.deepEqual(calls, [medical
+      ? ["generativelanguage.googleapis.com", "student-key", "error"]
+      : ["api.groq.com", "Bearer student-key", "error"]]);
+    assert.doesNotMatch(JSON.stringify([res.body, harness.aiQuota.calls]), /student-key/u);
+  }
 });
 
 test("falls back to Groq for career analysis after a Gemini transport failure", async () => {

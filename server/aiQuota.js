@@ -285,6 +285,7 @@ function summarize(events, currentTime, periodStart, resetAt, config) {
 export function createAiQuotaService({
   getDb,
   config: configOverrides,
+  isPersonalRequest = () => false,
   now: nowProvider = () => new Date(),
 } = {}) {
   if (typeof getDb !== "function") {
@@ -483,7 +484,7 @@ export function createAiQuotaService({
       const normalizedAcademicProfileId = requireAcademicProfileId(academicProfileId);
       const normalizedFeature = normalizeFeature(feature, config.costs);
       const normalizedRequestId = normalizeRequestId(requestId);
-      const cost = config.costs[normalizedFeature];
+      const cost = isPersonalRequest(normalizedUserId) ? 0 : config.costs[normalizedFeature];
       const db = await getDb();
       const events = db.collection(AI_USAGE_EVENTS_COLLECTION);
 
@@ -512,7 +513,7 @@ export function createAiQuotaService({
           && existing.reservationExpiresAt instanceof Date
           && existing.reservationExpiresAt.getTime() > at.getTime()
         ) {
-          const activeCost = Number(existing.cost) > 0 ? Number(existing.cost) : cost;
+          const activeCost = existing.cost ?? cost;
           throw quotaError(
             "AI_REQUEST_IN_PROGRESS",
             "An AI request with this Idempotency-Key is already in progress.",
@@ -565,7 +566,7 @@ export function createAiQuotaService({
       const normalizedAcademicProfileId = requireAcademicProfileId(academicProfileId);
       const normalizedFeature = normalizeFeature(feature, config.costs);
       const normalizedRequestId = normalizeRequestId(requestId);
-      const cost = config.costs[normalizedFeature];
+      const cost = isPersonalRequest(normalizedUserId) ? 0 : config.costs[normalizedFeature];
       const db = await getDb();
       const events = db.collection(AI_USAGE_EVENTS_COLLECTION);
 
@@ -850,9 +851,11 @@ export function createAiQuotaService({
           }
           refunded = true;
         }
+        const status = refunded ? "refunded" : event.status;
         return {
-          refunded,
-          status: refunded ? "refunded" : event.status,
+          // A zero-cost reservation is released for retries, not a credit refund.
+          refunded: refunded && event.cost !== 0,
+          status: event.cost === 0 && status === "refunded" ? "released" : status,
           quota: await loadStatus(db, event.userId, at),
         };
       });

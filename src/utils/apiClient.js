@@ -5,12 +5,21 @@ export const HAS_CONFIGURED_API = Boolean(API_BASE);
 export const AUTH_RECOVERY_TIMEOUT_MS = 65000;
 export const ACADEMIC_PROFILE_DELETE_TIMEOUT_MS = 90000;
 export const AI_QUOTA_UPDATED_EVENT = "prepmatrixAiQuotaUpdated";
+export const AI_SETTINGS_CHANGED_EVENT = "prepmatrix-ai-settings-change";
+export const AI_PERSONAL_REQUEST_FAILED_EVENT = "prepmatrix-ai-personal-request-failed";
 export const AI_AUTH_READY_EVENT = "prepmatrixAiAuthReady";
 export const AI_AUTH_CLEARED_EVENT = "prepmatrixAiAuthCleared";
 const AUTH_NOTICE_KEY = "prepmatrix_auth_notice";
 const AI_IDEMPOTENCY_RECOVERY_TTL_MS = 30 * 60 * 1000;
 const pendingAiIdempotencyKeys = new Map();
 let activeAcademicProfileId = "";
+let aiSource = "";
+
+// Only the account's confirmed billing choice is needed on generation requests.
+// Credentials stay on the server and are never copied into this state.
+export function setApiAiSource(source) {
+  aiSource = source === "personal" || source === "app" ? source : "";
+}
 
 function normalizeAcademicProfileId(value) {
   if (typeof value === "string") return value.trim();
@@ -79,6 +88,7 @@ export function clearStoredAuthState() {
   localStorage.removeItem("prepmatrix_auth_token");
   pendingAiIdempotencyKeys.clear();
   activeAcademicProfileId = "";
+  setApiAiSource("");
   dispatchWindowEvent(AI_AUTH_CLEARED_EVENT);
 }
 
@@ -124,6 +134,7 @@ export function extractAiQuotaUpdate(response, path = "") {
   const remaining = numberHeader(response, "X-AI-Credit-Remaining");
   const cost = numberHeader(response, "X-AI-Credit-Cost");
   const resetAt = response.headers.get("X-AI-Credit-Reset-At");
+  const source = response.headers.get("X-AI-Source");
   const hasAiCreditHeaders = limit !== null || remaining !== null || cost !== null || Boolean(resetAt);
 
   // Other modules can expose their own `quota` payloads (for example the
@@ -133,6 +144,7 @@ export function extractAiQuotaUpdate(response, path = "") {
 
   return {
     partial: true,
+    ...(source === "app" || source === "personal" ? { source } : {}),
     ...(limit !== null ? { limit } : {}),
     ...(remaining !== null ? { remaining } : {}),
     ...(resetAt ? { resetAt } : {}),
@@ -163,6 +175,9 @@ async function request(path, options = {}) {
   const token = localStorage.getItem("prepmatrix_auth_token");
   const requestedIdempotencyKey = optionHeaders?.["Idempotency-Key"]
     ?? optionHeaders?.["idempotency-key"];
+  // The UI defaults to PrepMatrix AI until the account's selection is known.
+  // An early request must also check that assumption with the server.
+  const requestedSource = requestedIdempotencyKey && (aiSource || "app");
   const idempotencyFingerprint = requestedIdempotencyKey
     ? await createAiRequestFingerprint(
       path,
@@ -178,6 +193,7 @@ async function request(path, options = {}) {
   };
   if (stableIdempotencyKey) {
     headers["Idempotency-Key"] = stableIdempotencyKey;
+    headers["X-AI-Source"] = requestedSource;
   }
   if (requestedAcademicProfileId && !headers["X-Academic-Profile-Id"] && !headers["x-academic-profile-id"]) {
     headers["X-Academic-Profile-Id"] = requestedAcademicProfileId;
@@ -203,12 +219,22 @@ async function request(path, options = {}) {
       if (controller.signal.aborted) throw error;
       payload = {};
     }
+    const isAiSettings = path === "/api/ai/settings" || path === "/api/ai/settings/verify";
+    const accountChanged = token !== localStorage.getItem("prepmatrix_auth_token");
     if (
-      path === "/api/auth/me"
-      && (wasExplicitlyLoggedOut() || token !== localStorage.getItem("prepmatrix_auth_token"))
+      (path === "/api/auth/me" && (wasExplicitlyLoggedOut() || accountChanged))
+      || ((isAiSettings || path === "/api/ai/quota") && accountChanged)
     ) {
       const error = new Error("Sign-in changed while the session was loading.");
       error.code = "STALE_AUTH_REQUEST";
+      throw error;
+    }
+    if (response.ok && isAiSettings && (
+      !Array.isArray(payload?.models)
+      || (path === "/api/ai/settings" && !["app", "personal"].includes(payload.source))
+    )) {
+      const error = new Error("AI settings could not be confirmed. Please retry.");
+      error.code = "AI_SETTINGS_RESPONSE_INVALID";
       throw error;
     }
     if (
@@ -274,6 +300,17 @@ async function request(path, options = {}) {
       error.status = response.status;
       error.code = payload.code;
       error.details = payload;
+      if (requestedIdempotencyKey) {
+        error.aiSource = response.headers.get("X-AI-Source") || payload.quota?.source || requestedSource;
+        const personalFailure = String(error.code || "").startsWith("AI_PERSONAL_")
+          || (error.aiSource === "personal" && (
+            response.status === 429 || response.status >= 500 || String(error.code || "").startsWith("AI_PROVIDER_")
+          ));
+        if (token && token === currentToken) {
+          if (error.code === "AI_SOURCE_CHANGED") dispatchWindowEvent(AI_SETTINGS_CHANGED_EVENT);
+          else if (personalFailure && aiSource === "personal") dispatchWindowEvent(AI_PERSONAL_REQUEST_FAILED_EVENT);
+        }
+      }
       throw error;
     }
 
@@ -471,7 +508,23 @@ const api = {
     method: "PATCH",
     body: JSON.stringify({ pinned }),
   }),
-  getAiQuota: () => request("/api/ai/quota", { academicProfileId: null }),
+  getAiQuota: () => request("/api/ai/quota", { academicProfileId: null, cache: "no-store" }),
+  getAiSettings: () => request("/api/ai/settings", { cache: "no-store" }),
+  verifyAiKey: ({ provider, apiKey }) => request("/api/ai/settings/verify", {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    body: JSON.stringify({ provider, apiKey }),
+  }),
+  saveAiSettings: ({ source, provider, model, apiKey, revision }) => request("/api/ai/settings", {
+    method: "PUT",
+    cache: "no-store",
+    redirect: "error",
+    body: JSON.stringify({ source, provider, model, revision, ...(source === "personal" && apiKey ? { apiKey } : {}) }),
+  }),
+  removeAiKey: revision => request("/api/ai/settings", {
+    method: "DELETE", cache: "no-store", redirect: "error", body: JSON.stringify({ revision }),
+  }),
   get: (path, options = {}) => request(path, options),
   post: (path, body, options = {}) => request(path, { ...options, method: "POST", body: JSON.stringify(body) }),
   put: (path, body, options = {}) => request(path, { ...options, method: "PUT", body: JSON.stringify(body) }),

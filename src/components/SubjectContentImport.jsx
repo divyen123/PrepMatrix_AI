@@ -9,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import api from "../utils/apiClient.js";
+import { getAiRequestErrorMessage, useAiQuota } from "../utils/aiQuota.js";
 import {
   parseSubjectContentFile,
   parseSubjectContentText,
@@ -44,6 +45,7 @@ function SubjectContentImport({
   const singular = isChapters ? "chapter" : "topic";
   const methodDetails = METHODS[method] || METHODS.bulk;
   const inputId = useId();
+  const { isPersonal } = useAiQuota();
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const chooseFileRef = useRef(null);
@@ -163,7 +165,8 @@ function SubjectContentImport({
       acceptParsedContent(result);
     } catch (readError) {
       if (sequence !== readSequenceRef.current || controller.signal.aborted) return;
-      setError(readError?.message || "Could not read this file. Please try another file.");
+      const fallback = "Could not read this file. Please try another file.";
+      setError(method === "syllabus" ? getAiRequestErrorMessage(readError, fallback) : readError?.message || fallback);
     } finally {
       if (sequence === readSequenceRef.current) {
         requestRef.current = null;
@@ -244,7 +247,7 @@ function SubjectContentImport({
         </div>
       )}
 
-      {method === "syllabus" && <p className="subject-import-hint">Scanned or unstructured syllabuses may use AI credits.</p>}
+      {method === "syllabus" && <p className="subject-import-hint">Scanned or unstructured syllabuses may use {isPersonal ? "your API key" : "AI credits"}.</p>}
 
       {isReading && (
         <div className="subject-import-loading" role="status">

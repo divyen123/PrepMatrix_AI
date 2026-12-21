@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { completionUrl, EXAM_FALLBACK_MODEL } from "./aiProviders.js";
 import { ObjectId } from "mongodb";
 import { EXAM_ELIGIBILITY_THRESHOLD, getPlannerMetrics } from "../src/utils/plannerMetrics.js";
 import {
@@ -517,20 +518,22 @@ function aiOutputInvalidError() {
   return error;
 }
 
-function groqRequestError(result) {
+function groqRequestError(result, personal) {
   const providerStatus = Number(result?.response?.status || 0);
-  const sourceMessage = cleanText(result?.payload?.error?.message, "AI generation request failed.");
   const outputInvalid = providerStatus === 400 && isGroqJsonGenerationFailure(result?.payload);
-  let message = sourceMessage;
+  let message = personal
+    ? "Your API provider could not complete this request. Check your key and model in Settings."
+    : "The AI provider is temporarily unavailable. Please try again shortly.";
   if (providerStatus === 429) {
     message = "The AI service is temporarily rate-limited. PrepMatrix waited and retried, but the limit is still active. Please try again shortly.";
   } else if (outputInvalid) {
     message = AI_OUTPUT_INVALID_MESSAGE;
   }
   const error = new Error(message);
-  error.status = outputInvalid ? 502 : providerStatus;
+  error.status = outputInvalid ? 502 : providerStatus === 429 ? 429 : 503;
   error.providerStatus = providerStatus;
-  error.code = outputInvalid ? AI_OUTPUT_INVALID_CODE : cleanText(result?.payload?.error?.code);
+  error.code = outputInvalid ? AI_OUTPUT_INVALID_CODE
+    : providerStatus === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UNAVAILABLE";
   error.retryable = outputInvalid || GROQ_RETRYABLE_STATUSES.has(providerStatus);
   return error;
 }
@@ -558,8 +561,9 @@ export async function requestGroqJson(config, model, {
     if (remainingMs <= 0) {
       throw new DOMException("The AI generation deadline was reached.", "TimeoutError");
     }
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch(completionUrl(config), {
       method: "POST",
+      redirect: "error",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(Math.max(1, Math.min(PROVIDER_TIMEOUT_MS, remainingMs))),
       body: JSON.stringify({
@@ -576,7 +580,7 @@ export async function requestGroqJson(config, model, {
   let useJsonMode = true;
   let retriedInvalidOutput = false;
   let lastError = null;
-  const fallbackModel = "openai/gpt-oss-20b";
+  const fallbackModel = config.fallbackModel || (config.personal || config.provider === "gemini" ? model : EXAM_FALLBACK_MODEL);
   for (let attempt = 0; attempt < 4; attempt += 1) {
     let result;
     try {
@@ -594,8 +598,8 @@ export async function requestGroqJson(config, model, {
       }
     } catch (error) {
       const delay = Math.min(12000, 1500 * (2 ** attempt));
-      if (Date.now() + delay >= actionDeadline) throw error;
-      if (attempt === 3) {
+      if (!config.personal && Date.now() + delay >= actionDeadline) throw error;
+      if (attempt === 3 || Date.now() + delay >= actionDeadline) {
         const networkError = new Error("The AI service could not be reached after several attempts. Please try again shortly.");
         networkError.status = 503;
         networkError.retryable = true;
@@ -617,7 +621,7 @@ export async function requestGroqJson(config, model, {
         continue;
       }
     }
-    lastError = groqRequestError(result);
+    lastError = groqRequestError(result, config.personal);
     if (!lastError.retryable || attempt === 3) throw lastError;
     const retryDelay = groqRetryDelay(result.response, attempt);
     if (Date.now() + retryDelay >= actionDeadline) throw lastError;
@@ -1117,7 +1121,7 @@ export default function registerExamRoutes(app, dependencies) {
         }
         return res.status(201).json(lookupResult.replayPayload);
       }
-      const config = getGroqConfigStatus();
+      const config = getGroqConfigStatus(req);
       if (!config.available) {
         return res.status(503).json({
           code: "AI_PROVIDER_UNAVAILABLE",
@@ -1155,7 +1159,7 @@ export default function registerExamRoutes(app, dependencies) {
         return res.status(201).json(quotaResult.replayPayload);
       }
       reservation = quotaResult;
-      const questions = await generateExamQuestions(config, groqModel, context);
+      const questions = await generateExamQuestions(config, config.model || groqModel, context);
       await assertProfileWritable(db, req);
       const now = new Date();
       const exam = {
@@ -1530,7 +1534,7 @@ export default function registerExamRoutes(app, dependencies) {
         return res.status(201).json(payload);
       }
 
-      const config = getGroqConfigStatus();
+      const config = getGroqConfigStatus(req);
       if (!config.available) {
         return res.status(503).json({
           code: "AI_PROVIDER_UNAVAILABLE",
@@ -1581,7 +1585,7 @@ export default function registerExamRoutes(app, dependencies) {
       const sections = [];
       const existingQuestions = [];
       for (let index = 0; index < distribution.length; index += 1) {
-        const section = await generatePaperSection(config, groqModel, context, distribution[index], index, existingQuestions);
+        const section = await generatePaperSection(config, config.model || groqModel, context, distribution[index], index, existingQuestions);
         sections.push(section);
         existingQuestions.push(...section.questions.map((question) => question.question));
       }

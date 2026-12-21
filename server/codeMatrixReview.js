@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { completionUrl, supportsCodeReview } from './aiProviders.js';
 import { CODE_REVIEW_LANGUAGES, CODE_REVIEW_LIMITS, isCodeReviewable, normalizeCodeReviewError } from '../src/utils/codeMatrixReview.js';
 
 export class CodeReviewError extends Error {
@@ -78,10 +79,16 @@ export function validateCodeReview(value, input) {
   return review;
 }
 
-export function createCodeReviewProvider({ env = process.env, fetchImpl = fetch } = {}) {
-  const key = String(env.CODEMATRIX_AI_API_KEY || '').trim();
-  const model = String(env.CODEMATRIX_AI_MODEL || 'openai/gpt-oss-20b').trim();
-  const configured = Boolean(key && !/your_.*key|placeholder/i.test(key));
+export function createCodeReviewProvider({ env = process.env, fetchImpl = fetch, preferences } = {}) {
+  const personal = preferences?.source === 'personal';
+  const provider = personal ? preferences.provider : 'groq';
+  const key = String(personal ? preferences.apiKey || '' : env.CODEMATRIX_AI_API_KEY || '').trim();
+  const defaultModel = String(env.CODEMATRIX_AI_MODEL || 'openai/gpt-oss-20b').trim();
+  const preferred = provider === preferences?.provider ? preferences.model : '';
+  const model = personal
+    ? [preferred, defaultModel, ...preferences.models].find(id => preferences.models.includes(id) && supportsCodeReview(provider, id))
+    : supportsCodeReview(provider, preferred) ? preferred : defaultModel;
+  const configured = Boolean(model && key && !/your_.*key|placeholder/i.test(key));
   return {
     configured,
     async review(input) {
@@ -95,11 +102,11 @@ export function createCodeReviewProvider({ env = process.env, fetchImpl = fetch 
         let payload;
         try {
           signal.throwIfAborted();
-          response = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
+          response = await fetchImpl(completionUrl({ provider }), {
             method: 'POST', redirect: 'error', signal,
             headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              model, temperature: 0.2, max_completion_tokens: 2200, ...reasoningOptions,
+              model, temperature: 0.2, ...(provider === 'gemini' ? { max_tokens: 2200 } : { max_completion_tokens: 2200 }), ...reasoningOptions,
               response_format: { type: 'json_schema', json_schema: { name: 'code_review', strict: true, schema: CODE_REVIEW_SCHEMA } },
               messages: [{ role: 'system', content: attempt ? `${CODE_REVIEW_SYSTEM_PROMPT}\n${CODE_REVIEW_RETRY_GUIDANCE}` : CODE_REVIEW_SYSTEM_PROMPT }, { role: 'user', content: JSON.stringify(input) }],
             }),
