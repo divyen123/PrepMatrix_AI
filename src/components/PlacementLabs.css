@@ -273,7 +273,8 @@ body .placement-labs .pl-diagram .pl-btn[aria-pressed=true] { outline: 2px solid
   .pl-explain { border-bottom: 1px solid var(--pl-border); }
 }
 @media (max-width: 420px) {
-  body .placement-labs .pl-header nav .pl-btn { font-size: .76rem; }
+  .pl-header nav { gap: 1px; }
+  body .placement-labs .pl-header nav .pl-btn { font-size: clamp(.65rem, 3.15vw, .76rem); padding-inline: 2px !important; }
   body .placement-labs .pl-operations input { width: 53px !important; }
   body .placement-labs .pl-transport select { width: 64px !important; }
   body .placement-labs .pl-transport .pl-btn { padding-inline: 6px !important; }

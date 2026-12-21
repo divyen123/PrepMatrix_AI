@@ -1,12 +1,14 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Box, ChartNoAxesColumn, Check, ChevronLeft, ChevronRight, Code2, Copy, Crosshair, Info,
-  Layers3, Link2, ListStart, Maximize2, Minimize2, MousePointer2, Pause, Play, RotateCcw, Shuffle, X,
+  Box, ChartNoAxesColumn, Check, Code2, Copy, Crosshair, Info,
+  Layers3, Link2, ListStart, Maximize2, Minimize2, MousePointer2, Network, Shuffle, X,
 } from "lucide-react";
 import { buildTrace, LABS } from "../utils/placementLab.js";
 import { dataIssue, inspectPart, trackPart } from "../utils/placementInspector.js";
 import { stateAt } from "./placementLabModel.js";
+import LabTransport from "./LabTransport";
 
+const NetworkLab = lazy(() => import("./NetworkLab"));
 const Scene = lazy(() => import("./PlacementLabScene"));
 const icons = { stack: Layers3, queue: ListStart, linked: Link2, sorting: ChartNoAxesColumn };
 const descriptions = { stack: "Last in, first out", queue: "First in, first out", linked: "One link per node", sorting: "Ascending order" };
@@ -147,6 +149,9 @@ function OperationControls({ labId, session, change, issue }) {
 }
 
 export default function PlacementLabs({ onClose }) {
+  const shell = useRef(null);
+  const [networks, setNetworks] = useState(false);
+  const [networkSession, setNetworkSession] = useState({ id: "routed", message: "Hello", step: 0 });
   const [labId, setLabId] = useState("stack");
   const [sessions, setSessions] = useState(() => ({ stack: initialSession("stack") }));
   const [playing, setPlaying] = useState(false);
@@ -168,8 +173,11 @@ export default function PlacementLabs({ onClose }) {
     setSessions(current => ({ ...current, [labId]: next }));
   }
   function switchLab(id) {
-    if (labId === id) return;
+    if ((networks ? "networks" : labId) === id) return;
+    shell.current.scrollTop = 0;
     setPlaying(false);
+    setNetworks(id === "networks");
+    if (id === "networks") return;
     setSessions(current => current[id] ? current : { ...current, [id]: initialSession(id) });
     setLabId(id);
     setResetKey(key => key + 1);
@@ -209,15 +217,18 @@ export default function PlacementLabs({ onClose }) {
   }, [labId, playing, speed, step, last]);
 
   return (
-    <div className="pl-shell" data-expanded={expanded || undefined}>
+    <div ref={shell} className="pl-shell" data-expanded={expanded || undefined}>
       <header className="pl-header">
         <h2><Box size={22} /> Interactive labs</h2>
         <nav aria-label="Choose a lab">
           {Object.entries(LABS).map(([id, info]) => {
             const Icon = icons[id];
-            return <button type="button" key={id} className="pl-btn" aria-pressed={labId === id}
+            return <button type="button" key={id} className="pl-btn" aria-pressed={!networks && labId === id}
               onClick={() => switchLab(id)}><Icon size={16} />{info.title}</button>;
           })}
+          <button type="button" className="pl-btn" aria-pressed={networks} onClick={() => switchLab("networks")}>
+            <Network size={16}/>Networks
+          </button>
         </nav>
         <div>
           <button type="button" className="pl-btn pl-quiet pl-expand" onClick={() => setExpanded(!expanded)}
@@ -229,6 +240,11 @@ export default function PlacementLabs({ onClose }) {
           </button>
         </div>
       </header>
+      {networks ? (
+        <Suspense fallback={<div className="pl-loading">Preparing the network…</div>}>
+          <NetworkLab session={networkSession} setSession={setNetworkSession} speed={speed} setSpeed={setSpeed}/>
+        </Suspense>
+      ) : (
       <div className="pl-content">
         <section className="pl-workbench" aria-label={lab.title + " simulation"}>
           <div className="pl-model">
@@ -255,25 +271,8 @@ export default function PlacementLabs({ onClose }) {
             </div>
           </div>
           <OperationControls labId={labId} session={session} change={change} issue={issue}/>
-          <div className="pl-transport">
-            <button type="button" className="pl-btn pl-run" onClick={play} disabled={!!issue}>
-              {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-              {playing ? "Pause" : ended ? (repeat ? "Run again" : "Replay") : step ? "Resume" : "Play"}
-            </button>
-            <button type="button" className="pl-btn" aria-label="Previous step" title="Previous step"
-              onClick={() => seek(step - 1)} disabled={!step || !!issue}><ChevronLeft size={18} /></button>
-            <button type="button" className="pl-btn" aria-label="Next step" title="Next step"
-              onClick={() => seek(step + 1)} disabled={ended || !!issue}><ChevronRight size={18} /></button>
-            <input aria-label="Go to step" type="range" min={0} max={last} value={step}
-              aria-valuetext={`Step ${step + 1} of ${last + 1}`} disabled={!!issue}
-              onChange={event => seek(Number(event.target.value))} />
-            <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))}>
-              {[0.5, 1, 1.5, 2, 3].map(s => <option key={s} value={s}>{s}×</option>)}
-            </select>
-            <button type="button" className="pl-btn pl-quiet" aria-label="Reset lab" title="Reset lab" onClick={reset}>
-              <RotateCcw size={17}/>
-            </button>
-          </div>
+          <LabTransport step={step} last={last} playing={playing} speed={speed} setSpeed={setSpeed}
+            play={play} seek={seek} reset={reset} disabled={!!issue} repeat={repeat} />
         </section>
         <aside className="pl-inspector" aria-label="Step by step">
           <div className="pl-explain" aria-live="polite">
@@ -290,6 +289,7 @@ export default function PlacementLabs({ onClose }) {
           </section>
         </aside>
       </div>
+      )}
     </div>
   );
 }
