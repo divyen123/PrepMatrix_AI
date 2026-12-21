@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { createNetworkDevice } from "./networkDevices.js";
+import { addNetworkDisplay, createNetworkDevice } from "./networkDevices.js";
 
 const active = 0x47efcf, gold = 0xffbe52;
 const colors = { pc: 0x69baff, switch: 0x49dace, router: 0x978cff };
@@ -26,16 +26,21 @@ function bridge(parent, a, b, radius, material) {
 function envelope() {
   const group = new THREE.Group();
   const ink = unlit(0x673617);
-  mesh(group, new RoundedBoxGeometry(.65, .455, .17, 3, .065),
+  const body = mesh(group, new RoundedBoxGeometry(.65, .455, .17, 3, .065),
     new THREE.MeshStandardMaterial({ color: gold, emissive: 0xb5610c, emissiveIntensity: .6 }));
   for (const side of [-1, 1]) {
     bridge(group, point(0, -.045, .09), point(side * .268, .151, .09), .021, ink);
     bridge(group, point(side * .095, .024, .09), point(side * .252, -.14, .09), .014, ink);
   }
-  mesh(group, new THREE.SphereGeometry(.43, 22, 14), new THREE.MeshBasicMaterial({
+  const halo = mesh(group, new THREE.SphereGeometry(.43, 22, 14), new THREE.MeshBasicMaterial({
     color: gold, transparent: true, opacity: .12, depthWrite: false,
   }));
   group.userData.id = "packet";
+  group.userData.setColor = color => {
+    body.material.color.set(color);
+    body.material.emissive.set(color).multiplyScalar(.5);
+    halo.material.color.set(color);
+  };
   return group;
 }
 
@@ -53,7 +58,8 @@ function station(button) {
   ring.rotation.x = -Math.PI / 2;
   const model = createNetworkDevice(kind, tint);
   group.add(model);
-  return { group, model, ring, rim, button, device, kind, tint };
+  const display = kind === "pc" ? addNetworkDisplay(model) : null;
+  return { group, model, ring, rim, button, device, kind, tint, display };
 }
 
 function wire(index) {
@@ -63,7 +69,13 @@ function wire(index) {
   const sleeve = mesh(group, new THREE.CylinderGeometry(.12, .12, 1, 12),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: .13, depthWrite: false }));
   const arrow = mesh(group, new THREE.ConeGeometry(.132, .30, 16), unlit(0xa7c8ea));
-  return { group, line, sleeve, arrow };
+  const pulse = mesh(group, new THREE.CylinderGeometry(.083, .083, .53, 12), unlit(0xe0fffb));
+  for (const side of [-1, 1]) {
+    const plug = mesh(group, new THREE.CylinderGeometry(.107, .107, .26, 10),
+      new THREE.MeshStandardMaterial({ color: 0xb2c5d8, metalness: .65, roughness: .36 }));
+    plug.userData.side = side;
+  }
+  return { group, line, sleeve, arrow, pulse };
 }
 
 // Horizontal position is time. One column is one clock interval, and
@@ -164,6 +176,7 @@ export function createNetworkScene(host, inspect, unavailable) {
   const events = new AbortController();
   const { signal } = events;
   let width, height, baseSpan, start, hover, selected, from = 0, to = 0, t = 0;
+  let received = false;
   let request = 0;
 
   function labelOffset(kind) {
@@ -206,6 +219,8 @@ export function createNetworkScene(host, inspect, unavailable) {
 
   function render() {
     request = 0;
+    host.dataset.moved = String(Math.abs(controls.getAzimuthalAngle()) > .25 ||
+      Math.abs(controls.getPolarAngle() - .9) > .17 || camera.zoom > 1.14 || controls.target.distanceTo(center) > .25);
     packet.quaternion.copy(camera.quaternion);
     renderer.render(scene, camera);
     chart?.project(camera, width, height);
@@ -232,13 +247,15 @@ export function createNetworkScene(host, inspect, unavailable) {
     // The same path works in reverse for the SYN-ACK.
     const a = stations[from], b = stations[to];
     const ease = THREE.MathUtils.smoothstep(t, .05, .95);
-    const altitude = kind => kind === "pc" ? 1.77 : kind === "router" ? .99 : .93;
+    const altitude = kind => kind === "pc" ? 1.82 : kind === "router" ? .99 : .93;
     packet.position.lerpVectors(a.group.position, b.group.position, ease);
     packet.position.y = THREE.MathUtils.lerp(altitude(a.kind), altitude(b.kind), ease);
     if (from === to) {
       packet.position.y += .085 * Math.sin(t * Math.PI * 2);
     } else {
-      packet.position.y -= .54 * Math.sin(ease * Math.PI);
+      packet.position.y -= .75 * Math.sin(ease * Math.PI);
+      const { pulse, line } = links[Math.min(from, to)];
+      pulse.position.y = (ease - .5) * Math.sign(to - from) * line.scale.y;
     }
     draw();
   }
@@ -247,20 +264,22 @@ export function createNetworkScene(host, inspect, unavailable) {
     const lit = key => key === selected || key === hover;
     stations.forEach(({ device, ring, rim, model, tint }, index) => {
       const onPath = index === to || index === from;
-      ring.visible = onPath || lit(device);
+      ring.visible = onPath || lit(device) || (received && device === "b");
       ring.material.color.set(lit(device) ? gold : active);
       rim.material.color.set(lit(device) ? gold : onPath ? active : tint);
       model.position.y = lit(device) ? .07 : 0;
     });
-    links.forEach(({ group, line, sleeve, arrow }, i) => {
+    links.forEach(({ group, line, sleeve, arrow, pulse }, i) => {
       const live = from !== to && i === Math.min(from, to);
-      const color = lit(group.userData.id) ? gold : live ? active : 0x6184ad;
+      const crossed = from < to ? i < from : from > to ? i >= from : false;
+      const color = lit(group.userData.id) ? gold : live ? active : crossed ? 0x258f91 : 0x6184ad;
       line.material.color.set(color);
       sleeve.material.color.set(color);
       sleeve.material.opacity = live || lit(group.userData.id) ? .29 : .13;
       arrow.material.color.set(live ? 0xcffff8 : 0x8fb2da);
       arrow.rotation.x = to < from ? Math.PI : 0;
       arrow.visible = live;
+      pulse.visible = live && !chart;
     });
     packet.scale.setScalar((lit("packet") ? 1.24 : 1) * (width < 510 ? 1.18 : 1));
     draw();
@@ -299,6 +318,13 @@ export function createNetworkScene(host, inspect, unavailable) {
       group.quaternion.setFromUnitVectors(up, p.subVectors(b, a).normalize());
       const length = a.distanceTo(b);
       line.scale.y = sleeve.scale.y = length;
+      for (const plug of group.children) {
+        const side = plug.userData.side;
+        if (side) {
+          const end = stations[i + (side > 0 ? 1 : 0)];
+          plug.position.y = side * (length / 2 - (end.kind === "router" ? .94 : 1.16));
+        }
+      }
       arrow.position.y = 0;
     });
     baseSpan = Math.max((chart ? 10.8 : 2 * x + 3) / ratio, (local ? 1.08 : 1.22) * h + 2.96);
@@ -353,10 +379,28 @@ export function createNetworkScene(host, inspect, unavailable) {
 
   return {
     select(key) { selected = key; highlight(); },
-    route(source, destination, signalData) {
-      chart?.update(signalData);
-      from = stations.findIndex(s => s.device === source);
-      to = stations.findIndex(s => s.device === destination);
+    route(frame, message) {
+      chart?.update(frame.signal);
+      from = stations.findIndex(s => s.device === frame.from);
+      to = stations.findIndex(s => s.device === frame.to);
+      const reverse = frame.phase === 1 || frame.phase === 4;
+      const control = frame.phase < 3;
+      const done = frame.signal?.index === 9;
+      received = frame.received != null || (done && frame.signal.valid);
+      packet.userData.setColor(reverse ? 0x93c8ff : received ? active : gold);
+      packet.visible = !(received && from === to);
+      const displayA = stations[0].display;
+      const displayB = stations.at(-1).display;
+      if (chart) {
+        displayA("PC A", String(frame.signal.value));
+        displayB("PC B", done ? frame.signal.valid ? "✓ " + frame.signal.value : "Error" : "…", received);
+      } else {
+        const confirmed = reverse && received && from === to;
+        const statusA = frame.connected ? "Ready" : frame.phase === 1 ? "Waiting" : frame.packet?.flags;
+        displayA("PC A", confirmed ? "✓ ACK" : control ? statusA : (message || "—"), confirmed);
+        displayB(received ? "✓ Received" : "PC B", received ? (frame.received || "—") :
+          frame.connected || frame.phase === 3 ? "Ready" : frame.phase === 1 ? "SYN-ACK" : "…", received);
+      }
       highlight();
       sample(0);
     },
@@ -372,6 +416,7 @@ export function createNetworkScene(host, inspect, unavailable) {
         if (!item.isMesh) return;
         assets.add(item.geometry);
         assets.add(item.material);
+        if (item.material.map) assets.add(item.material.map);
       });
       for (const asset of assets) asset.dispose();
       canvas.remove();

@@ -19,7 +19,7 @@ export const motionGuide = {
     pins: [["Airway", 0,154,-12], ["Mucus layer", 7,131,-16], ["Cilia", 8,163,-12]],
   },
   lungs: {
-    colors: [[air, "Fresh air / O₂"], [warm, "CO₂"]],
+    colors: [[air, "Air in / O₂"], [warm, "Air out / CO₂"]],
     pins: [["Diaphragm", -70,-62,-31], ["Gas exchange", 80,30,-4], ["Air out", 0,160,-16]],
   },
   esophagus: {

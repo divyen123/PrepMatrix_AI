@@ -13,6 +13,53 @@
   animation: code-matrix-window-layer-out 390ms ease-in both;
 }
 
+dialog.code-matrix-window-layer {
+  zoom: var(--app-ui-scale-inverse, 1);
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+dialog.code-matrix-window-layer::backdrop { background: #03091760; }
+dialog.code-matrix-window-layer .code-matrix-window {
+  transition: box-shadow .2s ease;
+  container-type: inline-size;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+}
+body button.cmx-window-resize {
+  cursor: nwse-resize;
+  touch-action: none;
+  position: absolute !important;
+  right: 1px;
+  bottom: 1px;
+  z-index: 4;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 0 12px !important;
+  background: linear-gradient(135deg, transparent 46%, #7995ac 47% 51%, transparent 52% 60%, #7995ac 61% 65%, transparent 66%) !important;
+  box-shadow: none !important;
+}
+.cmx-lab-label { font-size: .8rem; font-weight: 600; }
+@container (max-width: 810px) {
+  .cmx-lab-label { display: none; }
+}
+@media (max-width: 700px) {
+  .cmx-window-resize { display: none; }
+  dialog.code-matrix-window-layer .code-matrix-window { width: auto !important; height: auto !important; }
+}
+
 .code-matrix-window {
   --cmx-window-surface: #0b1118;
   --cmx-window-header-surface: #141d26;

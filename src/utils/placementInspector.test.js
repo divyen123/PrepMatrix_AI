@@ -28,6 +28,14 @@ test("list pointers and Python expressions reflect insertions, the tail and None
   assert.equal(inspectPart("linked", { values: [] }, "null").code, "head is None");
 });
 
+test("the cursor explains the active node and the stop condition independently of head", () => {
+  const { frames } = buildTrace("linked", [5, 7], "traverse");
+  const second = frames.find(frame => frame.cursor === 1);
+  assert.equal(inspectPart("linked", second, "current").code, "current.value  # 7");
+  assert.equal(inspectPart("linked", second, "head").code, "head.value  # 5");
+  assert.equal(inspectPart("linked", frames.at(-1), "current").code, "current is None");
+});
+
 test("the selected bar follows its original identity across comparisons, swaps and rewinding", () => {
   const { frames } = buildTrace("sorting", [7, 7, 1], "bubble");
   const comparison = frames.find(frame => frame.comparing);

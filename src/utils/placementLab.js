@@ -46,7 +46,7 @@ const indices = count => Array.from({ length: count }, (_, i) => i);
 
 // Each named instruction maps to a one-based line of the Python example.
 // Snapshot both values and identities so equal elements can move independently.
-function recorder(values, instructions) {
+function recorder(values, instructions, operation) {
   const cells = values.map((value, i) => ({ value, id: String(i) }));
   const trace = { code: Object.values(instructions), frames: [] };
   const lines = Object.keys(instructions);
@@ -56,7 +56,7 @@ function recorder(values, instructions) {
     trace.frames.push({
       values: cells.map(cell => cell.value),
       ids: cells.map(cell => cell.id),
-      line, title, description, active, ...extra,
+      line, title, description, active, stage: key, operation, ...extra,
     });
   }
   return { cells, step, trace };
@@ -80,11 +80,20 @@ function linearTrace(lab, values, operation, value) {
       : removing ? `item = ${stack ? "stack.pop()" : "queue.popleft()"}`
         : `item = ${stack ? "stack[-1]" : "queue[0]"}`,
     output: adding ? `print(${stack ? "stack" : "list(queue)"})` : "print(item)",
-  });
+  }, operation);
 
-  step("init", stack ? "Last in, first out" : "First in, first out", stack
-    ? "The last item in the list is the top. Push and pop both work at this end."
-    : "The oldest item is at the front. A deque lets us add at the rear and remove from the front.", focus);
+  const reading = !adding && !removing;
+  if (reading) {
+    step("init", stack ? "What does peek do?" : "What is the front?", stack
+      ? "Imagine checking which action Undo would reverse. Peek reads the newest item at the top and leaves it there."
+      : "Imagine a printer showing the next job. Front reads the oldest waiting item and keeps its place in line.",
+      focus, { duration: 4900 });
+  } else {
+    step("init", stack ? "Last in, first out" : "First in, first out", stack
+      ? "Think of a stack of plates. Push places a plate on top. Pop lifts the top plate off first."
+      : "Think of a checkout line. Enqueue adds a new arrival at the rear. Dequeue serves the person at the front.",
+      focus, { duration: 4400 });
+  }
   if (adding) {
     step("check", "Check capacity", `${cells.length} of ${capacity} places are occupied. Adding ${value} needs one free place.`);
     if (cells.length >= capacity) {
@@ -102,7 +111,7 @@ function linearTrace(lab, values, operation, value) {
       [last], { result: arrayLiteral(cells.map(cell => cell.value)) });
   } else {
     step("check", "Check for an item", cells.length
-      ? `The ${lab} contains ${cells.length} ${cells.length === 1 ? "item" : "items"}, so the ${end} is available.`
+      ? `The ${lab} contains ${cells.length} ${cells.length === 1 ? "item" : "items"}. The ${end} is at index ${at}.`
       : `There is no item at the ${end}.`, current);
     if (!cells.length) {
       step("error", "Underflow", `The ${lab} is empty. ${stack ? "Push" : "Enqueue"} a value before trying again.`, [], { result: "Empty" });
@@ -113,8 +122,11 @@ function linearTrace(lab, values, operation, value) {
     const next = cells.length ? [stack ? cells.length - 1 : 0] : [];
     step("change", `${removing ? "Remove" : "Read"} the ${end}`, removing
       ? `Remove ${result} from the ${end} and store it in item.`
-      : `Read ${result} at index ${stack ? "-1" : "0"} without changing the ${lab}.`, removing ? [] : current);
-    step("output", `Print ${result}`, !removing ? `The ${end} is still ${result}. The order has not changed.`
+      : stack
+        ? `Copy the last value, ${result}, into item. Watch the original block stay on top.`
+        : `Index 0 selects the first item. Read ${result} into item. Nobody in the queue moves forward.`,
+      removing ? [] : current, reading ? { readIndex: at, duration: 4000 } : {});
+    step("output", `Print ${result}`, !removing ? `The ${end} is still ${result}. Read it again to get the same value, or choose ${stack ? "Pop" : "Dequeue"} to remove it.`
       : cells.length ? `${cells[next[0]].value} is now at the ${end}.` : `The ${lab} is now empty.`,
       next, { result });
   }
@@ -161,23 +173,30 @@ function linkedTrace(values, operation, value, index) {
       update: insert ? "size += 1" : "size -= 1",
       output: "print(node.value)",
     }),
-  });
+  }, operation);
   const first = values.length ? [0] : [];
-  step("init", "Start at the head", "Each node stores a value and a next link. Building from the last value back to the first preserves the order shown.", first);
   if (traverse) {
-    step("start", "Set the cursor", first.length ? `The head points to ${values[0]}. Start there.` : "There is no head node. The cursor is None.", first);
+    step("init", "What is traversal?", "Traversal means visiting nodes one at a time in link order. Like playing a playlist, start at the first item and follow each next link.", first,
+      { duration: 4900, visited: 0 });
+    step("start", "Begin at the head", first.length
+      ? `The head points to ${values[0]}. A second pointer, current, starts here and will move while head stays fixed.`
+      : "There is no head node. The cursor is None.", first, { cursor: 0, visited: 0, duration: 3900 });
     values.forEach((item, i) => {
       const result = values.slice(0, i + 1).join(" → ");
-      step("check", "Check the cursor", "The cursor points to a node, so the loop continues.", [i], { result: values.slice(0, i).join(" → ") || undefined });
-      step("visit", `Visit ${item}`, `Read the value at index ${i}. The links stay in place.`, [i], { result });
+      step("check", "Is there a node here?", `Yes. Current points to node ${i + 1}, so the loop continues.`, [i],
+        { cursor: i, visited: i, result: values.slice(0, i).join(" → ") || undefined, duration: 1900 });
+      step("visit", `Visit ${item}`, `Print ${item}. This is visit ${i + 1} of ${values.length}. The node and its link stay in place.`, [i],
+        { cursor: i, readIndex: i, visited: i + 1, result });
       step("advance", "Follow next", i + 1 < values.length
-        ? `Move from index ${i} to index ${i + 1}.` : "The last node points to None, the end of the list.",
-        i + 1 < values.length ? [i + 1] : [], { links: [i], result });
+        ? `Follow the arrow from ${item} to ${values[i + 1]}. Current now points to node ${i + 2}.` : "The last next link takes current to None. There is no node to read there.",
+        i + 1 < values.length ? [i + 1] : [], { cursor: i + 1, visited: i + 1, links: [i], result });
     });
-    step("check", "Stop at None", "No node remains to visit. Each node was read once.", [], { result: values.join(" → ") || "Empty" });
+    step("check", "Stop at None", values.length ? "The loop ends. Each node was read once. The head still points to the beginning." : "The loop never starts because the list is empty.",
+      [], { cursor: values.length, visited: values.length, result: values.join(" → ") || "Empty" });
     return trace;
   }
 
+  step("init", "Start at the head", "Each node stores a value and a next link. Follow the arrows from head until you reach None.", first);
   const max = values.length - (insert ? 0 : 1);
   step("position", `Target index ${index}`, "Count from zero. A linked list reaches a position by following next links.");
   step("check", "Check the index", max < 0 ? "The list is empty, so there is no node to remove."

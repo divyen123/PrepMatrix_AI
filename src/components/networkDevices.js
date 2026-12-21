@@ -8,6 +8,47 @@ const box = (w, h, d, radius) => radius
   : new THREE.BoxGeometry(w, h, d);
 const face = points => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
 
+// A real texture on the tilted monitor, readable even when the student
+// zooms all the way in. Redraw only on a change of content or delivery.
+export function addNetworkDisplay(device) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 288;
+  const ctx = canvas.getContext("2d");
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.456, .816)
+    .translate(0, .023, .083).rotateX(-.2).translate(0, .825, -.22),
+  new THREE.MeshBasicMaterial({ map }));
+  device.add(panel);
+  let previous = "";
+  return (title, message, done = false) => {
+    const key = JSON.stringify([title, message, done]);
+    if (previous === key) return;
+    previous = key;
+    const gradient = ctx.createLinearGradient(0, 0, 390, 288);
+    gradient.addColorStop(0, done ? "#16aa76" : "#396dca");
+    gradient.addColorStop(1, done ? "#075e50" : "#102657");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#07183270";
+    ctx.fillRect(0, 0, 512, 58);
+    for (const x of [28, 52, 76]) {
+      ctx.fillStyle = x === 28 ? "#69ffd4" : "#bddeff";
+      ctx.beginPath();
+      ctx.arc(x, 29, 7, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 32px system-ui";
+    ctx.fillText(title, 261, 40, 305);
+    ctx.font = "bold 94px system-ui";
+    ctx.fillText(message, 256, 202, 448);
+    map.needsUpdate = true;
+  };
+}
+
 // Local screen coordinates keep the artwork flush with the tilted glass.
 function computer(add, accent) {
   add(box(.76, .066, .39, .03).translate(0, .033, -.225), silver);

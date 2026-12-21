@@ -6,7 +6,7 @@ import "./PlacementLabs.css";
 
 const PlacementLabs = lazy(() => import("./PlacementLabs"));
 
-function LabsDialog({ onClose }) {
+function LabsDialog({ onClose, academicProfileDataId }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -24,13 +24,13 @@ function LabsDialog({ onClose }) {
       <Suspense fallback={<div className="pl-loading" role="status">Opening interactive labs…
         <button type="button" aria-label="Close labs" onClick={onClose}><X size={18} /></button>
       </div>}>
-        <PlacementLabs onClose={onClose} />
+        <PlacementLabs onClose={onClose} academicProfileDataId={academicProfileDataId} />
       </Suspense>
     </dialog>, document.body,
   );
 }
 
-export default function PlacementLabsButton({ compact = false }) {
+export default function PlacementLabsButton({ compact = false, academicProfileDataId }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -38,7 +38,7 @@ export default function PlacementLabsButton({ compact = false }) {
         aria-label="Interactive labs" aria-haspopup="dialog" title="Interactive labs" onClick={() => setOpen(true)}>
         <Box size={18} aria-hidden="true" />{!compact && "Interactive labs"}
       </button>
-      {open && <LabsDialog onClose={() => setOpen(false)} />}
+      {open && <LabsDialog onClose={() => setOpen(false)} academicProfileDataId={academicProfileDataId} />}
     </>
   );
 }

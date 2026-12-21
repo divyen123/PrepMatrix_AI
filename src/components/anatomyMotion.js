@@ -24,9 +24,14 @@ function toolsFor(meshes, id, group) {
   const body = meshes.get(id);
   const add = (object, step, fn) => {
     group.add(object);
-    updates.push((s, t) => {
-      object.visible = step === null || s === step;
-      if (object.visible) fn?.(object, t, s);
+    updates.push((s, t, breath) => {
+      // A separate step in the guided lesson, gas exchange continues on
+      // both halves of each breath when the simulator is running.
+      const exchange = !!breath && step === 1;
+      object.visible = exchange || step === null || s === step;
+      if (!object.visible) return;
+      const airflow = breath && step !== null ? ease(t) : t;
+      fn?.(object, exchange ? breath.position : airflow, s);
     });
     return object;
   };
@@ -116,6 +121,26 @@ function toolsFor(meshes, id, group) {
     body.material.dispose();
     body.material = original;
   });
+  // Render the measured bronchial tree through the translucent lung tissue.
+  // Leave the flow paths in front so the direction remains readable in 3D.
+  if (id === "lungs") {
+    const branches = meshes.get("lungs_bronchi");
+    const material = branches.material;
+    const order = branches.renderOrder;
+    branches.material = material.clone();
+    branches.material.transparent = true;
+    branches.material.depthWrite = false;
+    branches.material.depthTest = false;
+    branches.material.side = THREE.FrontSide;
+    branches.material.color.setHex(0xc5d5cd);
+    branches.material.opacity = .65;
+    branches.renderOrder = 1;
+    originals.push(() => {
+      branches.material.dispose();
+      branches.material = material;
+      branches.renderOrder = order;
+    });
+  }
   function deform(transform, mesh = body) {
     const pos = mesh.geometry.attributes.position;
     const base = pos.array.slice();
@@ -159,7 +184,8 @@ function breathing(id, fx) {
     }
     return;
   }
-  const volume = (s, t) => s === 0 ? ease(t) : s === 1 ? 1 : 1 - ease(t);
+  let depth = 1;
+  const volume = (s, t) => depth * (s === 0 ? ease(t) : s === 1 ? 1 : 1 - ease(t));
   deform((s, t) => {
     const k = volume(s,t);
     return v => {
@@ -193,6 +219,7 @@ function breathing(id, fx) {
       m.scale.set(73, (side<0?69:60) - k*20, 90);
     });
   }
+  return volumeMl => { depth = volumeMl / 500; };
 }
 
 function signals(id, fx) {
@@ -404,11 +431,16 @@ export function createOrganMotion(id, meshes, draw) {
   const group = new THREE.Group();
   group.scale.setScalar(.001);
   const fx = toolsFor(meshes,id,group);
-  processes[id](id,fx);
+  const setDepth = processes[id](id,fx);
   return {
     group,
     sample(s,t) {
+      if (id === "lungs") setDepth(500);
       for (const update of fx.updates) update(s,t);
+    },
+    sampleCycle(state) {
+      setDepth(state.volume);
+      for (const update of fx.updates) update(state.pin,state.t,state);
     },
     dispose() {
       group.removeFromParent();

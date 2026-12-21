@@ -85,6 +85,45 @@ test("traversal follows each link to None, including duplicate values and empty 
   assert.equal(last("linked", [], "traverse").result, "Empty");
 });
 
+test("Peek and Front animate one read from the appropriate end without moving any item", () => {
+  for (const [lab, op, expected] of [["stack", "peek", 2], ["queue", "front", 0]]) {
+    const values = [5, 8, 11];
+    const { frames, code } = buildTrace(lab, values, op);
+    assert.ok(frames.every(frame => frame.operation === op));
+    assert.deepEqual(frames.map(frame => frame.stage), ["init", "check", "change", "output"]);
+    for (const frame of frames) {
+      assert.deepEqual(frame.active, [expected]);
+      assert.deepEqual(frame.values, values);
+      assert.deepEqual(frame.ids, ["0", "1", "2"]);
+    }
+    const reads = frames.filter(frame => frame.readIndex != null);
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].readIndex, expected);
+    assert.equal(code[reads[0].line - 1], op === "peek" ? "item = stack[-1]" : "item = queue[0]");
+    assert.equal(frames.at(-1).result, String(values[expected]));
+    assert.ok(buildTrace(lab, [], op).frames.every(frame => frame.readIndex == null));
+  }
+});
+
+test("the traversal cursor distinguishes duplicate nodes, advances only on next and stops at None", () => {
+  for (const values of [[], [5], [5, 5, 7, 8, 5, 8]]) {
+    const { frames } = buildTrace("linked", values, "traverse");
+    let cursor, visited = 0;
+    for (const frame of frames) {
+      if (frame.stage === "start") cursor = 0;
+      if (frame.stage === "visit") {
+        assert.equal(frame.readIndex, cursor);
+        visited++;
+      }
+      if (frame.stage === "advance") cursor++;
+      assert.equal(frame.cursor, cursor);
+      assert.equal(frame.visited, visited);
+    }
+    assert.equal(cursor, values.length);
+    assert.equal(visited, values.length);
+  }
+});
+
 test("all three sorts preserve the elements and report actual comparisons and swaps on every frame", () => {
   for (const { id } of LABS.sorting.operations) {
     for (const data of [[], [4], [5, 5, 5], [5, 1, 4, 1, 3], [1, 2, 3], [4, 3, 2, 1], LABS.sorting.initial]) {

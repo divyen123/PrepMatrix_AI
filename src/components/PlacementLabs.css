@@ -188,7 +188,20 @@ body .placement-labs :is(.pl-explain, .pl-detail) p { color: #b5c3dc; margin: 0;
   color: #d3dff6;
   font-size: .84rem;
 }
-body .placement-labs .pl-code-header .pl-btn { margin-left: auto; font-size: .78rem; }
+body .placement-labs .pl-code-header .pl-btn { font-size: .78rem; }
+body .placement-labs .pl-code-header .pl-quiet { margin-left: auto; }
+body .placement-labs .pl-code-header select {
+  appearance: auto;
+  background: var(--pl-paper) !important;
+  color: #eef6ff !important;
+  border: 1px solid #314462 !important;
+  border-radius: 8px !important;
+  font: inherit;
+  padding: 4px 6px !important;
+  width: auto !important;
+  max-width: 110px;
+  cursor: pointer;
+}
 .pl-code pre {
   position: relative;
   padding: 5px 0 12px;
@@ -223,7 +236,7 @@ body .placement-labs .pl-code-header .pl-btn { margin-left: auto; font-size: .78
 .pl-output { font-size: .8rem; color: var(--pl-muted); border-top: 1px solid #202e44; padding: 13px 19px; min-width: 0; }
 .pl-output samp, .pl-detail code { font: 13px/1.5 var(--pl-code); color: var(--pl-teal); overflow-wrap: anywhere; }
 body .placement-labs .pl-detail h4 { font-size: .9rem; margin: 0 0 6px; color: #e8effe; }
-body .placement-labs .pl-detail .pl-btn { margin: -8px -9px -8px auto; }
+body .placement-labs .pl-detail h4 > .pl-btn { margin: -8px -9px -8px auto; }
 .pl-detail code { display: block; margin-top: 6px; }
 .pl-diagram { display: grid; place-content: safe center; place-items: center; color: var(--pl-muted); font-size: .83rem; height: 100%; overflow: auto; }
 .pl-diagram > div { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 12px; gap: 6px; }

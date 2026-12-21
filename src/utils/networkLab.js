@@ -1,7 +1,7 @@
 export const NETWORK_LABS = [
   { id: "routed", title: "Across networks", description: "Follow a message through two switches and two routers." },
   { id: "local", title: "Same LAN", description: "See why computers on one subnet can communicate through a single switch." },
-  { id: "tcp", title: "TCP handshake", description: "Trace three messages that open a TCP connection." },
+  { id: "tcp", title: "TCP handshake", description: "Open a connection, send your message and confirm delivery." },
 ];
 
 // The example uses RFC 5737 addresses and locally administered unicast MACs.
@@ -63,7 +63,7 @@ const replySteps = [
   ["Look up Router B", "Switch B already knows which port leads to Router B. It uses the frame’s destination MAC to send the reply through that port."],
   ["Follow the return route", "Router B looks up PC A’s IP. In this example its route leads back through Router A. It replaces both MAC addresses and reduces TTL to 63."],
   ["Address PC A", "Router A finds PC A on LAN A. It changes the destination MAC to PC A’s and reduces TTL to 62. The source IP still belongs to PC B."],
-  ["Receive the SYN-ACK", "Switch A forwards the reply to PC A. The TCP segment still carries PC B’s starting sequence number and its acknowledgment of PC A’s SYN."],
+  ["Reach PC A", "Switch A forwards the reply to PC A. TCP reads the acknowledgment to learn the next byte PC B expects."],
 ];
 
 const ackSteps = [
@@ -101,7 +101,7 @@ function trip(path, transport, title, description) {
     return frames;
   }
 
-  const steps = transport.flags === "SYN-ACK" ? replySteps : transport.flags === "ACK" ? ackSteps : outboundSteps;
+  const steps = source.id === "b" ? replySteps : transport.flags === "ACK" ? ackSteps : outboundSteps;
   step(source, nearSwitch, ...steps[0]);
   step(nearSwitch, nextHop, ...steps[1]);
 
@@ -136,13 +136,13 @@ export function buildNetworkTrace(id, payload = "Hello") {
     const client = { protocol: "TCP", payload: "", sourcePort, destinationPort: 443 };
     frames.push(...trip(devices, { ...client, flags: "SYN", seq: 100 },
       "SYN · Request a connection",
-      "PC A asks to open a TCP connection to port 443 on PC B. Its SYN announces a starting sequence number of 100. No application data travels yet."));
+      "PC A sends SYN to start a connection. SYN means synchronize. The first sequence number is 100. Your message waits until both computers are ready."));
     const reply = { ...client, sourcePort: 443, destinationPort: sourcePort, flags: "SYN-ACK", seq: 500, ack: 101 };
     frames.push(...trip([...devices].reverse(), reply, "SYN-ACK · Reply to PC A",
-      "PC B acknowledges the SYN with 101, the next number it expects. It sends its own SYN with sequence 500 in a fresh packet going back to PC A."));
+      "PC B replies with two numbers. ACK 101 confirms it got PC A’s SYN and expects 101 next. PC B starts its own count at 500."));
     frames.push(...trip(devices, { ...client, flags: "ACK", seq: 101, ack: 501 },
       "ACK · Confirm the reply",
-      "PC A acknowledges PC B’s SYN with 501. Each SYN uses one sequence number, so PC A’s own sequence number is now 101."));
+      "PC A sends ACK 501 to confirm PC B’s SYN. Each SYN uses one number, so the two sides can now start their data at 101 and 501."));
   } else {
     frames.push(...trip(devices, { protocol: "UDP", payload, sourcePort, destinationPort: 9000 },
       "Wrap the message",
@@ -153,10 +153,52 @@ export function buildNetworkTrace(id, payload = "Hello") {
   const { to, packet } = frames.at(-1);
   frames.push({
     from: to, to, packet: { ...packet },
+    received: tcp ? undefined : payload,
     title: tcp ? "Connection established" : "Deliver the message",
     description: tcp
       ? "PC B receives the final ACK. Both endpoints now agree on their starting sequence numbers. The connection is ready to carry application data."
       : "PC B removes the Ethernet and IPv4 headers. UDP checks the datagram and delivers the message to the application listening on port 9000.",
   });
   return { devices, frames };
+}
+
+// The three handshake segments open a connection. Keep message transfer
+// separate so the final handshake ACK is never mistaken for a data ACK.
+export const TCP_PHASES = [
+  { label: "SYN", hint: "Can we connect? I start at 100." },
+  { label: "SYN-ACK", hint: "Yes. Next is 101. I start at 500." },
+  { label: "ACK", hint: "I heard you. I expect 501." },
+  { label: "Data", hint: "Here is my message." },
+  { label: "Receipt", hint: "I received the bytes." },
+];
+
+export function buildTcpExchange(payload) {
+  const { devices, frames } = buildNetworkTrace("tcp");
+  const handshake = frames.at(-1);
+  const bytes = new TextEncoder().encode(payload).length;
+  const data = { protocol: "TCP", payload, flags: "PSH-ACK", seq: 101, ack: 501,
+    sourcePort: 51234, destinationPort: 443 };
+  // In this model a single data segment follows the handshake (RFC 9293
+  // sections 3.4 and 3.5). Only the bytes advance the sequence space.
+  const message = trip(devices, data, "Send the message",
+    "The connection is open. TCP puts " + bytes + (bytes === 1 ? " byte" : " bytes") +
+      " into a segment starting at 101. The ACK flag still acknowledges PC B’s SYN.");
+  const receipt = { protocol: "TCP", payload: "", flags: "ACK", seq: 501, ack: 101 + bytes,
+    sourcePort: 443, destinationPort: 51234 };
+  const reply = trip([...devices].reverse(), receipt, "PC B receives the message",
+    "PC B passes the bytes to its app. TCP sends back ACK " + receipt.ack +
+      " because it counted " + bytes + " message bytes starting at 101.");
+  const final = { from: "a", to: "a", packet: { ...reply.at(-1).packet },
+    title: "PC A gets the acknowledgment",
+    description: "ACK " + receipt.ack + " is the next byte PC B expects. This confirms receipt by TCP. It cannot tell PC A whether a person read the message." };
+  const trace = frames.map(frame => ({
+    ...frame, phase: ["SYN", "SYN-ACK", "ACK"].indexOf(frame.packet.flags),
+    connected: frame === handshake,
+  }));
+  // An empty stream produces no data segment and no data acknowledgment.
+  if (bytes) {
+    trace.push(...message.map(frame => ({ ...frame, phase: 3 })));
+    trace.push(...[...reply, final].map(frame => ({ ...frame, phase: 4, received: payload })));
+  }
+  return { devices, frames: trace };
 }

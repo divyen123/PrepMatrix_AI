@@ -1,6 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildNetworkTrace, NETWORK_LABS } from "./networkLab.js";
+import { buildNetworkTrace, buildTcpExchange, NETWORK_LABS } from "./networkLab.js";
+
+test("TCP opens the connection before sending bytes and acknowledges exactly those UTF-8 bytes", () => {
+  for (const payload of ["", "a", "🌐", "Hi 💡"]) {
+    const { frames } = buildTcpExchange(payload);
+    const handshake = frames.filter(f => f.phase < 3);
+    assert.ok(handshake.every(f => !f.packet.payload && !f.received));
+    assert.ok(handshake.at(-1).connected);
+    if (!payload) {
+      assert.equal(frames.length, handshake.length);
+      continue;
+    }
+    const data = frames.filter(f => f.phase === 3);
+    assert.equal(data[0].from, "a");
+    assert.equal(data.at(-1).to, "b");
+    assert.ok(data.every(f => f.packet.payload === payload && f.packet.seq === 101 && !f.received));
+    const receipt = frames.filter(f => f.phase === 4);
+    assert.equal(receipt[0].from, "b");
+    assert.equal(receipt.at(-1).to, "a");
+    for (const { packet, received } of receipt) {
+      assert.equal(received, payload);
+      assert.equal(packet.payload, "");
+      assert.equal(packet.flags, "ACK");
+      assert.equal(packet.sourcePort, 443);
+      assert.equal(packet.seq, 501);
+      assert.equal(packet.ack, 101 + new TextEncoder().encode(payload).length);
+    }
+  }
+});
 
 test("all lessons have inspectable devices and a continuous route with no skipped links", () => {
   assert.deepEqual(NETWORK_LABS.map(lab => lab.id), ["routed", "local", "tcp"]);

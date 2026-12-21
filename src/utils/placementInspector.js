@@ -1,9 +1,9 @@
 import { LABS } from "./placementLab.js";
 
 const structure = {
-  stack: ["Stack", "Push adds to the top. Pop removes the most recent item. Select a block to see its position."],
-  queue: ["Queue", "Items enter at the rear and leave from the front. Select an item to see how many others are ahead of it."],
-  linked: ["Singly linked list", "Start at the head and follow each next link. Select a node or an arrow to inspect the chain."],
+  stack: ["Stack", "Select Top to inspect the newest value. Try Peek to read it, then Pop to remove it."],
+  queue: ["Queue", "Select Front to see who arrived first. Try Dequeue to serve them, or Enqueue to add someone at the rear."],
+  linked: ["Singly linked list", "Select a node or its next arrow. Try Traverse to watch the cursor visit the entire chain."],
   sorting: ["Array", "Height represents value. Select a bar to inspect its current index and follow its movement."],
 };
 
@@ -40,7 +40,7 @@ export function inspectPart(labId, frame, part) {
   };
   if (kind === "top") return {
     title: "Top of stack",
-    description: empty ? "The stack is empty. Push a value before reading the top." : values[last] + " was pushed most recently. Both pop and peek access it first.",
+    description: empty ? "The stack is empty. Push a value before reading the top." : values[last] + " was pushed most recently. Peek reads it in place. Pop takes it off the stack.",
     code: empty ? "if not stack: print('Empty')" : "stack[-1]  # " + values[last],
   };
   if (kind === "front" || kind === "rear") {
@@ -48,9 +48,19 @@ export function inspectPart(labId, frame, part) {
     return {
       title: front ? "Front of queue" : "Rear of queue",
       description: empty ? "The queue has no items. Enqueue a value to start the line."
-        : front ? "The next dequeue removes " + values[0] + ". It has been waiting the longest."
+        : front ? "Read " + values[0] + " here without removing it. It has waited the longest, so the next dequeue will serve it."
           : values[last] + " arrived last. The next enqueue will add a value after it.",
       code: empty ? "if not queue: print('Empty')" : front ? "queue[0]  # " + values[0] : "queue[-1]  # " + values[last],
+    };
+  }
+  if (kind === "current") {
+    if (frame.cursor == null) return base;
+    const node = values[frame.cursor];
+    return {
+      title: "Traversal cursor",
+      description: node == null ? "Current has reached None. There are no more nodes to visit."
+        : `Current points to node ${frame.cursor + 1}. Read ${node} here, then follow its next link. The head stays in place.`,
+      code: node == null ? "current is None" : "current.value  # " + node,
     };
   }
   if (kind === "head") return {

@@ -193,6 +193,7 @@ export function createHeartMotion({ meshes, draw = () => {} }) {
   const cavities = [];
   let currentStep = 0;
   let currentTime = 0;
+  let cycleState;
   const abort = new AbortController();
 
   // The small optional add-on contains measured chamber interiors and vessels.
@@ -220,14 +221,20 @@ export function createHeartMotion({ meshes, draw = () => {} }) {
       group.add(mesh);
     }
     if (!abort.signal.aborted) {
-      applyStage(currentStep);
-      sample(currentStep, currentTime);
+      if (cycleState) sampleCycle(cycleState);
+      else {
+        applyStage(currentStep);
+        sample(currentStep, currentTime);
+      }
     }
   }
 
   function applyStage(step) {
     currentStep = step;
-    phases.forEach(({ stage }, i) => { stage.visible = i === step; });
+    phases.forEach(({ stage, streams }, i) => {
+      stage.visible = i === step;
+      if (stage.visible) for (const stream of streams) stream.group.visible = true;
+    });
     for (const { mesh, venous } of cavities) {
       mesh.material.opacity = venous === (step < 2) ? .60 : .17;
     }
@@ -235,7 +242,8 @@ export function createHeartMotion({ meshes, draw = () => {} }) {
 
   function sample(step, t) {
     currentTime = t;
-    if (step !== currentStep) applyStage(step);
+    if (cycleState || step !== currentStep) applyStage(step);
+    cycleState = null;
     const cycle = (step + t) * 2.5;
     const tick = cycle % 1;
     const atria = pulse(tick, .04, .19, .21, .38);
@@ -253,10 +261,34 @@ export function createHeartMotion({ meshes, draw = () => {} }) {
       s.flow(.095 * (crossesGate ? offset : cycle));
     });
   }
+
+  // The guided route isolates one valve at a time. In the simulator both
+  // ventricles move together, and closed valves never pass flow markers.
+  function sampleCycle(state) {
+    const { index, volume, fraction, t } = state;
+    if (!cycleState) {
+      for (const { mesh } of cavities) mesh.material.opacity = .47;
+      for (const { stage } of phases) stage.visible = true;
+    }
+    cycleState = state;
+    const contraction = (1 - fraction) * volume / 80;
+    const atria = index === 0 ? smooth(t, .65, 1) : index === 1 ? 1 - smooth(t, 0, 1) : 0;
+    for (const pump of pumps) pump(atria, contraction);
+    phases.forEach(({ gate, streams }, i) => {
+      const inlet = i % 2 === 0;
+      const active = index === (inlet ? 0 : 2);
+      const opening = active ? pulse(t, 0, .065, .935, 1) : 0;
+      gate.open(opening);
+      for (const stream of streams) {
+        stream.group.visible = opening > .35;
+        if (stream.group.visible) stream.flow(.14 * (inlet ? fraction : 1 - fraction));
+      }
+    });
+  }
   applyStage(0);
   loadChambers().then(draw).catch(() => { /* Optional surfaces never block the animation. */ });
   return {
-    group, sample,
+    group, sample, sampleCycle,
     dispose() {
       abort.abort();
       for (const pump of pumps) pump(0, 0);

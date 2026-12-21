@@ -85,12 +85,13 @@ export function buildChatCodeMatrixLaunch({ code, language } = {}) {
 }
 
 export function normalizeCodeMatrixLaunch(value) {
-  if (!value || typeof value !== "object" || !["chat", "placement"].includes(value.source)) return null;
+  if (!value || typeof value !== "object" || !["chat", "placement", "lab"].includes(value.source)) return null;
   const language = SUPPORTED_LANGUAGES.has(value.language) ? value.language : "";
   const title = cleanText(value.title, 180);
   const task = cleanText(value.task, 420);
-  const code = value.source === "chat" ? cleanCode(value.code) : "";
-  if (!language || !title || !task || (value.source === "chat" && !code.trim())) return null;
+  const withCode = value.source !== "placement";
+  const code = withCode ? cleanCode(value.code) : "";
+  if (!language || !title || !task || (withCode && !code.trim())) return null;
 
   return {
     code,

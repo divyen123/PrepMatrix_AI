@@ -18,7 +18,9 @@ function clampPosition(value, minimum, maximum) {
   return Math.min(Math.max(value, minimum), Math.max(minimum, maximum));
 }
 
-export default function CodeMatrixWindow({ children, onClose }) {
+export default function CodeMatrixWindow({ children, onClose, topLayer = false }) {
+  const overlay = useRef(null);
+  const Layer = topLayer ? "dialog" : "div";
   const windowRef = useRef(null);
   const closeTimerRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
@@ -26,6 +28,17 @@ export default function CodeMatrixWindow({ children, onClose }) {
   const [position, setPosition] = useState(null);
   const [maximized, setMaximized] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [size, setSize] = useState(null);
+  const resizeStart = useRef(null);
+
+  // The labs are already in a modal dialog. Another native dialog keeps
+  // the editor above that top layer and returns focus to Execute on close.
+  useLayoutEffect(() => {
+    if (!topLayer) return;
+    const element = overlay.current;
+    element.showModal();
+    return () => element.close();
+  }, [topLayer]);
 
   const placeWindow = useCallback(() => {
     const element = windowRef.current;
@@ -34,7 +47,7 @@ export default function CodeMatrixWindow({ children, onClose }) {
     const current = positionRef.current;
     const next = current ? {
       x: clampPosition(current.x, WINDOW_MARGIN, window.innerWidth - bounds.width - WINDOW_MARGIN),
-      y: clampPosition(current.y, WINDOW_MARGIN, window.innerHeight - 42),
+      y: clampPosition(current.y, WINDOW_MARGIN, window.innerHeight - bounds.height - WINDOW_MARGIN),
     } : {
       x: Math.max(WINDOW_MARGIN, (window.innerWidth - bounds.width) / 2),
       y: Math.max(WINDOW_MARGIN, (window.innerHeight - bounds.height) / 2),
@@ -116,6 +129,16 @@ export default function CodeMatrixWindow({ children, onClose }) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [requestClose]);
 
+  function resize(width, height) {
+    const element = windowRef.current;
+    const bounds = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    setSize({
+      width: clampPosition(width, parseFloat(style.minWidth), window.innerWidth - bounds.left - WINDOW_MARGIN),
+      height: clampPosition(height, parseFloat(style.minHeight), window.innerHeight - bounds.top - WINDOW_MARGIN),
+    });
+  }
+
   const startDrag = useCallback((event) => {
     if (maximized || closing || event.button !== 0 || event.target.closest("button")) return;
     event.preventDefault();
@@ -129,7 +152,7 @@ export default function CodeMatrixWindow({ children, onClose }) {
     const onMove = (moveEvent) => {
       const next = {
         x: clampPosition(moveEvent.clientX - offsetX, WINDOW_MARGIN, window.innerWidth - bounds.width - WINDOW_MARGIN),
-        y: clampPosition(moveEvent.clientY - offsetY, WINDOW_MARGIN, window.innerHeight - 42),
+        y: clampPosition(moveEvent.clientY - offsetY, WINDOW_MARGIN, window.innerHeight - bounds.height - WINDOW_MARGIN),
       };
       positionRef.current = next;
       setPosition(next);
@@ -152,17 +175,19 @@ export default function CodeMatrixWindow({ children, onClose }) {
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className={`code-matrix-window-layer${closing ? " is-closing" : ""}`}>
+    <Layer ref={overlay} className={`code-matrix-window-layer${closing ? " is-closing" : ""}`}
+      aria-label={topLayer ? "CodeMatrix" : undefined}
+      onCancel={topLayer ? event => { event.preventDefault(); requestClose(); } : undefined}>
       <section
         aria-labelledby="code-matrix-window-title"
-        aria-modal="true"
+        aria-modal={topLayer ? undefined : "true"}
         className={`code-matrix-window${maximized ? " is-maximized" : ""}${closing ? " is-closing" : ""}`}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget && closing) finishClose();
         }}
         ref={windowRef}
-        role="dialog"
-        style={!maximized && position ? { left: position.x, top: position.y } : undefined}
+        role={topLayer ? undefined : "dialog"}
+        style={!maximized && position ? { left: position.x, top: position.y, ...size } : undefined}
       >
         <header
           className="code-matrix-window-header"
@@ -194,8 +219,30 @@ export default function CodeMatrixWindow({ children, onClose }) {
           </div>
         </header>
         <div className="code-matrix-window-body">{children}</div>
+        {!maximized && topLayer && <button type="button" className="cmx-window-resize"
+          title="Drag to resize or use the arrow keys" aria-label="Resize CodeMatrix"
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            resizeStart.current = { x: event.clientX, y: event.clientY, bounds: windowRef.current.getBoundingClientRect() };
+          }}
+          onPointerMove={event => {
+            const start = resizeStart.current;
+            if (start && event.currentTarget.hasPointerCapture(event.pointerId)) {
+              resize(start.bounds.width + event.clientX - start.x, start.bounds.height + event.clientY - start.y);
+            }
+          }}
+          onLostPointerCapture={() => { resizeStart.current = null; }}
+          onKeyDown={event => {
+            const delta = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[event.key];
+            if (!delta) return;
+            event.preventDefault();
+            const box = windowRef.current.getBoundingClientRect();
+            resize(box.width + delta[0], box.height + delta[1]);
+          }}
+        />}
       </section>
-    </div>,
+    </Layer>,
     document.body,
   );
 }

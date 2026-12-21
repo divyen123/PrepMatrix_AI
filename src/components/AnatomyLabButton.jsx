@@ -4,7 +4,7 @@ import { ScanHeart, X } from "lucide-react";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import "./AnatomyLab.css";
 
-const AnatomyLab = lazy(() => import("./AnatomyLab"));
+const MedicalExplorers = lazy(() => import("./MedicalExplorers"));
 
 function AnatomyDialog({ close }) {
   const dialog = useRef(null);
@@ -26,7 +26,7 @@ function AnatomyDialog({ close }) {
         Opening anatomy lab…
         <button type="button" className="atlas-btn" aria-label="Close anatomy lab" onClick={close}><X /></button>
       </div>}>
-        <AnatomyLab onClose={close}/>
+        <MedicalExplorers onClose={close}/>
       </Suspense>
     </dialog>, document.body,
   );

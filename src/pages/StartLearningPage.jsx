@@ -3369,7 +3369,7 @@ function StartLearningPage({
           completionForNotebook={getNotebookCompletionSummary} shortcutsEnabled={!newNotebookOpen && !privacyConsentOpen} />
       ) : intakeMode === "placement" && workspaceView === "intake" ? (
         <div id="placement-prep">
-          <PlacementLibrary preparations={savedPlacementNotes} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
+          <PlacementLibrary preparations={savedPlacementNotes} academicProfileDataId={academicProfileDataId} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
             onOpen={openSavedPlacementNote} onNew={openNewPlacementTopic} onBack={returnToPreparationChoice}
             onDelete={(note) => deletePreparationHistoryItem(note, "placement")} onDeleteAll={clearCurrentHistory}
             onPin={note => togglePreparationCardPin(note, "placement")} onRename={(note, name) => renamePreparation(note, "placement", name)}
@@ -3890,7 +3890,7 @@ function StartLearningPage({
                     <p>{careerAnalysis.overview}</p>
                   </div>
                   <div className="learning-career-results-actions" role="group" aria-label="Placement preparation actions">
-                    <PlacementLabsButton compact />
+                    <PlacementLabsButton compact academicProfileDataId={academicProfileDataId} />
                     <StudyShare
                       compact
                       label="Share placement preparation"

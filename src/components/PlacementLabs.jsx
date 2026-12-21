@@ -1,21 +1,26 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Box, ChartNoAxesColumn, Check, Code2, Copy, Crosshair, Info,
-  Layers3, Link2, ListStart, Maximize2, Minimize2, MousePointer2, Network, Shuffle, X,
+  Layers3, Link2, ListStart, Maximize2, Minimize2, MousePointer2, Network, Play, Shuffle, X,
 } from "lucide-react";
 import { buildTrace, LABS } from "../utils/placementLab.js";
+import { javascriptExample } from "../utils/labExamples.js";
+import CodeMatrixWindow from "./CodeMatrixWindow";
 import { dataIssue, inspectPart, trackPart } from "../utils/placementInspector.js";
 import { stateAt } from "./placementLabModel.js";
 import LabTransport from "./LabTransport";
 
 const NetworkLab = lazy(() => import("./NetworkLab"));
+const CodeMatrixPage = lazy(() => import("../pages/CodeMatrixPage"));
 const Scene = lazy(() => import("./PlacementLabScene"));
 const icons = { stack: Layers3, queue: ListStart, linked: Link2, sorting: ChartNoAxesColumn };
 const descriptions = { stack: "Last in, first out", queue: "First in, first out", linked: "One link per node", sorting: "Ascending order" };
 
 function prepare(labId, operation, values, input) {
   const data = labId === "sorting" ? input.array.split(",").map(Number) : values;
-  return { operation, input, trace: buildTrace(labId, data, operation.id, input), step: 0, selected: null };
+  const trace = buildTrace(labId, data, operation.id, input);
+  const js = javascriptExample(labId, operation.id, data, input);
+  return { operation, input, trace, js, step: 0, selected: null };
 }
 
 function initialSession(id) {
@@ -33,8 +38,8 @@ function quantity(n, noun) {
   return n + " " + noun + (n === 1 ? "" : "s");
 }
 
-function pythonTokens(line) {
-  return line.split(/("[^"]*"|\b(?:from|import|for|in|if|else|not|is|raise|class|def|while|None|return|break)\b|\b(?:len|range|reversed|print|deque|Node)\b|\b\d+\b)/gu)
+function codeTokens(line) {
+  return line.split(/("[^"]*"|\b(?:const|let|new|null|this|throw|from|import|for|in|if|else|not|is|raise|class|def|while|None|return|break)\b|\b(?:len|range|reversed|print|deque|Node|console|log|push|pop|shift)\b|\b\d+\b)/gu)
     .map((text, i) => {
       if (!(i % 2)) return text;
       const color = text.startsWith('"') ? "string" : /^\d/u.test(text) ? "number"
@@ -43,18 +48,19 @@ function pythonTokens(line) {
     });
 }
 
-function CodePanel({ trace, frame }) {
+function CodePanel({ example, frame, lineNumber, language, onLanguage, onExecute, disabled }) {
+  const label = language === "python" ? "Python" : "JavaScript";
   const code = useRef(null);
   const [copied, setCopied] = useState("");
   useLayoutEffect(() => {
     const box = code.current;
-    const line = box.children[frame.line - 1];
+    const line = box.children[lineNumber - 1];
     const centerLine = () => { box.scrollTop = line.offsetTop - (box.clientHeight - line.offsetHeight) / 2; };
     centerLine();
     const observer = new ResizeObserver(centerLine);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [trace, frame.line]);
+  }, [example, lineNumber]);
 
   useEffect(() => {
     if (!copied) return;
@@ -64,7 +70,7 @@ function CodePanel({ trace, frame }) {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(trace.code.join("\n"));
+      await navigator.clipboard.writeText(example.join("\n"));
       setCopied("Copied");
     } catch {
       setCopied("Select code to copy");
@@ -72,16 +78,23 @@ function CodePanel({ trace, frame }) {
   }
 
   return (
-    <section className="pl-code" aria-label="Python code">
+    <section className="pl-code" aria-label={label + " code"}>
       <div className="pl-code-header">
-        <Code2 size={17} /> Python
-        <button className="pl-btn pl-quiet" type="button" onClick={copy} aria-label="Copy Python code">
-          {copied === "Copied" ? <Check size={15}/> : <Copy size={15}/>} {copied || "Copy"}
+        <Code2 size={17} />
+        <select aria-label="Example language" value={language} onChange={event => onLanguage(event.target.value)}>
+          <option value="python">Python</option>
+          <option value="javascript">JavaScript</option>
+        </select>
+        <button className="pl-btn pl-quiet" type="button" onClick={copy} title={copied || "Copy code"} aria-label={"Copy " + label + " code"}>
+          {copied === "Copied" ? <Check size={15}/> : <Copy size={15}/>}
+        </button>
+        <button className="pl-btn pl-run" type="button" disabled={disabled} onClick={onExecute} title="Open in CodeMatrix">
+          <Play size={13} fill="currentColor"/> Execute
         </button>
       </div>
-      <pre ref={code} tabIndex={0} aria-label="Python example">{trace.code.map((line, index) => (
-        <code key={index} data-line={index + 1} aria-current={frame.line === index + 1 ? "step" : undefined}>
-          {pythonTokens(line)}
+      <pre ref={code} tabIndex={0} aria-label={label + " example"}>{example.map((line, index) => (
+        <code key={index} data-line={index + 1} aria-current={lineNumber === index + 1 ? "step" : undefined}>
+          {codeTokens(line)}
         </code>
       ))}</pre>
       <div className="pl-output"><span>Output</span><samp>{frame.result ?? "—"}</samp></div>
@@ -89,7 +102,7 @@ function CodePanel({ trace, frame }) {
   );
 }
 
-function Diagram({ labId, frame, selected, onSelect }) {
+function Diagram({ labId, frame, selected, onSelect, language }) {
   const part = (id, label, name, state) => <button type="button" className="pl-btn" aria-pressed={selected === id}
     aria-label={name} data-state={state}
     onClick={() => onSelect(id)}>{label}</button>;
@@ -108,7 +121,7 @@ function Diagram({ labId, frame, selected, onSelect }) {
         {labId === "linked" && part("head", "Head")}
         {labId === "stack" ? items.reverse() : items}
         {labId === "queue" && part("rear", "Rear")}
-        {labId === "linked" && part("null", "None")}
+        {labId === "linked" && part("null", language === "python" ? "None" : "null")}
       </div>
     </div>
   );
@@ -148,7 +161,9 @@ function OperationControls({ labId, session, change, issue }) {
   );
 }
 
-export default function PlacementLabs({ onClose }) {
+export default function PlacementLabs({ onClose, academicProfileDataId }) {
+  const [language, setLanguage] = useState("python");
+  const [launch, setLaunch] = useState(null);
   const shell = useRef(null);
   const [networks, setNetworks] = useState(false);
   const [networkSession, setNetworkSession] = useState({ id: "routed", message: "Hello", step: 0 });
@@ -163,6 +178,16 @@ export default function PlacementLabs({ onClose }) {
   const { input, operation, trace, step, selected } = session;
   const lab = LABS[labId];
   const frame = trace.frames[step];
+  const example = language === "python" ? trace.code : session.js.code;
+  const lineNumber = language === "python" ? frame.line : session.js.lines[frame.stage];
+  const explain = text => language === "python" ? text : text.replace(/\bNone\b/g, "null")
+    .replace(/\bdeque\b/g, "JavaScript array");
+  function execute() {
+    setPlaying(false);
+    setLaunch({ source: "lab", language, code: example.join("\n"),
+      drafts: {python: trace.code.join("\n"), javascript: session.js.code.join("\n")},
+      title: lab.title + " · " + operation.label, task: frame.description });
+  }
   const last = trace.frames.length - 1;
   const ended = step === last;
   const inspected = inspectPart(labId, frame, selected);
@@ -212,9 +237,9 @@ export default function PlacementLabs({ onClose }) {
     const timer = setTimeout(() => {
       setSessions(current => ({ ...current, [labId]: atStep(current[labId], step + 1) }));
       if (step + 1 >= last) setPlaying(false);
-    }, (labId === "sorting" ? 950 : 1550) / speed);
+    }, (frame.duration ?? (labId === "sorting" ? 1400 : 2600)) / speed);
     return () => clearTimeout(timer);
-  }, [labId, playing, speed, step, last]);
+  }, [labId, playing, speed, step, last, frame.duration]);
 
   return (
     <div ref={shell} className="pl-shell" data-expanded={expanded || undefined}>
@@ -258,9 +283,10 @@ export default function PlacementLabs({ onClose }) {
               </div>
             </div>
             <div className="pl-stage">
-              {flat ? <Diagram labId={labId} frame={frame} selected={selected} onSelect={selectPart} /> :
+              {flat ? <Diagram labId={labId} frame={frame} selected={selected} onSelect={selectPart} language={language}/> :
                 <Suspense fallback={<div className="pl-loading">Preparing 3D model…</div>}>
                   <Scene labId={labId} frame={frame} capacity={lab.capacity} onSelect={selectPart}
+                    speed={speed} frames={trace.frames} onSeek={seek} language={language}
                     selected={selected} resetKey={resetKey} onUnavailable={() => setFlat(true)} />
                 </Suspense>}
             </div>
@@ -276,20 +302,33 @@ export default function PlacementLabs({ onClose }) {
         </section>
         <aside className="pl-inspector" aria-label="Step by step">
           <div className="pl-explain" aria-live="polite">
-            <div className="pl-counter"><span>Step {step + 1} of {last + 1}</span><span>Line {frame.line}</span></div>
-            <h3>{frame.title}</h3><p>{frame.description}</p>
+            <div className="pl-counter"><span>Step {step + 1} of {last + 1}</span><span>Line {lineNumber}</span></div>
+            <h3>{explain(frame.title)}</h3><p>{explain(frame.description)}</p>
           </div>
-          <CodePanel frame={frame} trace={trace}/>
+          <CodePanel frame={frame} example={example} lineNumber={lineNumber} language={language}
+            onLanguage={setLanguage} onExecute={execute} disabled={!!issue}/>
           <section className="pl-detail" aria-live="polite" aria-label="Inspect a part">
-            <h4><Info size={15}/>{selected ? inspected.title : "Inspect the model"}
+            <h4><Info size={15}/>{selected ? explain(inspected.title) : "Inspect the model"}
               {selected && <button type="button" className="pl-btn pl-quiet" onClick={() => selectPart(null)} aria-label="Clear selection"><X size={15}/></button>}
             </h4>
-            <p>{inspected.description}</p>
-            {selected && <code>{inspected.code}</code>}
+            <p>{explain(inspected.description)}</p>
+            {selected && <code>{language === "python" ? inspected.code : javascriptInspection(inspected.code)}</code>}
           </section>
         </aside>
       </div>
       )}
+      {launch && <CodeMatrixWindow topLayer onClose={() => setLaunch(null)}>
+        <Suspense fallback={<div className="pl-loading" role="status">Opening CodeMatrix…</div>}>
+          <CodeMatrixPage embedded launch={launch} labDrafts={launch.drafts} academicProfileDataId={academicProfileDataId}/>
+        </Suspense>
+      </CodeMatrixWindow>}
     </div>
   );
+}
+
+// Inspector expressions are fixed snippets from placementInspector, independent of the active step.
+function javascriptInspection(expression) {
+  return expression.replace(/len\((\w+)\)/g, "$1.length").replace(" is None", " === null")
+    .replace("[-1]", ".at(-1)").replace("  # ", "  // ")
+    .replace(/if not (\w+): print\('Empty'\)/, 'if (!$1.length) console.log("Empty");');
 }

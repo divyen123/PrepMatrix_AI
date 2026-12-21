@@ -1,9 +1,35 @@
-.net-lab .pl-model-bar .pl-options { gap: 3px; container-type: inline-size; flex: 1; }
-.net-lab .pl-model-bar .pl-options span { display: inline; padding: 0; border: none; }
-.net-lab .pl-model-bar .pl-options b { display: none; font-weight: inherit; }
-@container (max-width: 476px) {
-  .net-lab .pl-model-bar .pl-options span { display: none; }
-  .net-lab .pl-model-bar .pl-options b { display: inline; }
+.net-lessons.pl-options {
+  margin: 0;
+  padding: 9px 12px 0;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.net-lessons b { display: none; font: inherit; }
+.net-lab .pl-model-bar strong { white-space: nowrap; }
+@media (min-width: 821px) and (max-width: 1020px) {
+  body .placement-labs .net-lessons button.pl-btn { font-size: .75rem; padding-inline: 6px !important; }
+}
+@media (max-width: 820px) {
+  .net-lessons.pl-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 5px;
+    border-bottom: 1px solid var(--pl-border);
+  }
+  body .placement-labs .net-lessons button.pl-btn {
+    font-size: clamp(.66rem, 2.95vw, .81rem);
+    min-height: 31px !important;
+    height: 31px !important;
+    padding-inline: 1px !important;
+  }
+}
+@media (max-width: 525px) {
+  .net-lessons span { display: none; }
+  .net-lessons b { display: inline; }
 }
 .net-stage {
   background:
@@ -13,6 +39,68 @@
 .net-scene, .net-flat { position: absolute; inset: 0; overflow: hidden; user-select: none; }
 .net-scene canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .net-scene canvas:active { cursor: grabbing; }
+.net-scene { container-type: inline-size; }
+body .placement-labs button.net-caption {
+  flex-direction: column;
+  height: auto !important;
+  max-width: min(42%, 234px);
+  text-align: center;
+  padding: 9px 14px !important;
+  gap: 4px;
+  color: #eff5ff !important;
+  background: #132540ee !important;
+  border-color: #314c6f !important;
+  box-shadow: 0 9px 30px #030a1c54 !important;
+  white-space: normal;
+  font-size: clamp(.69rem, 2.3cqw, .89rem);
+  line-height: 1.32;
+  animation: net-intro .26s ease-out;
+}
+.net-caption strong, .net-receipt { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.net-caption strong { font-size: .89em; color: #8dcaff; }
+.net-caption span { overflow-wrap: anywhere; white-space: pre-wrap; }
+body .placement-labs .net-scene:has([data-device="sa"]):not(:has([data-device="ra"])) button.net-caption { top: 63%; }
+body .placement-labs .net-scene button.net-caption span { max-width: 100%; }
+body .placement-labs .net-scene button.net-caption {
+  position: absolute !important;
+  left: 50%; top: 45%;
+  transform: translate(-50%, -50%) !important;
+}
+body .placement-labs .net-scene[data-moved=true] button.net-caption { display: none !important; }
+body .placement-labs .net-flat button.net-caption { flex-basis: 100%; max-width: 95%; }
+body .placement-labs .net-lab button:is(.net-caption,.net-device)[data-received] {
+  background: #0e392e !important;
+  border-color: #2ca77d !important;
+  color: #bcffe2 !important;
+}
+.net-lab .pl-explain[data-received] { background: linear-gradient(100deg, #10332e, #112537); }
+.net-caption[data-received] strong, .net-receipt { color: #79efbb; }
+.net-receipt { justify-content: start; font-size: .8rem; font-weight: 600; margin-top: 10px; }
+.net-receipt samp { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; margin-left: auto; }
+.net-phases { display: flex; margin: 5px auto 9px; gap: 4px; max-width: 100%; }
+body .placement-labs button.net-detail-toggle {
+  font-size: .73rem; font-weight: 600; padding: 4px 9px !important;
+  min-height: 26px !important; height: 26px !important;
+}
+body .placement-labs .net-phases button.pl-btn {
+  font-size: .77rem; padding: 3px 10px !important;
+  min-height: 30px !important; height: 30px !important;
+}
+body .placement-labs .net-phases button.pl-btn[data-done] { color: #72baa8 !important; }
+@keyframes net-intro { from { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  body .placement-labs button.net-caption { animation: none; }
+}
+@container (max-width: 510px) {
+  body .placement-labs .net-scene button.net-caption { padding: 5px !important; gap: 2px; }
+  body .placement-labs .net-scene button.net-caption span {
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+}
+@media (max-width: 500px), (min-width: 821px) and (max-width: 930px) {
+  .net-phases { gap: 2px; margin-block: 2px 5px; }
+  body .placement-labs .net-phases button.pl-btn { padding: 3px 6px !important; font-size: .68rem; }
+}
 body .placement-labs .net-scene button.net-device {
   position: absolute !important;
   transform: translate(-50%, -50%) !important;

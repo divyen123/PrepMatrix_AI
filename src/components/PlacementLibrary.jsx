@@ -7,6 +7,7 @@ import PlacementLabsButton from "./PlacementLabsButton";
 import "./PlacementLibrary.css";
 
 export default function PlacementLibrary({
+  academicProfileDataId,
   preparations = [], loading = false, error = "", onRetry, onOpen, onNew,
   onDelete, onDeleteAll, onPin, onRename, busy = false, onBack, shortcutsEnabled = true,
 }) {
@@ -134,7 +135,7 @@ export default function PlacementLibrary({
             </div>
             {onDeleteAll && <AnimatePresence initial={false} mode="wait">{pendingDelete === "all" ? <Motion.div key="delete-all-confirm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition}>{confirmation("all", onDeleteAll, "deleting all preparations")}</Motion.div> : <Motion.button key="delete-all" type="button" className="placement-library-icon is-delete" aria-label="Delete all preparations" title="Delete all preparations" disabled={locked} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} onClick={() => { setFilterOpen(false); setPendingDelete("all"); }}><Trash2 size={17} aria-hidden="true" /></Motion.button>}</AnimatePresence>}
           </>}
-          <PlacementLabsButton />
+          <PlacementLabsButton academicProfileDataId={academicProfileDataId} />
           <button className="placement-library-new" type="button" onClick={onNew} disabled={locked} aria-keyshortcuts="N"><Plus size={18} aria-hidden="true" />New topic</button>
         </div>
       </header>

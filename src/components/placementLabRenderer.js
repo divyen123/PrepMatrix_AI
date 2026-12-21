@@ -61,7 +61,7 @@ function resources() {
   } };
 }
 
-function buildModel(host, scene, assets, { labId, frame, capacity }, previous, animate) {
+function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, previous, animate) {
   const { paint, geometry, rounded } = assets;
   const parts = new Map();
   const labels = [];
@@ -123,10 +123,22 @@ function buildModel(host, scene, assets, { labId, frame, capacity }, previous, a
     highlights.push({ body, rim, material: body.material, focus: paint(brighter.getHex()) });
   }
 
-  function dot(owner, at, color) {
-    const sphere = geometry("dot", () => new THREE.SphereGeometry(.105, 14, 10));
+  function dot(owner, at, color, radius) {
+    const sphere = geometry("dot", () => new THREE.SphereGeometry(1, 16, 12));
     const body = mesh(owner, sphere, paint(color, { lit: false }), at);
+    body.scale.setScalar(radius);
     highlights.push({ body, material: body.material, focus: paint(white, { lit: false }) });
+  }
+
+  function roller(owner, at) {
+    const shape = geometry("roller", () => {
+      const cylinder = new THREE.CylinderGeometry(.094, .094, 1.31, 16);
+      cylinder.rotateX(Math.PI / 2);
+      const rgb = new Float32Array(cylinder.attributes.position.count * 3).fill(1);
+      cylinder.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+      return cylinder;
+    });
+    mesh(owner, shape, paint(0x596d93), at);
   }
 
   function arrow(owner, from, to, color) {
@@ -162,7 +174,19 @@ function buildModel(host, scene, assets, { labId, frame, capacity }, previous, a
     labels.push({ button, owner, at: new THREE.Vector3(...at), kind, id, size });
   }
 
-  const view = drawLabModel({ item, box, block, dot, arrow, label, part }, labId, frame, capacity, host.clientWidth);
+  const view = drawLabModel({ item, box, block, dot, roller, arrow, label, part }, labId, frame, capacity, host.clientWidth, sentinel);
+  // A copy travels from the original value to the readout. Project the source
+  // every frame so rotating or zooming during the read keeps it attached.
+  let copy;
+  const target = host.parentElement.querySelector(".scene-guide [data-target]");
+  const source = labels.find(entry => entry.kind === "value" && entry.id === "item:" + frame.readIndex);
+  if (target && source && animate) {
+    copy = document.createElement("span");
+    copy.className = "scene-readout";
+    copy.textContent = frame.values[frame.readIndex];
+    copy.setAttribute("aria-hidden", "true");
+    host.parentElement.appendChild(copy);
+  }
   // Eject the departing value without keeping it selectable for another step.
   let departing;
   if (animate && previous.count === frame.values.length + 1) {
@@ -186,7 +210,19 @@ function buildModel(host, scene, assets, { labId, frame, capacity }, previous, a
   assets.prune();
 
   const vertex = new THREE.Vector3();
-  function positionLabels(camera, width, height, scale, tilt) {
+  function positionLabels(camera, width, height, scale, tilt, progress) {
+    let goal;
+    if (copy) {
+      if (progress >= 1) {
+        copy.remove();
+        copy = null;
+      } else {
+        const dest = target.getBoundingClientRect();
+        const origin = host.getBoundingClientRect();
+        goal = [(dest.left + dest.width / 2 - origin.left) * width / origin.width,
+          (dest.top + dest.height / 2 - origin.top) * height / origin.height];
+      }
+    }
     for (const { button, owner, at, size, kind } of labels) {
       vertex.copy(at).applyMatrix4(owner.group.matrixWorld).project(camera);
       const x = (vertex.x + 1) * width / 2;
@@ -199,6 +235,12 @@ function buildModel(host, scene, assets, { labId, frame, capacity }, previous, a
       button.style.setProperty("--part-size", font + "px");
       button.style.setProperty("--part-tilt", angle + "rad");
       button.style.opacity = owner.group.scale.x;
+      if (copy && button === source.button) {
+        const t = THREE.MathUtils.smoothstep(progress, .07, .96);
+        copy.style.left = x + (goal[0] - x) * t + "px";
+        copy.style.top = y + (goal[1] - y) * t - Math.sin(t * Math.PI) * 36 + "px";
+        copy.style.opacity = Math.min(1, progress * 10, (1 - progress) * 8);
+      }
     }
   }
 
@@ -237,6 +279,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity }, previous, a
       for (const { button, id } of labels) button.setAttribute("aria-pressed", id === selected ? "true" : "false");
     },
     dispose() {
+      copy?.remove();
       root.removeFromParent();
       labels.forEach(({ button }) => button.remove());
     },
@@ -312,13 +355,13 @@ export function createLabScene(host, select, unavailable) {
   const touches = new Map();
   let model, data, hovered, drag;
   let yaw = 0, pitch = 0, zoom = 1;
-  let width = 0, height = 0, request = 0, start = 0;
+  let width = 0, height = 0, request = 0, start = 0, duration = 400;
 
   // Only render on a camera change, a simulation step or a selection.
   function render(now) {
     request = 0;
     if (!model || !width || !height) return;
-    const progress = !start || reduced.matches ? 1 : clamp((now - start) / 400, 0, 1);
+    const progress = !start || reduced.matches ? 1 : clamp((now - start) / duration, 0, 1);
     model.animate(progress);
     const { center: [x, y], span } = model.view;
     const scale = Math.max(1, Math.min((width - 32) / span[0], (height - 32) / span[1])) * zoom;
@@ -330,7 +373,7 @@ export function createLabScene(host, select, unavailable) {
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
-    model.positionLabels(camera, width, height, scale, Math.atan(Math.sin(pitch) * Math.tan(yaw)));
+    model.positionLabels(camera, width, height, scale, Math.atan(Math.sin(pitch) * Math.tan(yaw)), progress);
     if (progress < 1) invalidate();
   }
 
@@ -348,12 +391,14 @@ export function createLabScene(host, select, unavailable) {
   function update(next, resized = false) {
     const fresh = data?.labId !== next.labId;
     const reset = fresh || data.resetKey !== next.resetKey;
-    if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity) {
+    if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity || data.sentinel !== next.sentinel) {
       const animate = !reset && !resized && !reduced.matches &&
-        (data.frame.values.length !== next.frame.values.length || next.frame.values.some((v, i) => data.frame.values[i] !== v));
+        (data.frame.cursor !== next.frame.cursor || next.frame.readIndex != null ||
+          data.frame.values.length !== next.frame.values.length || next.frame.values.some((v, i) => data.frame.values[i] !== v));
       model?.dispose();
       model = buildModel(host, scene, assets, next, model, animate);
       studio.fit(model.width);
+      duration = (next.frame.readIndex != null ? 1220 : next.labId === "sorting" ? 400 : 770) / (next.speed || 1);
       start = animate ? performance.now() : 0;
     }
     if (reset) {

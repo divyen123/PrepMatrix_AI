@@ -50,6 +50,7 @@ export default function CodeMatrixPage({
   academicProfileDataId = "",
   embedded = false,
   launch = null,
+  labDrafts,
   userProfile = {},
   subjects = [],
   schedule = [],
@@ -62,6 +63,7 @@ export default function CodeMatrixPage({
   );
   const popupLaunch = useMemo(() => normalizeCodeMatrixLaunch(launch), [launch]);
   const activeLaunch = popupLaunch || routePlacementHandoff;
+  const labSession = embedded && activeLaunch?.source === "lab";
   const recordSuccessfulRun = useCodeRunRewards(academicProfileDataId);
   const eligibility = useMemo(() => getCodeMatrixEligibility(userProfile, subjects), [userProfile, subjects]);
   const compilerAvailable = embedded || eligibility.eligible;
@@ -90,6 +92,7 @@ export default function CodeMatrixPage({
   const [sessionLanguage, setSessionLanguage] = useState("");
   const [sessionDrafts, setSessionDrafts] = useState(null);
   const [practiceLanguage, setPracticeLanguage] = useState(() => {
+    if (labSession) return "";
     const saved = readCodeMatrixPracticeState(academicProfileDataId);
     return saved.selectedQuestionId ? saved.selectedLanguage || '' : '';
   });
@@ -110,12 +113,12 @@ export default function CodeMatrixPage({
   const resizeCleanupRef = useRef(null);
   const appliedLaunchRef = useRef("");
   const mountedRef = useRef(true);
-  const sessionMode = Boolean(embedded && activeLaunch?.source === "chat" && activeLaunch.code);
+  const sessionMode = labSession || Boolean(embedded && activeLaunch?.source === "chat" && activeLaunch.code);
   const compilerLanguage = sessionMode
     ? sessionLanguage || activeLaunch.language
     : workspace.language;
   const workspaceLanguage = practiceLanguage || compilerLanguage;
-  const practice = useCodeMatrixPractice(academicProfileDataId, workspaceLanguage);
+  const practice = useCodeMatrixPractice(labSession ? "" : academicProfileDataId, workspaceLanguage);
   const { question: practiceQuestion, updateDraft: updatePracticeDraft, markSolved: markPracticeSolved, exitPractice } = practice;
   const practiceActive = Boolean(practice.question);
   const suggestedQuestions = useMemo(() => {
@@ -259,13 +262,14 @@ export default function CodeMatrixPage({
     if (appliedLaunchRef.current === handoffKey) return;
     appliedLaunchRef.current = handoffKey;
     stop();
-    exitPractice();
+    if (!labSession) exitPractice();
     setPracticeLanguage('');
     setShowSolvedQuestions(false);
     if (sessionMode) {
       setSessionLanguage(activeLaunch.language);
       setSessionDrafts({
         ...workspace.drafts,
+        ...(labSession && labDrafts),
         [activeLaunch.language]: activeLaunch.code,
       });
     } else if (workspace.language !== activeLaunch.language) {
@@ -280,7 +284,7 @@ export default function CodeMatrixPage({
     setActiveLine(0);
     setLineRequest(null);
     setNotice("");
-  }, [activeLaunch, busy, embedded, exitPractice, location.key, ready, sessionMode, stop, update, workspace.drafts, workspace.language]);
+  }, [activeLaunch, busy, embedded, exitPractice, labDrafts, labSession, location.key, ready, sessionMode, stop, update, workspace.drafts, workspace.language]);
 
   const run = useCallback(async (debug = false) => {
     if (busy || runRef.current || !compilerAvailable || !ready) return;
@@ -636,7 +640,8 @@ export default function CodeMatrixPage({
         <>
           <div className="cmx-toolbar">
             <label className="cmx-language"><span>Language</span><select aria-label="Programming language" value={workspaceLanguage} onChange={(event) => changeLanguage(event.target.value)}>{CODE_MATRIX_LANGUAGES.filter((item) => !(practice.panelOpen || practiceActive) || CODE_MATRIX_PRACTICE_LANGUAGES.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <button type="button" className="cmx-practice-trigger" onClick={practice.panelOpen || practiceActive ? returnToCompiler : openPractice}>{practice.panelOpen || practiceActive ? <><ArrowLeft size={14} aria-hidden="true" />Return to compiler</> : 'Try to solve?'}</button>
+            {labSession ? <span className="cmx-lab-label">{activeLaunch.title}</span> :
+              <button type="button" className="cmx-practice-trigger" onClick={practice.panelOpen || practiceActive ? returnToCompiler : openPractice}>{practice.panelOpen || practiceActive ? <><ArrowLeft size={14} aria-hidden="true" />Return to compiler</> : 'Try to solve?'}</button>}
             <div className="cmx-actions">
               {(busy || preview) && <button type="button" className="cmx-button" onClick={stop}><Square size={15} />Stop</button>}
               <button type="button" className="cmx-button" disabled={busy} onClick={() => void run(true)} title={workspaceLanguage === "python" ? "Run with a recorded line and variable trace" : "Run code and inspect errors"}><Bug size={16} />Debug</button>

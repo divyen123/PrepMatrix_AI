@@ -462,6 +462,11 @@ export function createAnatomyScene(host, onSelect, onStatus, onSkeleton) {
       motion?.sample(phase,t);
       draw();
     },
+    sampleCycle(state) {
+      currentPhase = state.pin;
+      motion?.sampleCycle(state);
+      draw();
+    },
     zoom(factor) {
       camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
       projection();

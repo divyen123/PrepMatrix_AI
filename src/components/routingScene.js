@@ -1,0 +1,243 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { createNetworkDevice } from "./networkDevices.js";
+import { INITIAL_LINKS, ROUTERS, linkId } from "../utils/routingLab.js";
+
+const points = {
+  A: new THREE.Vector3(-4.2, 0, 0), B: new THREE.Vector3(0, 0, -3),
+  C: new THREE.Vector3(0, 0, 3), D: new THREE.Vector3(4.2, 0, 0),
+};
+const mint = 0x45e4ce, sky = 0x70afff, gold = 0xffbc51, red = 0xf47f7a;
+const solid = color => new THREE.MeshBasicMaterial({ color });
+
+function device(id) {
+  const group = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(.89, .81, .17, 48),
+    new THREE.MeshStandardMaterial({ color: 0x263c5d, metalness: .22 }));
+  shell.position.y = -.09;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.84, .024, 8, 48), solid(sky));
+  rim.rotation.x = Math.PI / 2;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.96, 1.02, 64), solid(gold));
+  ring.rotation.x = -Math.PI / 2;
+  const router = createNetworkDevice("router", sky);
+  router.scale.setScalar(1.18);
+  router.rotation.y = id === "D" ? -.25 : .25;
+  group.add(shell, ring, rim, router);
+  group.position.copy(points[id]);
+  return { group, rim, ring };
+}
+
+function wire(id) {
+  const [a, b] = [...id].map(key => points[key]);
+  const group = new THREE.Group();
+  const axis = b.clone().sub(a);
+  const length = axis.length();
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, length, 12), solid(mint));
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.164, .164, length, 10),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: .17, depthWrite: false }));
+  const broken = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, -length / 2, 0), new THREE.Vector3(0, length / 2, 0),
+  ]), new THREE.LineDashedMaterial({ color: red, dashSize: .26, gapSize: .14 }));
+  broken.computeLineDistances();
+  group.add(beam, sleeve, broken);
+  group.position.lerpVectors(a, b, .5);
+  group.position.y = -.085;
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+  return { group, beam, sleeve, broken };
+}
+
+export function createRoutingScene(host, inspect, unavailable) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const canvas = renderer.domElement;
+  const root = document.createElement("div");
+  root.className = "rt-scene";
+  root.append(canvas);
+  host.append(root);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 80);
+  const controls = new OrbitControls(camera, canvas);
+  controls.minZoom = .8;
+  controls.maxZoom = 3;
+  controls.minPolarAngle = .2;
+  controls.maxPolarAngle = 1.06;
+  controls.enablePan = false;
+  controls.rotateSpeed = .6;
+  const keyLight = new THREE.DirectionalLight(0xfff9eb, 2.1);
+  keyLight.position.set(-5, 6, 5);
+  const fill = new THREE.DirectionalLight(0x8eadff, 2.4);
+  fill.position.set(4, 5, -4);
+  scene.add(keyLight, fill, new THREE.HemisphereLight(0xf3fbff, 0x8198cc, 1.7));
+
+  const events = new AbortController();
+  const { signal } = events;
+  const layers = [...ROUTERS, ...Object.keys(INITIAL_LINKS)].map(id => {
+    const router = id.length === 1;
+    const model = router ? device(id) : wire(id);
+    model.group.userData.id = id;
+    scene.add(model.group);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pl-btn rt-tag";
+    if (!router) button.dataset.wire = id;
+    button.addEventListener("click", () => inspect(id), { signal });
+    root.append(button);
+    return { ...model, router, button, id };
+  });
+  const packet = new THREE.Mesh(new RoundedBoxGeometry(.39, .39, .39, 2, .08),
+    new THREE.MeshStandardMaterial({ color: 0xffc354, emissive: 0xff8113, emissiveIntensity: .45 }));
+  packet.add(new THREE.Mesh(new THREE.SphereGeometry(.39, 24, 16), new THREE.MeshBasicMaterial({
+    color: gold, transparent: true, opacity: .22, depthWrite: false,
+  })));
+  scene.add(packet);
+
+  const axisX = new THREE.Vector3(), axisY = new THREE.Vector3();
+  const projection = new THREE.Vector3();
+  let width = 1, height = 1, animation = 0;
+  let frame, selected, hovered, start;
+
+  function render() {
+    animation = 0;
+    renderer.render(scene, camera);
+    for (const { id, group, button, router } of layers) {
+      projection.copy(group.position).project(camera);
+      const x = (projection.x + 1) * width / 2;
+      const y = (1 - projection.y) * height / 2;
+      const scale = height * camera.zoom / (camera.top - camera.bottom);
+      const above = projection.y > .25;
+      // Keep costs next to the wire so the packet never travels under a label.
+      const left = id === "BC" ? x + Math.max(23, scale * .54) : x;
+      const top = router ? y + (above ? -1.25 : .84) * scale + (above ? -10 : 10)
+        : y + (id === "BC" ? 0 : above ? -1 : 1) * Math.max(17, scale * .47);
+      button.hidden = Math.abs(projection.x) > 1 || Math.abs(projection.y) > 1;
+      button.style.left = Math.max(24, Math.min(width - 24, left)) + "px";
+      button.style.top = Math.max(15, Math.min(height - 15, top)) + "px";
+    }
+  }
+  function draw() {
+    if (!animation) animation = requestAnimationFrame(render);
+  }
+  function fit() {
+    camera.updateMatrixWorld();
+    axisX.setFromMatrixColumn(camera.matrixWorld, 0);
+    axisY.setFromMatrixColumn(camera.matrixWorld, 1);
+    const positions = Object.values(points);
+    const horizontal = Math.max(...positions.map(pos => Math.abs(pos.dot(axisX)))) + 1.25;
+    const vertical = Math.max(...positions.map(pos => Math.abs(pos.dot(axisY)))) + 1.58;
+    camera.top = Math.max(horizontal * height / width, vertical);
+    camera.right = camera.top * width / height;
+    camera.left = -camera.right;
+    camera.bottom = -camera.top;
+    camera.updateProjectionMatrix();
+    draw();
+  }
+  function resize() {
+    width = Math.max(1, root.clientWidth);
+    height = Math.max(1, root.clientHeight);
+    renderer.setSize(width, height, false);
+    fit();
+  }
+  function reset() {
+    camera.position.set(0, 14, 13);
+    camera.zoom = 1;
+    controls.update();
+    fit();
+  }
+  function highlight() {
+    if (!frame) return;
+    const { path, active, from, to } = frame;
+    for (const { id, button, router, ring, rim, beam, sleeve, broken } of layers) {
+      const focused = selected === id || hovered === id;
+      const live = router ? path.includes(id)
+        : path.some((node, i) => i > 0 && linkId(path[i - 1], node) === id);
+      const edge = frame.links[id];
+      if (router) {
+        ring.visible = active === id || focused;
+        rim.material.color.set(live ? mint : sky);
+      } else {
+        const color = !edge.up ? red : focused ? gold : live ? mint : 0x597da4;
+        beam.material.color.set(color);
+        beam.visible = edge.up;
+        sleeve.material.color.set(color);
+        sleeve.material.opacity = from && linkId(from, to) === id ? .54 : focused ? .35 : .14;
+        broken.visible = !edge.up;
+        button.toggleAttribute("data-off", !edge.up);
+      }
+      const label = router ? id : edge.up ? String(edge.cost) : "Off";
+      button.textContent = label;
+      button.setAttribute("aria-label", router ? "Router " + id : "Link " + id + ", " + (edge.up ? "cost " + label : "disconnected"));
+      button.setAttribute("aria-pressed", String(selected === id));
+      button.toggleAttribute("data-live", live);
+    }
+    draw();
+  }
+  function sample(t) {
+    if (!frame) return;
+    packet.visible = !!frame.from;
+    if (packet.visible) {
+      const progress = THREE.MathUtils.smoothstep(t, .04, .96);
+      packet.position.lerpVectors(points[frame.from], points[frame.to], progress);
+      packet.position.y = 1.18 - (frame.from === frame.to ? 0 : .74 * Math.sin(progress * Math.PI));
+      packet.rotation.y = progress * Math.PI;
+    }
+    draw();
+  }
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  const targets = layers.map(item => item.group);
+  function hit(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((event.clientX - rect.left) * 2 / rect.width - 1, 1 - (event.clientY - rect.top) * 2 / rect.height);
+    ray.setFromCamera(pointer, camera);
+    let part = ray.intersectObjects(targets, true).find(h => h.object.visible)?.object;
+    while (part && !part.userData.id) part = part.parent;
+    return part?.userData.id;
+  }
+  function hover(id) {
+    if (id === hovered) return;
+    hovered = id;
+    canvas.style.cursor = id ? "pointer" : "";
+    highlight();
+  }
+  canvas.addEventListener("pointerdown", e => {
+    start = e.isPrimary && !e.button ? new THREE.Vector2(e.clientX, e.clientY) : null;
+  }, { signal });
+  canvas.addEventListener("pointermove", e => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) start = null;
+    if (!e.buttons) hover(hit(e));
+  }, { signal });
+  canvas.addEventListener("pointerleave", () => hover(null), { signal });
+  canvas.addEventListener("pointercancel", () => { start = null; }, { signal });
+  canvas.addEventListener("pointerup", e => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) inspect(hit(e) ?? null);
+    start = null;
+  }, { signal });
+  canvas.addEventListener("webglcontextlost", unavailable, { signal });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  controls.addEventListener("change", fit);
+  const observer = new ResizeObserver(resize);
+  observer.observe(root);
+  reset();
+  resize();
+  return {
+    reset,
+    sample,
+    update(nextFrame, nextSelected) {
+      frame = nextFrame;
+      selected = nextSelected;
+      highlight();
+    },
+    dispose() {
+      events.abort();
+      observer.disconnect();
+      controls.dispose();
+      cancelAnimationFrame(animation);
+      scene.traverse(item => {
+        item.geometry?.dispose();
+        item.material?.dispose();
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+      root.remove();
+    },
+  };
+}
