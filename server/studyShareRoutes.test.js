@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { academicProfileContext } from "./profileDataScope.js";
 import { registerStudyShareRoutes, studySections, studyRole } from "./studyShareRoutes.js";
 
 const owner = { userId: "me", academicProfileId: "one" };
@@ -69,6 +70,70 @@ test("snapshots discard attachments, credentials, progress and injected fields",
   assert.equal(studySections([{ ...part, text: "a".repeat(30001) }]), null);
   assert.equal(studySections([]), null);
   assert.equal(studySections([{ ...part, href: "https://example.com" }])[0].href, "https://example.com/");
+});
+
+test("shared edits keep only matching, sanitized formatting in both copies and revision conflicts", async () => {
+  const user = { _id: friend.userId };
+  const { academicProfileId } = academicProfileContext(user);
+  const snapshot = {
+    ...doc, _id: "n".repeat(24), type: "note", collaborative: true, revision: 1,
+    editorProfileId: academicProfileId, sections: [{ title: "A", text: "B" }],
+  };
+  const writes = [];
+  const collections = {
+    studyShares: {
+      findOne: async () => snapshot,
+      findOneAndUpdate: async (filter, { $set, $inc }) => filter.revision === snapshot.revision
+        ? Object.assign(snapshot, $set, { revision: snapshot.revision + $inc.revision }) : null,
+    },
+    users: { findOne: async () => user },
+    academicProfileLocks: { updateOne: async () => ({ modifiedCount: 1 }), deleteOne() {} },
+    notes: {
+      findOne: async filter => ({ notes: [{ id: "copy", sourceKey: filter["notes.sourceKey"] }] }),
+      updateOne: async (_, { $set }) => writes.push($set["notes.$.detailsRich"]),
+    },
+  };
+  let edit;
+  registerStudyShareRoutes({
+    get() {},
+    post(path, middleware, handler) { if (path.endsWith("/edit-note")) edit = handler; },
+  }, {
+    getDb: async () => ({ collection: key => collections[key] }),
+    requireAuth: handler => handler,
+  });
+  async function send(body) {
+    const res = {
+      code: 200, set() {},
+      status(code) { this.code = code; return this; },
+      json(data) { this.data = data; },
+    };
+    await edit({
+      user, academicProfileId, params: { id: snapshot._id }, path: "/edit-note",
+      body: { title: "Study", details: "• Push\n• Pop", ...body },
+    }, res);
+    return res;
+  }
+  const saved = await send({ revision: 1, detailsRich: [
+    { text: "• Push", bold: true, href: "javascript:bad", private: "omit" },
+    { text: "\n• Pop", italic: true, underline: true, href: "https://example.org" },
+  ] });
+  const expected = [
+    { text: "• Push", bold: true, italic: false, underline: false, href: "" },
+    { text: "\n• Pop", bold: false, italic: true, underline: true, href: "https://example.org/" },
+  ];
+  assert.deepEqual(saved.data.content.detailsRich, expected);
+  assert.deepEqual(writes, [expected, expected]);
+  const conflict = await send({ revision: 1, details: "Stale edit" });
+  assert.equal(conflict.code, 409);
+  assert.deepEqual(conflict.data.latest.detailsRich, expected);
+  const oversized = await send({ revision: 2, detailsRich: [
+    { text: "• Push\n• Pop", href: "https://example.org/" + "x".repeat(2048) },
+  ] });
+  assert.equal(oversized.code, 400);
+  assert.equal(writes.length, 2);
+  assert.deepEqual((await send({ revision: 2, title: "Rename" })).data.content.detailsRich, expected);
+  assert.deepEqual((await send({ revision: 3, details: "Plain text" })).data.content.detailsRich, []);
+  assert.deepEqual((await send({ revision: 4, detailsRich: [{ text: "Hidden", bold: true }] })).data.content.detailsRich, []);
 });
 
 test("editor access cannot be granted on public links, non-notes, or old viewer snapshots", async () => {

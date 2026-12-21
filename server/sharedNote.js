@@ -25,7 +25,7 @@ export function sharedNoteContent(share, role) {
   return {
     topic: share.title + " with " + partner,
     details: share.sections[0].text,
-    detailsRich: [],
+    detailsRich: share.sections[0].detailsRich || [],
     collaboration: { id: share._id, title: share.title, partner, role, revision: share.revision },
   };
 }

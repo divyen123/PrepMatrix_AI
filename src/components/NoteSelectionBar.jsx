@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Archive, ArchiveRestore, CheckCheck, FolderInput, Trash2, X } from "lucide-react";
 
 export default function NoteSelectionBar({
-  notes, folders, archived, canResolve, onAll, onClear, onResolve, onArchive, onMove, onDelete,
+  notes, folders, archived, canResolve, onAll, onClear, onResolve, onArchive, onMove, onNewFolder, onDelete,
 }) {
   const [confirming, setConfirming] = useState(false);
   const ArchiveIcon = archived ? ArchiveRestore : Archive;
@@ -21,12 +21,14 @@ export default function NoteSelectionBar({
           <strong aria-live="polite">{notes.length} selected</strong>
           <button type="button" onClick={onAll}>Select all</button>
           <button type="button" disabled={!canResolve} onClick={onResolve}><CheckCheck size={16} />Resolve</button>
-          {!archived && folders.length > 0 && (
+          {!archived && (
             <label className="note-selection-move">
               <FolderInput size={15} />Move to
-              <select aria-label="Move selected notes to" value="" onChange={event => onMove(event.target.value)}>
+              <select aria-label="Move selected notes to" value="" onChange={event =>
+                event.target.value === "new" ? onNewFolder() : onMove(event.target.value)}>
                 <option value="" disabled>Move to…</option>
-                <option value="unfiled">Unfiled</option>
+                <option value="new">+ New folder…</option>
+                {folders.length > 0 && <option value="unfiled">Unfiled</option>}
                 {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
               </select>
             </label>

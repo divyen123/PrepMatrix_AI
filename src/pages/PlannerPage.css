@@ -359,6 +359,25 @@ body .planner-route-page .schedule-card.is-unplanned .card-subtext {
   line-height: 1.6;
 }
 
+.schedule-card-header .planner-day-lock {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  color: var(--text);
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+@media (min-width: 769px) {
+  .schedule-card.is-unplanned .schedule-card-header { align-items: center; }
+  .schedule-card-header .planner-day-lock { margin-left: auto; }
+}
+
+@media (max-width: 768px) {
+  .schedule-card .schedule-card-header { gap: 10px; }
+}
+
 .planner-subject-picker {
   min-width: 0;
   width: 100%;

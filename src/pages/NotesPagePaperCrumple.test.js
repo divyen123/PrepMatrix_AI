@@ -11,7 +11,7 @@ test("keeps the full note view free of the Study note badge and status/planner c
   assert.ok(start >= 0 && end > start, "the full-view modal should contain PaperCrumple");
   const fullView = source.slice(start, end);
 
-  assert.match(fullView, /<PaperCrumple\b[^>]*disabled=\{isNoteDialogEditing \|\| noteDialogDeletePending\}[^>]*onDismiss=\{closeNoteDetails\}/u);
+  assert.match(fullView, /<PaperCrumple\b[^>]*disabled=\{isNoteDialogEditing \|\| noteDialogDeletePending \|\| noteFullscreen\}[^>]*onDismiss=\{closeNoteDetails\}/u);
   assert.doesNotMatch(fullView, /note-details-meta|Editing study note|>Study note</u);
   assert.match(fullView, /aria-label="Close note details"[\s\S]*?onClick=\{closeNoteDetails\}/u);
 });

@@ -32,6 +32,9 @@ test("planner access distinguishes schedule mutations from ordinary child progre
   assert.equal(kidsWorkspaceScheduleChanged(existing, {
     scheduleStartDate: "2026-08-10",
   }), true);
+  assert.equal(kidsWorkspaceScheduleChanged(existing, {
+    schedule: [{ ...existing.schedule[0], lockNextDayTasks: false }],
+  }), true);
 });
 
 test("planner access treats validated per-task recheck metadata as ordinary child progress", () => {

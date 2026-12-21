@@ -68,3 +68,11 @@ test("DOM extraction keeps only supported inline formatting and plain line break
   assert.equal(richText.find((part) => part.text.includes("reference"))?.href, "");
   assert.equal(richText.at(-1).href, "https://example.com/");
 });
+
+test("the trailing caret placeholder is never an extra blank line in the note", () => {
+  const root = { childNodes: [
+    { nodeType: 3, nodeValue: "• First\n" },
+    { nodeType: 1, tagName: "BR", hasAttribute: key => key === "data-note-end" },
+  ] };
+  assert.equal(noteRichTextToPlainText(readNoteRichTextFromElement(root)), "• First\n");
+});

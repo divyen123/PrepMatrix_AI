@@ -1,10 +1,10 @@
 import StudyShare, { sharePath } from "../components/StudyShare";
 import { useSharedNotes } from "./useSharedNotes";
 import { noteItem } from "../utils/studyContent";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Copy, FolderPlus, Pencil, Search, Trash2, Users, X } from "lucide-react";
+import { Check, Copy, FolderPlus, Maximize2, Minimize2, Pencil, Search, Trash2, Users, X } from "lucide-react";
 import NoteCard from "../components/NoteCard";
 import NoteFolders from "../components/NoteFolders";
 import NoteSelectionBar from "../components/NoteSelectionBar";
@@ -33,6 +33,18 @@ import {
 import "./NotesPage.css";
 
 const NOTES_PER_PAGE = 12;
+const SHARED_DETAILS_LIMIT = 30000;
+
+function NoteFullscreenButton({ expanded, onToggle }) {
+  const Icon = expanded ? Minimize2 : Maximize2;
+  const label = expanded ? "Exit fullscreen" : "Enter fullscreen";
+  return (
+    <button type="button" className="note-details-close note-expand" aria-label={label} title={label}
+      onMouseDown={event => event.preventDefault()} onClick={onToggle}>
+      <Icon aria-hidden="true" size={16} />
+    </button>
+  );
+}
 
 function rankSearchMatch(fields, query) {
   const cleanQuery = query.trim().toLowerCase();
@@ -104,7 +116,8 @@ function NotesPage({
   const [topic, setTopic] = useState("");
   const [details, setDetails] = useState("");
   const [detailsRich, setDetailsRich] = useState([]);
-  const [folderAction, setFolderAction] = useState("");
+  const [folderAction, setFolderAction] = useState(null);
+  const [noteFullscreen, setNoteFullscreen] = useState(false);
   const [filter, setFilter] = useState("All");
   const [notesPage, setNotesPage] = useState(1);
   const [isCaptureOpen, setIsCaptureOpen] = useState(false);
@@ -118,7 +131,9 @@ function NotesPage({
   const [isNoteDialogEditing, setIsNoteDialogEditing] = useState(false);
   const [editNoteTopic, setEditNoteTopic] = useState("");
   const [editNoteDetails, setEditNoteDetails] = useState("");
+  const [editNoteDetailsRich, setEditNoteDetailsRich] = useState([]);
   const [editShare, setEditShare] = useState(null);
+  const tooLongToShare = Boolean(editShare && editNoteDetails.trim().length > SHARED_DETAILS_LIMIT);
   const [shareError, setShareError] = useState("");
   const [savingDraft, setSavingDraft] = useState(false);
   const savingDraftRef = useRef(false);
@@ -126,6 +141,7 @@ function NotesPage({
   const noteDetailsCloseRef = useRef(null);
   const notesLoadMoreRef = useRef(null);
   const noteEditTopicRef = useRef(null);
+  const noteEditDetailsRef = useRef(null);
   const noteEditTriggerRef = useRef(null);
   const noteDialogEditingRef = useRef(false);
   const previouslyFocusedNoteRef = useRef(null);
@@ -136,6 +152,13 @@ function NotesPage({
   const noteCaptureTopicRef = useRef(null);
   const noteCaptureDetailsRef = useRef(null);
   const noteUtilityDialogRef = useRef(null);
+  const fullscreenControl = <NoteFullscreenButton expanded={noteFullscreen}
+    onToggle={() => setNoteFullscreen(value => !value)} />;
+  const exitFullscreen = useEffectEvent(() => {
+    if (!noteFullscreen) return false;
+    setNoteFullscreen(false);
+    return true;
+  });
   const curriculumExamples = useMemo(
     () => getAcademicProfileExamples(userProfile),
     [userProfile],
@@ -193,7 +216,7 @@ function NotesPage({
     const handleDialogKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (savingDraftRef.current) return;
+        if (savingDraftRef.current || exitFullscreen()) return;
         setIsCaptureOpen(false);
         setIsStatusOpen(false);
         return;
@@ -216,6 +239,7 @@ function NotesPage({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", handleDialogKeyDown);
       releaseScrollLock();
+      setNoteFullscreen(false);
       if (previousFocus?.isConnected) previousFocus.focus?.({ preventScroll: true });
     };
   }, [isCaptureOpen, isStatusOpen]);
@@ -231,14 +255,18 @@ function NotesPage({
     removeNotesFromPlanner(schedule, candidateNotes).changed
   );
 
+  // A pending whole-board save must finish before a folder can move its notes.
+  const queueBoardWrite = write => {
+    const request = saveChain.current.then(write);
+    saveChain.current = request.catch(() => undefined);
+    return request;
+  };
+
   const saveNotes = async (nextNotes, removedIds = []) => {
     setNotes(nextNotes);
-    // Whole-board writes must arrive in order, including a quick move followed by an archive.
-    const request = saveChain.current.then(() =>
-      api.saveNotes(nextNotes, { academicProfileId: academicProfileDataId, removedIds }));
-    saveChain.current = request.catch(() => undefined);
     try {
-      await request;
+      await queueBoardWrite(() =>
+        api.saveNotes(nextNotes, { academicProfileId: academicProfileDataId, removedIds }));
       return true;
     } catch (error) {
       setNotes(current => current === nextNotes ? notes : current);
@@ -325,6 +353,7 @@ function NotesPage({
     setShareError("");
     setEditNoteTopic(note.collaboration?.title || note.topic || "");
     setEditNoteDetails(note.details || "");
+    setEditNoteDetailsRich(note.detailsRich || []);
     noteDialogEditingRef.current = true;
     setIsNoteDialogEditing(true);
     window.requestAnimationFrame(() => noteEditTopicRef.current?.focus());
@@ -338,10 +367,11 @@ function NotesPage({
 
   const saveEditedNote = async (event) => {
     event.preventDefault();
-    if (!selectedNoteId || savingDraftRef.current || shareChanged) return;
+    if (!selectedNoteId || savingDraftRef.current || shareChanged || tooLongToShare) return;
 
     const cleanTopic = editNoteTopic.trim();
     const cleanDetails = editNoteDetails.trim();
+    const cleanRich = trimNoteRichText(editNoteDetailsRich);
     if (!cleanTopic && !cleanDetails) {
       setNotification?.("Add a topic or details before saving.");
       noteEditTopicRef.current?.focus();
@@ -355,7 +385,7 @@ function NotesPage({
       setShareError("");
       try {
         const { content } = await api.post(sharePath + "/" + editShare.id + "/edit-note", {
-          title: cleanTopic, details: cleanDetails, revision: editShare.revision,
+          title: cleanTopic, details: cleanDetails, detailsRich: cleanRich, revision: editShare.revision,
         }, { academicProfileId: academicProfileDataId });
         setNotes(current => current.map(item => {
           if (item.id !== selectedNoteId) return item;
@@ -380,7 +410,7 @@ function NotesPage({
         ...item,
         topic: cleanTopic || "Untitled doubt",
         details: cleanDetails,
-        detailsRich: cleanDetails === (item.details || "").trim() ? item.detailsRich : [],
+        detailsRich: cleanRich,
         updatedAt,
       } : item);
       if (!await savePersonalDraft(next)) return;
@@ -573,7 +603,7 @@ function NotesPage({
       if (event.target.closest?.("dialog.study-dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (savingDraftRef.current) return;
+        if (savingDraftRef.current || exitFullscreen()) return;
 
         if (noteDialogEditingRef.current) {
           noteDialogEditingRef.current = false;
@@ -590,7 +620,7 @@ function NotesPage({
 
       if (event.key !== "Tab" || !noteDetailsModalRef.current) return;
       const focusable = Array.from(noteDetailsModalRef.current.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'a[href], button:not([disabled]), input:not([disabled]), [contenteditable="true"], select:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ));
 
       if (focusable.length === 0) {
@@ -614,6 +644,7 @@ function NotesPage({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", handleDialogKeyDown);
       releaseScrollLock();
+      setNoteFullscreen(false);
 
       const previousElement = previouslyFocusedNoteRef.current;
       previouslyFocusedNoteRef.current = null;
@@ -824,7 +855,7 @@ function NotesPage({
                 <button
                   className="primary-btn notes-add-btn"
                   disabled={isNotesLoading}
-                  onClick={() => setFolderAction("Create")}
+                  onClick={() => setFolderAction({ type: "Create" })}
                   type="button"
                 >
                   <FolderPlus aria-hidden="true" size={14} /> New folder
@@ -884,13 +915,19 @@ function NotesPage({
 
 
         {!isNotesLoading && <NoteFolders
-          action={folderAction} setAction={setFolderAction}
+          action={folderAction} setAction={setFolderAction} queueBoardWrite={queueBoardWrite}
           notes={notes} folders={folders} view={view} onView={changeView}
           onOpen={openNoteDetails} destination={selection.drag?.destination}
           profileId={academicProfileDataId}
-          onSaved={(nextFolders, removedId) => {
+          onSaved={(nextFolders, removedId, movedIds) => {
             setFolders(nextFolders);
-            if (removedId) {
+            if (movedIds) {
+              const created = nextFolders.at(-1);
+              const moving = new Set(movedIds);
+              setNotes(current => current.map(note => moving.has(note.id) ? { ...note, folderId: created.id } : note));
+              selection.clear();
+              setNotification?.("Moved to " + created.name + ".");
+            } else if (removedId) {
               setNotes(current => current.map(note => note.folderId === removedId ? { ...note, folderId: null } : note));
               changeView("all");
             } else if (archiveView) changeView("all");
@@ -945,6 +982,7 @@ function NotesPage({
             onClear={selection.clear} onResolve={() => completeNotes(selectedNotes)}
             onArchive={() => archiveNotes(selection.selected, !archiveView)}
             onMove={id => moveNotes(selection.selected, id === "unfiled" ? "" : id)}
+            onNewFolder={() => setFolderAction({ type: "Create", noteIds: selectedNotes.map(note => note.id) })}
             onDelete={() => deleteNotes(selectedNotes)} />
         )}
       </section>
@@ -959,6 +997,7 @@ function NotesPage({
       {selectedNote && typeof document !== "undefined" && createPortal(
         <div
           className="note-details-overlay note-opened-overlay"
+          data-fullscreen={noteFullscreen || undefined}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeNoteDetails();
           }}
@@ -970,7 +1009,7 @@ function NotesPage({
             aria-modal="true"
             className="note-details-dialog note-opened-dialog"
             dialogRef={noteDetailsModalRef}
-            disabled={isNoteDialogEditing || noteDialogDeletePending}
+            disabled={isNoteDialogEditing || noteDialogDeletePending || noteFullscreen}
             id="note-details-dialog"
             onDismiss={closeNoteDetails}
             role="dialog"
@@ -982,6 +1021,7 @@ function NotesPage({
                   <time dateTime={selectedNote.createdAt}>Saved {selectedCreatedAt}</time>
                 ) : null}
               </div>
+              {fullscreenControl}
               <button
                 aria-label="Close note details"
                 className="note-details-close"
@@ -1061,22 +1101,35 @@ function NotesPage({
                     />
                   </label>
 
-                  <label className="note-details-edit-field">
-                    <span>Details</span>
-                    <textarea
+                  <div className="note-details-edit-field note-body-field">
+                    <div className="note-editor-tools">
+                      <label id="note-edit-label" htmlFor="note-edit-details">Details</label>
+                      <NoteFormattingToolbar editorRef={noteEditDetailsRef} disabled={savingDraft} />
+                    </div>
+                    <NoteRichTextEditor
+                      key={editShare?.revision ?? "private"}
+                      id="note-edit-details"
+                      ref={noteEditDetailsRef}
+                      aria-labelledby="note-edit-label"
+                      aria-required={!!editShare}
+                      aria-invalid={tooLongToShare}
                       disabled={savingDraft}
-                      maxLength={editShare ? 30000 : undefined}
-                      required={!!editShare}
-                      onChange={(event) => setEditNoteDetails(event.target.value)}
+                      initialText={editNoteDetails}
+                      initialRichText={editNoteDetailsRich}
+                      onChange={({ text, richText }) => {
+                        setEditNoteDetails(text);
+                        setEditNoteDetailsRich(richText);
+                      }}
                       placeholder="Write what confused you, where to revise, or what to ask later"
-                      rows="7"
-                      value={editNoteDetails}
                     />
-                  </label>
+                  </div>
 
                   <p className="note-details-edit-help" id="note-edit-help">
                     {editShare ? "Status and planner details are private to you." : "Status and planner details stay unchanged."}
                   </p>
+                  {tooLongToShare && <p className="note-share-error" role="alert">
+                    Shared notes allow 30,000 characters. Remove {editNoteDetails.trim().length - SHARED_DETAILS_LIMIT} to save.
+                  </p>}
                   {shareError && !shareChanged && <p className="note-share-error" role="alert">{shareError}</p>}
                 </form>
               ) : (
@@ -1114,7 +1167,7 @@ function NotesPage({
                   </button>
                   <button
                     className="note-dialog-button is-save"
-                    disabled={savingDraft || (editShare ? !!shareChanged || !editNoteTopic.trim() || !editNoteDetails.trim()
+                    disabled={savingDraft || tooLongToShare || (editShare ? !!shareChanged || !editNoteTopic.trim() || !editNoteDetails.trim()
                       : !editNoteTopic.trim() && !editNoteDetails.trim())}
                     form="note-details-edit-form"
                     type="submit"
@@ -1190,6 +1243,7 @@ function NotesPage({
       {isCaptureOpen && createPortal(
         <div
           className="note-details-overlay notes-dialog-overlay"
+          data-fullscreen={noteFullscreen || undefined}
           onMouseDown={(event) => {
             if (!savingDraft && event.target === event.currentTarget) setIsCaptureOpen(false);
           }}
@@ -1209,6 +1263,7 @@ function NotesPage({
               <div>
                 <h3 id="note-capture-title">Add a study note</h3>
               </div>
+              {fullscreenControl}
               <button aria-label="Close" className="note-details-close" onClick={() => setIsCaptureOpen(false)} type="button">
                 <X size={17} />
               </button>
@@ -1225,7 +1280,7 @@ function NotesPage({
               />
             </label>
 
-            <div className="field-stack">
+            <div className="field-stack note-body-field">
               <label htmlFor="note-capture-details">Details</label>
               <NoteRichTextEditor
                 aria-label="Details"

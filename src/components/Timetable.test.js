@@ -50,6 +50,8 @@ test("requires a subject before enabling schedule generation", async () => {
     assert.doesNotMatch(configuredMarkup, /Add a subject first|>Add subject/u);
     assert.match(configuredMarkup, /Exam date|Exam strategy/u);
     assert.match(configuredMarkup, /Subjects to include/u);
+    assert.match(configuredMarkup, /aria-checked="true"[^>]*role="switch"/u);
+    assert.match(configuredMarkup, /Lock next day’s tasks/u);
     assert.match(configuredMarkup, /type="checkbox" checked=""\/><span>Maths<\/span>/u);
     assert.match(configuredMarkup, /1 of 1 selected/u);
     assert.match(configuredMarkup, /No timetable generated yet/u);
@@ -247,13 +249,14 @@ test("shows an unlock icon only for the immediate eligible next study day", asyn
         tasks: [{ task: "Day 3 topic", time: "Morning · 45 min" }],
       },
     ];
-    const renderPlanner = (completed) => renderToStaticMarkup(
+    const renderPlanner = (completed, overrides = {}) => renderToStaticMarkup(
       React.createElement(Timetable, {
         ...baseProps,
         completed,
         schedule,
         scheduleStartDate: "2999-01-01",
         subjects: [{ name: "Study subject", chapters: 3, difficulty: "medium" }],
+        ...overrides,
       }),
     );
     const beforeCompletion = renderPlanner([]);
@@ -265,6 +268,15 @@ test("shows an unlock icon only for the immediate eligible next study day", asyn
     assert.doesNotMatch(beforeCompletion, /Take unlock quiz for Day/u);
     assert.deepEqual(unlockDayLabels, [2]);
     assert.doesNotMatch(afterDayOne, /Take unlock quiz for Day 3/u);
+    const unlocked = renderPlanner(["Day 1 topic"], {
+      schedule: [{ ...schedule[0], lockNextDayTasks: false }, ...schedule.slice(1)],
+    });
+    assert.match(unlocked, /aria-checked="false"[^>]*role="switch"/u);
+    assert.doesNotMatch(unlocked, /Take unlock quiz|Locked until|is-locked/u);
+    const futureTasks = unlocked.match(/<input[^>]*aria-label="Mark Day [23] topic complete"[^>]*>/gu);
+    assert.equal(futureTasks.length, 2);
+    futureTasks.forEach(task => assert.doesNotMatch(task, /disabled=/u));
+    assert.doesNotMatch(renderPlanner([], { canManageSchedule: false }), /role="switch"/u);
   } finally {
     await vite.close();
   }

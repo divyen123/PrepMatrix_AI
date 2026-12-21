@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { trimNoteRichText } from "../src/utils/noteRichText.js";
 import { sharedGuideDetail, sharedTopic } from "../src/utils/studyContent.js";
 import {
   isEditorNote, noteParticipant, pollSharedNotes, savedNoteId, saveSharedNote, sharedNoteContent, updateSavedCopies,
@@ -171,6 +172,14 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
       || !Number.isSafeInteger(body.revision)) {
       return failure(res, "Enter a title of up to 180 characters and details of up to 30,000 characters.");
     }
+    // Older clients send only plain text. Preserve formatting on a title-only
+    // edit, but never attach segments from a different version of the text.
+    const segments = trimNoteRichText(body.detailsRich ?? doc.sections[0].detailsRich);
+    const detailsRich = segments.map(part => part.text).join("") === details ? segments : [];
+    if (detailsRich.some(part => part.href.length > 2048)
+      || detailsRich.reduce((size, part) => size + part.href.length, title.length + details.length) > 450000) {
+      return failure(res, "Shorten the links in this shared note. Each URL can have up to 2,048 characters.");
+    }
     const result = await withAcademicProfileWriteFence(db, req, async () => {
       if (!await savedNoteId(db, owner, id)) return null;
       const participant = role === "owner" ? owner : { "invites.id": owner.userId, editorProfileId: owner.academicProfileId };
@@ -178,7 +187,7 @@ export function registerStudyShareRoutes(app, { getDb, requireAuth, mutationSecu
         _id: id, type: "note", collaborative: true, audience: "invite", "invites.0.role": "editor",
         ...participant, ...active(), revision: body.revision,
       }, {
-        $set: { title, sections: [{ title, text: details }], updatedAt: new Date() }, $inc: { revision: 1 },
+        $set: { title, sections: [{ title, text: details, detailsRich }], updatedAt: new Date() }, $inc: { revision: 1 },
       }, { returnDocument: "after" });
       if (!updated) {
         const current = await shares.findOne({ _id: id });

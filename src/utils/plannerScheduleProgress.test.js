@@ -12,10 +12,12 @@ import {
   getPlannerNextUnlockCandidateIndex,
   getPlannerUnlockQuizContext,
   isPlannerDayCompleted,
+  isPlannerDayLockEnabled,
   isPlannerTaskCompleted,
   isPlannerTaskPending,
   isPlannerTaskRecheckPending,
   reopenPlannerTask,
+  withPlannerDayLock,
 } from "./plannerScheduleProgress.js";
 import { getPlannerMetrics } from "./plannerMetrics.js";
 
@@ -91,6 +93,43 @@ test("legacy schedules derive dates from their start date and safely lock undate
     isLocked: true,
     isUnlocked: false,
   });
+});
+
+test("turning off day locks opens the whole plan without erasing dates, progress or quiz proofs", () => {
+  const schedule = deepFreeze([
+    { day: 1, tasks: [{ task: "Algebra" }], excludedSubjectNames: ["History"] },
+    { day: 2, tasks: [{ task: "Geometry" }] },
+    { day: 3, tasks: [] },
+    { day: 4, tasks: [{ task: "Calculus" }] },
+  ]);
+  const completed = ["Algebra"];
+  const start = "2026-04-15";
+  const today = localDate(2026, 4, 15);
+  const result = { score: 9, total: 10 };
+  const options = { scheduleStartDate: start, today };
+  assert.equal(isPlannerDayLockEnabled(schedule), true);
+  assert.equal(getPlannerNextUnlockCandidateIndex(schedule, completed, start, today), 1);
+
+  const open = withPlannerDayLock(schedule, false);
+  assert.equal(isPlannerDayLockEnabled(JSON.parse(JSON.stringify(open))), false);
+  assert.equal(getPlannerNextUnlockCandidateIndex(open, completed, start, today), -1);
+  assert.equal(completePlannerUnlockQuiz(open, completed, 1, result, options).reason, "not-eligible");
+  for (const dayIndex of [1, 2, 3]) {
+    const day = getPlannerDayProgression(open, [], dayIndex, start, today);
+    assert.equal(day.isLocked, false);
+    assert.equal(day.canAttemptUnlockQuiz, false);
+    assert.equal(day.dateKey, "2026-04-" + (15 + dayIndex));
+  }
+  const checked = completePlannerTask(open, completed, 3, 0);
+  assert.equal(isPlannerDayCompleted(checked.schedule[3], checked.completed), true);
+  const locked = withPlannerDayLock(checked.schedule, true);
+  assert.equal(getPlannerDayProgression(locked, checked.completed, 3, start, today).isLocked, true);
+  assert.equal(isPlannerDayCompleted(locked[3], checked.completed), true);
+  assert.deepEqual(locked[0].excludedSubjectNames, ["History"]);
+
+  const passed = completePlannerUnlockQuiz(schedule, completed, 1, result, options);
+  const restored = withPlannerDayLock(withPlannerDayLock(passed.schedule, false), true);
+  assert.equal(getPlannerDayProgression(restored, completed, 1, start, today).isQuizUnlocked, true);
 });
 
 test("rest days use the same date gate and are not counted as completed study days", () => {

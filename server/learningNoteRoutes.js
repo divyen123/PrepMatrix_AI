@@ -14,7 +14,7 @@ async function readFolders(collection, profile) {
 
 // The profile fence serializes changes to folder names and membership. Never
 // replace the notes array when changing a folder (shared copies can be edited).
-async function changeFolder(collection, profile, { id, name, remove }) {
+async function changeFolder(collection, profile, { id, name, remove, noteIds }) {
   const current = await readFolders(collection, profile);
   if (id && !current.some(folder => folder.id === id)) {
     throw Object.assign(new Error("This folder no longer exists."), { status: 404 });
@@ -38,6 +38,21 @@ async function changeFolder(collection, profile, { id, name, remove }) {
   const folders = id
     ? current.map(folder => folder.id === id ? { ...folder, name: title } : folder)
     : [...current, { id: randomUUID(), name: title }];
+  if (noteIds !== undefined) {
+    if (!Array.isArray(noteIds) || !noteIds.length || noteIds.some(key =>
+      !(typeof key === "string" && key.trim()) && !Number.isSafeInteger(key))) {
+      throw Object.assign(new Error("Select notes to move."), { status: 400 });
+    }
+    // Require every selected note to still exist. Create and file together
+    // without replacing any edits made while the dialog was open.
+    const result = await collection.updateOne({ ...profile, "notes.id": { $all: noteIds } }, {
+      $set: { folders, updatedAt, "notes.$[filed].folderId": folders.at(-1).id },
+    }, { arrayFilters: [{ "filed.id": { $in: noteIds } }] });
+    if (!result.matchedCount) {
+      throw Object.assign(new Error("The selection changed. Refresh your notes and try again."), { status: 409 });
+    }
+    return folders;
+  }
   await collection.updateOne(profile, {
     $set: { folders, updatedAt }, $setOnInsert: { ...profile, notes: [] },
   }, { upsert: true });
@@ -82,6 +97,7 @@ export function registerLearningNoteRoutes(app, {
       const folders = await withProfileWriteFence(db, req, () =>
         changeFolder(db.collection("notes"), academicProfileFilter(req), {
           id: req.params.id, name: req.body?.name, remove: req.method === "DELETE",
+          noteIds: req.method === "POST" ? req.body?.noteIds : undefined,
         }),
       );
       return res.status(req.method === "POST" ? 201 : 200).json({ folders });

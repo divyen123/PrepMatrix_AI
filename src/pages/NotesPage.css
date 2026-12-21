@@ -449,6 +449,37 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   gap: 14px;
 }
 
+.note-details-header:has(.note-expand),
+.notes-dialog-header:has(.note-expand) {
+  align-items: center;
+  gap: 8px;
+}
+
+.note-details-dialog .note-expand {
+  margin-left: auto;
+}
+
+.note-editor-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+
+.note-editor-tools .note-format-toolbar-wrap {
+  height: auto;
+}
+
+.note-editor-tools .note-format-link-popover {
+  inset: calc(100% + 4px) 0 auto auto;
+}
+
+.note-body-field, .note-details-edit-form {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .note-details-chips {
   display: flex;
   align-items: center;
@@ -602,7 +633,8 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   gap: 6px;
 }
 
-.note-details-edit-field > span {
+.note-details-edit-field > span,
+.note-editor-tools > label {
   color: var(--text-muted);
   font-size: 0.66rem;
   font-weight: 800;
@@ -611,7 +643,7 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
 }
 
 .note-details-edit-field input,
-.note-details-edit-field textarea {
+.note-details-edit-field .note-rich-text-editor {
   width: 100%;
   color: var(--text);
   background: var(--surface-strong);
@@ -625,16 +657,17 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   padding: 8px 11px;
 }
 
-.note-details-edit-field textarea {
+.note-details-edit-field .note-rich-text-editor {
   min-height: 170px;
   max-height: 36dvh;
   padding: 10px 11px;
   line-height: 1.55;
-  resize: vertical;
+  cursor: text;
+  user-select: text;
 }
 
 .note-details-edit-field input:focus,
-.note-details-edit-field textarea:focus {
+.note-details-edit-field .note-rich-text-editor:focus {
   border-color: rgba(var(--accent-rgb), 0.56);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
   outline: none;
@@ -849,7 +882,7 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
     border-radius: 22px;
   }
 
-  .note-details-edit-field textarea {
+  .note-details-edit-field .note-rich-text-editor {
     min-height: 150px;
     max-height: 30dvh;
   }
@@ -875,6 +908,57 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   .note-dialog-delete-confirm .note-dialog-button {
     flex: 1 1 0;
   }
+}
+
+/* Keep a readable line length while the writing surface fills the viewport. */
+.note-details-overlay[data-fullscreen] {
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+body .note-details-overlay[data-fullscreen] > .note-details-dialog {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: clamp(16px, 4dvh, 44px) max(16px, (100% - 980px) / 2);
+  border: 0;
+  border-radius: 0;
+  background: var(--note-details-solid-surface);
+  overscroll-behavior: contain;
+  animation: none;
+}
+
+.note-details-overlay[data-fullscreen] :is(.note-details-dialog, .note-details-content, .note-details-edit-form, .note-body-field) {
+  display: flex;
+  flex-direction: column;
+}
+
+.note-details-overlay[data-fullscreen] :is(.note-details-content, .note-details-edit-form, .note-body-field) {
+  flex: 1 0 auto;
+}
+
+.note-details-overlay[data-fullscreen] :is(#note-details-description, .note-rich-text-editor) {
+  flex: 1 1 0;
+  min-height: 140px;
+  max-height: none;
+  font-size: 1rem;
+  line-height: 1.75;
+  padding: clamp(10px, 2vw, 24px);
+  overscroll-behavior: contain;
+}
+
+.note-details-overlay[data-fullscreen] .note-details-footer {
+  touch-action: auto;
+}
+
+@media (max-width: 420px) {
+  .note-editor-tools .note-format-link-popover { left: 0; right: auto; }
+  .notes-modal-card .notes-form-row { grid-template-columns: minmax(0, 1fr); }
+  .notes-modal-card .notes-capture-save { justify-self: end; }
+  .note-details-chips time { white-space: normal; }
 }
 
 @media (prefers-reduced-motion: reduce) {

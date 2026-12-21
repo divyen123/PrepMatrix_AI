@@ -13,7 +13,9 @@ import { toast } from "../utils/toast";
 import successSound from "../assets/success.mp3";
 import PlannerUnlockQuizDialog from "./PlannerUnlockQuizDialog";
 import PlannerScheduleReorderDialog from "./PlannerScheduleReorderDialog";
+import SquishSwitch from "./SquishSwitch";
 import api from "../utils/apiClient";
+import { academicProfileStorageKey } from "../utils/academicProfileScope";
 import { createAiIdempotencyKey, getAiRequestErrorMessage } from "../utils/aiQuota";
 import { generateSchedule } from "../utils/scheduleGenerator";
 import { normalizeSubjectNames } from "../utils/subjectPlanning";
@@ -38,12 +40,14 @@ import {
   getPlannerDayProgression,
   getPlannerNextUnlockCandidateIndex,
   getPlannerSessionLabel,
+  isPlannerDayLockEnabled,
   isPlannerMemoryReviewTask,
   isPlannerTaskCompleted,
   isPlannerTaskPending,
   isPlannerTaskRecheckPending,
   preparePlannerMemoryReviewNavigation,
   reopenPlannerTask,
+  withPlannerDayLock,
 } from "../utils/plannerScheduleProgress";
 import { buildPlannerUnlockQuizRequest } from "../utils/plannerUnlockQuiz";
 
@@ -254,6 +258,16 @@ function Timetable({
 }) {
   const [examDate, setExamDate] = useState("");
   const [planMode, setPlanMode] = useState("balanced");
+  const dayLockKey = academicProfileStorageKey(academicProfileDataId, "planner-day-lock");
+  const [draftDayLock, setDraftDayLock] = useState(() => {
+    if (schedule.length) return isPlannerDayLockEnabled(schedule);
+    try {
+      return !dayLockKey || globalThis.localStorage?.getItem(dayLockKey) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const lockNextDayTasks = schedule.length ? isPlannerDayLockEnabled(schedule) : draftDayLock;
   const [draftExclusions, setDraftExclusions] = useState(null);
   const subjectNames = useMemo(() => normalizeSubjectNames(subjects), [subjects]);
   const savedExclusions = schedule[0]?.excludedSubjectNames;
@@ -331,6 +345,23 @@ function Timetable({
   }, []);
 
   useEffect(() => subscribeToLocalDateChanges(setToday), []);
+
+  // Keep the empty generator's preference when a profile clears its schedule.
+  useEffect(() => {
+    if (!dayLockKey) return;
+    try {
+      globalThis.localStorage?.setItem(dayLockKey, String(lockNextDayTasks));
+    } catch {
+      // Active schedules still persist the setting with the workspace.
+    }
+  }, [dayLockKey, lockNextDayTasks]);
+
+  const changeDayLock = (enabled) => {
+    if (!canManageSchedule) return requestParentAccess();
+    setDraftDayLock(enabled);
+    setUnlockQuizTarget(null);
+    if (schedule.length) setSchedule(withPlannerDayLock(schedule, enabled));
+  };
 
   const activeUnlockProgression = unlockQuizTarget
     ? getPlannerDayProgression(
@@ -607,7 +638,7 @@ function Timetable({
 
       setUnlockQuizTarget(null);
       setDraftExclusions(null);
-      setSchedule(result);
+      setSchedule(withPlannerDayLock(result, lockNextDayTasks));
       setScheduleStartDate?.(startDate);
       setLoading(false);
       setPreviousSchedule(null);
@@ -625,6 +656,7 @@ function Timetable({
     exclusions,
     getBacklogTasks,
     includedCount,
+    lockNextDayTasks,
     planMode,
     requestParentAccess,
     setSchedule,
@@ -830,6 +862,7 @@ function Timetable({
     });
 
     setUnlockQuizTarget(null);
+    setDraftDayLock(lockNextDayTasks);
     setSchedule(clearedState.schedule);
     setCompleted(clearedState.completed);
     setScheduleStartDate?.(clearedState.scheduleStartDate);
@@ -1047,8 +1080,9 @@ function Timetable({
       return;
     }
     if (previousSchedule) {
-      scheduleRef.current = previousSchedule;
-      setSchedule(previousSchedule);
+      const restored = withPlannerDayLock(previousSchedule, lockNextDayTasks);
+      scheduleRef.current = restored;
+      setSchedule(restored);
       setPreviousSchedule(null);
       setLastAction(null);
       toast.success("Changes undone successfully.", {
@@ -1078,10 +1112,22 @@ function Timetable({
       <div className="schedule-card-header">
         <div className="schedule-card-copy">
           {schedule.length > 0 && <h2>Study schedule</h2>}
-          <p className="card-subtext">
-            Generate a focused timetable, export it, and recover backlog when the week changes.
+          <p className="card-subtext" aria-live="polite">
+            {lockNextDayTasks
+              ? "Future tasks unlock on schedule or when you pass a quiz."
+              : "You can check off tasks for any day now."}
           </p>
         </div>
+        {canManageSchedule && (
+          <SquishSwitch
+            checked={lockNextDayTasks}
+            className="planner-day-lock"
+            disabled={loading}
+            label="Lock next day’s tasks"
+            onChange={changeDayLock}
+            thumbColor="var(--text-muted)"
+          />
+        )}
         {schedule.length > 0 && (
           <div className="planner-clear-control">
             <button

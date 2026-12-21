@@ -85,6 +85,7 @@ export function readNoteRichTextFromElement(root) {
 
     const tag = node.tagName.toUpperCase();
     if (tag === "BR") {
+      if (node.hasAttribute?.("data-note-end")) return;
       appendSegment(segments, { text: "\n", ...format });
       return;
     }

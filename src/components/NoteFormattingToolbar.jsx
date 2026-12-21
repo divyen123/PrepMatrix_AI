@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bold, Italic, Link2, Underline } from "lucide-react";
+import { Bold, Italic, Link2, List, ListOrdered, RemoveFormatting, Underline } from "lucide-react";
 import WarmTooltip, { WarmTooltipGroup } from "./WarmTooltip";
 import { sanitizeNoteLink } from "../utils/noteRichText";
 
@@ -9,9 +9,12 @@ const FORMAT_ACTIONS = [
   { command: "bold", label: "Bold", shortcut: "Ctrl+B", Icon: Bold },
   { command: "italic", label: "Italic", shortcut: "Ctrl+I", Icon: Italic },
   { command: "underline", label: "Underline", shortcut: "Ctrl+U", Icon: Underline },
+  { command: "bullets", label: "Bulleted list", Icon: List },
+  { command: "numbers", label: "Numbered list", Icon: ListOrdered },
+  { command: "clear", label: "Clear formatting", Icon: RemoveFormatting },
 ];
 
-export default function NoteFormattingToolbar({ editorRef }) {
+export default function NoteFormattingToolbar({ editorRef, disabled = false }) {
   const [formatting, setFormatting] = useState({ bold: false, italic: false, underline: false, link: false });
   const [isLinkOpen, setIsLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -52,7 +55,7 @@ export default function NoteFormattingToolbar({ editorRef }) {
   };
 
   return (
-    <div className="note-format-toolbar-wrap">
+    <div className="note-format-toolbar-wrap" inert={disabled}>
       <div aria-label="Format note details" className="note-format-toolbar" role="toolbar">
         <WarmTooltipGroup delay={350} warmWindow={250} travel={200}>
           {FORMAT_ACTIONS.map((action) => (
@@ -102,6 +105,7 @@ export default function NoteFormattingToolbar({ editorRef }) {
             event.preventDefault();
             event.stopPropagation();
             setIsLinkOpen(false);
+            editorRef.current?.focus();
           }
         }}>
           <label htmlFor="note-format-link-url">Link URL</label>

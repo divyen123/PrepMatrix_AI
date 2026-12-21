@@ -325,6 +325,17 @@ export function getPlannerDayAvailability(
   };
 }
 
+// Schedule-wide preferences live alongside the generation options on day one.
+// Older plans keep the date and quiz gates until explicitly switched off.
+export function isPlannerDayLockEnabled(schedule) {
+  return schedule?.[0]?.lockNextDayTasks !== false;
+}
+
+export function withPlannerDayLock(schedule, enabled) {
+  if (!schedule?.length || isPlannerDayLockEnabled(schedule) === enabled) return schedule;
+  return [{ ...schedule[0], lockNextDayTasks: enabled }, ...schedule.slice(1)];
+}
+
 /**
  * Combines the normal calendar gate with optional early progression. Study
  * days may be unlocked early by passing the prior study day's quiz. Empty
@@ -360,7 +371,8 @@ export function getPlannerDayProgression(
     && isPlannerDayQuizUnlocked(day, quizContext);
   const isRevisionAutoUnlocked = isRevisionDay
     && sourceDayCompleted;
-  const isUnlocked = availability.isUnlocked
+  const isUnlocked = !isPlannerDayLockEnabled(schedule)
+    || availability.isUnlocked
     || isQuizUnlocked
     || isRevisionAutoUnlocked;
 
@@ -387,7 +399,7 @@ export function getPlannerNextUnlockCandidateIndex(
   scheduleStartDate = "",
   today = new Date(),
 ) {
-  if (!Array.isArray(schedule)) return -1;
+  if (!Array.isArray(schedule) || !isPlannerDayLockEnabled(schedule)) return -1;
 
   for (let dayIndex = 1; dayIndex < schedule.length; dayIndex += 1) {
     const progression = getPlannerDayProgression(

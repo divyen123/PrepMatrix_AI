@@ -13,12 +13,13 @@ const colors = [
   ["#665032", "#896843"],
 ];
 
-function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
+function FolderDialog({ action, folder, profileId, onClose, onSaved, noteIds, queueBoardWrite }) {
   const ref = useRef(null);
   const [name, setName] = useState(folder?.name || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const removing = action === "Remove";
+  const submitLabel = noteIds ? "Create and move" : action === "Rename" ? "Save" : action + " folder";
   useEffect(() => {
     const dialog = ref.current;
     const unlock = acquireDocumentScrollLock();
@@ -37,11 +38,12 @@ function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
     const path = "/api/notes/folders";
     const options = { academicProfileId: profileId };
     try {
-      const { folders } = removing
-        ? await api.delete(path + "/" + folder.id, options)
-        : folder ? await api.patch(path + "/" + folder.id, { name }, options)
-          : await api.post(path, { name }, options);
-      onSaved(folders, removing ? folder.id : null);
+      const { folders } = await queueBoardWrite(() => {
+        if (removing) return api.delete(path + "/" + folder.id, options);
+        if (folder) return api.patch(path + "/" + folder.id, { name }, options);
+        return api.post(path, { name, noteIds }, options);
+      });
+      onSaved(folders, removing ? folder.id : null, noteIds);
       onClose();
     } catch (err) {
       setError(err.message || "Could not save your changes.");
@@ -57,9 +59,10 @@ function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
       }}>
       <form onSubmit={submit}>
         <div className="notes-dialog-header">
-          <h3 id="folder-dialog-title">{action} folder</h3>
+          <h3 id="folder-dialog-title">{noteIds ? "New folder" : action + " folder"}</h3>
           <button type="button" aria-label="Close" className="note-details-close" disabled={busy} onClick={onClose}><X size={16} /></button>
         </div>
+        {noteIds && <p>Move {noteIds.length} selected {noteIds.length === 1 ? "note" : "notes"} into this folder.</p>}
         {removing ? (
           <p>Remove “{folder.name}”? Its notes will become unfiled. Archived notes will stay in the archive.</p>
         ) : (
@@ -73,7 +76,7 @@ function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
         <div className="folder-dialog-actions">
           <button type="button" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className={removing ? "is-danger" : "primary-btn"}
-            disabled={busy || (!removing && !name.trim())}>{busy ? "Saving…" : action === "Rename" ? "Save" : action + " folder"}</button>
+            disabled={busy || (!removing && !name.trim())}>{busy ? "Saving…" : submitLabel}</button>
         </div>
       </form>
     </dialog>, document.body,
@@ -81,7 +84,7 @@ function FolderDialog({ action, folder, profileId, onClose, onSaved }) {
 }
 
 export default function NoteFolders({
-  folders, notes, view, onView, onOpen, onSaved, profileId, destination, action, setAction,
+  folders, notes, view, onView, onOpen, onSaved, profileId, destination, action, setAction, queueBoardWrite,
 }) {
   const current = folders.find(folder => folder.id === view);
   const archived = view === "archive";
@@ -141,12 +144,13 @@ export default function NoteFolders({
       {current && (
         <div className="note-folder-current">
           <FolderOpen size={16} /><strong>{current.name}</strong>
-          <button type="button" aria-label="Rename folder" title="Rename folder" onClick={() => setAction("Rename")}><Pencil size={14} /></button>
-          <button type="button" aria-label="Remove folder" title="Remove folder" onClick={() => setAction("Remove")}><Trash2 size={14} /></button>
+          <button type="button" aria-label="Rename folder" title="Rename folder" onClick={() => setAction({ type: "Rename" })}><Pencil size={14} /></button>
+          <button type="button" aria-label="Remove folder" title="Remove folder" onClick={() => setAction({ type: "Remove" })}><Trash2 size={14} /></button>
         </div>
       )}
-      {action && <FolderDialog action={action} folder={action === "Create" ? null : current}
-        profileId={profileId} onClose={() => setAction("")} onSaved={onSaved} />}
+      {action && <FolderDialog action={action.type} folder={action.type === "Create" ? null : current}
+        noteIds={action.noteIds} queueBoardWrite={queueBoardWrite}
+        profileId={profileId} onClose={() => setAction(null)} onSaved={onSaved} />}
     </div>
   );
 }

@@ -32,12 +32,19 @@ class MemoryNotesCollection {
       || this.document.academicProfileId !== query.academicProfileId
     ) return { modifiedCount: 0 };
     if (update.$set.folders) {
-      Object.assign(this.document, structuredClone(update.$set));
+      const { "notes.$[filed].folderId": targetId, ...fields } = update.$set;
+      if (targetId) {
+        const ids = query["notes.id"].$all;
+        if (!ids.every(id => this.document.notes.some(note => note.id === id))) return { matchedCount: 0 };
+        const moving = options.arrayFilters[0]["filed.id"].$in;
+        for (const note of this.document.notes) if (moving.includes(note.id)) note.folderId = targetId;
+      }
+      Object.assign(this.document, structuredClone(fields));
       if (update.$unset?.["notes.$[filed].folderId"] !== undefined) {
         const id = options.arrayFilters[0]["filed.folderId"];
         for (const note of this.document.notes) if (note.folderId === id) delete note.folderId;
       }
-      return { modifiedCount: 1 };
+      return { matchedCount: 1, modifiedCount: 1 };
     }
     const excludedSourceKey = query["notes.sourceKey"]?.$ne;
     if (this.document.notes.some((note) => note.sourceKey === excludedSourceKey)) {
@@ -199,6 +206,28 @@ test("profile folders work on empty boards, accept selections, and can be remove
   assert.equal(collection.document.notes[0].archivedAt, "2026-11-30");
   assert.equal(collection.document.notes[0].id, selection.body.noteId);
   assert.equal((await call("/api/notes/selection", { ...body, requestId: "retry" })).statusCode, 404);
+});
+
+test("creating a folder from a selection moves exactly those notes or changes nothing", async () => {
+  const collection = new MemoryNotesCollection();
+  const call = noteRoutes(collection);
+  const path = "/api/notes/folders";
+  const notes = [{ id: "a", details: "Latest draft" }, { id: "b", folderId: "old" }, { id: "c" }];
+  collection.document = { userId: "user-1", academicProfileId: "profile-a", notes: structuredClone(notes), folders: [] };
+  for (const noteIds of [[], [{ $ne: 1 }], "a"]) {
+    assert.equal((await call(path, { name: "Study", noteIds })).statusCode, 400);
+  }
+  const body = { name: "Study", noteIds: ["a", "b"] };
+  assert.equal((await call(path, body, "profile-b")).statusCode, 409);
+  assert.equal((await call(path, { ...body, noteIds: ["a", "missing"] })).statusCode, 409);
+  assert.deepEqual(collection.document.folders, []);
+  assert.deepEqual(collection.document.notes, notes);
+  const created = await call(path, body);
+  assert.equal(created.statusCode, 201);
+  const folderId = created.body.folders[0].id;
+  assert.deepEqual(collection.document.notes, [{ ...notes[0], folderId }, { ...notes[1], folderId }, notes[2]]);
+  assert.equal((await call(path, { ...body, noteIds: ["c"] })).statusCode, 409);
+  assert.deepEqual(collection.document.notes[2], notes[2]);
 });
 
 test("registers POST /api/notes and reports created versus already saved", async () => {

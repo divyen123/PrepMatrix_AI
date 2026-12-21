@@ -8,6 +8,7 @@
 
 .note-format-toolbar {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 38px;
@@ -56,12 +57,12 @@ body .note-format-toolbar-wrap .note-format-toolbar button.note-format-action[ar
 
 .note-format-link-popover {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: calc(100% + 6px);
   z-index: 5;
   display: grid;
   gap: 6px;
-  width: min(275px, calc(100vw - 48px));
+  width: min(275px, calc(100vw - 84px));
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: 12px;

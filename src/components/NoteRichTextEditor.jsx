@@ -6,6 +6,7 @@ import {
   sanitizeNoteRichText,
   trimNoteRichText,
 } from "../utils/noteRichText";
+import { listAt, listEdits, listEnterEdits, offsetAfterEdits } from "../utils/noteLists";
 import "./NoteRichTextEditor.css";
 
 function appendFormattedText(root, segments) {
@@ -41,8 +42,68 @@ function isSelectionInside(root, range) {
 function caretAtEnd(root) {
   const range = document.createRange();
   range.selectNodeContents(root);
+  if (root.lastChild?.matches?.("br[data-note-end]")) range.setEndBefore(root.lastChild);
   range.collapse(false);
   return range;
+}
+
+// A final newline in a pre-wrapped editable has no line box for the caret
+// in Chromium. A trailing placeholder keeps the next keystroke on that line.
+function syncEndPlaceholder(root) {
+  const needsBreak = root.textContent.endsWith("\n");
+  const placeholder = root.querySelector("br[data-note-end]");
+  if (placeholder && (!needsBreak || placeholder !== root.lastChild)) placeholder.remove();
+  if (needsBreak && root.lastChild?.nodeName !== "BR") {
+    const br = document.createElement("br");
+    br.dataset.noteEnd = "";
+    root.appendChild(br);
+  }
+}
+
+function selectionOffsets(root, range) {
+  const before = document.createRange();
+  before.selectNodeContents(root);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = before.toString().length;
+  return { start, end: start + range.toString().length };
+}
+
+// Map ordered offsets to ranges before changing any text. A single line
+// can contain several text nodes separated by links and inline styles.
+function textRanges(root, spans) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  let offset = 0;
+  function locate(position) {
+    while (node && offset + node.length < position) {
+      offset += node.length;
+      node = walker.nextNode();
+    }
+    return node ? [node, position - offset] : [root, root.childNodes.length];
+  }
+  return spans.map(({ offset, length }) => {
+    const range = document.createRange();
+    range.setStart(...locate(offset));
+    range.setEnd(...locate(offset + length));
+    return range;
+  });
+}
+
+function applyListEdits(root, edits, start, end) {
+  if (!root.textContent) root.replaceChildren();
+  const ranges = textRanges(root, edits);
+  for (let index = edits.length - 1; index >= 0; index--) {
+    const range = ranges[index];
+    range.deleteContents();
+    if (edits[index].value) range.insertNode(document.createTextNode(edits[index].value));
+  }
+  root.normalize();
+  const offset = offsetAfterEdits(start, edits);
+  const length = offsetAfterEdits(end, edits) - offset;
+  const [next] = textRanges(root, [{ offset, length }]);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(next);
 }
 
 const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
@@ -51,6 +112,7 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
   placeholder = "",
   initialText = "",
   initialRichText = null,
+  disabled = false,
   onChange,
   ...rest
 }, ref) {
@@ -71,6 +133,7 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
     } else if (text) {
       root.appendChild(document.createTextNode(text));
     }
+    syncEndPlaceholder(root);
   }, []);
 
   function captureSelection() {
@@ -102,11 +165,13 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
     const liveRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
     const hasLiveRange = isSelectionInside(root, liveRange);
     const range = hasLiveRange ? liveRange : savedRangeRef.current;
-    const state = { bold: false, italic: false, underline: false, link: false };
+    const state = { bold: false, italic: false, underline: false, link: false, bullets: false, numbers: false };
     if (!isSelectionInside(root, range)) return state;
     // The link URL field and keyboard toolbar focus must not replace the
     // editor's pending typing format with their own unformatted selection.
     if (!hasLiveRange || document.activeElement !== root) return { ...savedFormattingRef.current };
+    const list = listAt(root.textContent, selectionOffsets(root, range).start);
+    if (list) state[list] = true;
     let element = range.startContainer.nodeType === Node.ELEMENT_NODE
       ? range.startContainer : range.startContainer.parentElement;
     while (element && element !== root) {
@@ -132,12 +197,14 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
   }
 
   function emitChange() {
+    syncEndPlaceholder(editorRef.current);
     const richText = readNoteRichTextFromElement(editorRef.current);
     onChange?.({ text: noteRichTextToPlainText(richText), richText });
     captureSelection();
   }
 
   function insertPlainText(value) {
+    if (disabled) return;
     const range = restoreSelection();
     if (!range) return;
     range.deleteContents();
@@ -153,11 +220,24 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
 
   function format(command, href) {
     const root = editorRef.current;
-    if (!root || !["bold", "italic", "underline", "link"].includes(command)) return false;
+    if (disabled || !root || !["bold", "italic", "underline", "link", "bullets", "numbers", "clear"].includes(command)) return false;
     const cleanHref = command === "link" ? sanitizeNoteLink(href) : "";
     if (command === "link" && !cleanHref) return false;
     const range = restoreSelection();
     if (!range) return false;
+
+    if (command === "bullets" || command === "numbers") {
+      const { start, end } = selectionOffsets(root, range);
+      applyListEdits(root, listEdits(root.textContent, start, end, command), start, end);
+      emitChange();
+      return true;
+    }
+    if (command === "clear") {
+      document.execCommand?.("unlink");
+      document.execCommand?.("removeFormat");
+      emitChange();
+      return true;
+    }
 
     if (command === "link" && range.collapsed) {
       const link = document.createElement("a");
@@ -208,10 +288,27 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
     format,
     captureSelection,
     getFormattingState,
-    focus: () => editorRef.current?.focus({ preventScroll: true }),
+    focus: restoreSelection,
   }));
 
+  function insertLineBreak(softBreak) {
+    captureSelection();
+    const root = editorRef.current;
+    const range = savedRangeRef.current;
+    if (!softBreak && isSelectionInside(root, range)) {
+      const { start, end } = selectionOffsets(root, range);
+      const edits = listEnterEdits(root.textContent, start, end);
+      if (edits) {
+        applyListEdits(root, edits, start, start);
+        emitChange();
+        return;
+      }
+    }
+    insertPlainText("\n");
+  }
+
   function handleKeyDown(event) {
+    if (disabled || event.nativeEvent.isComposing) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       const shortcut = { b: "bold", i: "italic", u: "underline" }[event.key.toLowerCase()];
       if (shortcut) {
@@ -223,26 +320,31 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      captureSelection();
-      insertPlainText("\n");
+      insertLineBreak(event.shiftKey);
     }
   }
 
-  function handleBeforeInput(event) {
-    if (event.nativeEvent?.inputType !== "insertParagraph" && event.nativeEvent?.inputType !== "insertLineBreak") return;
-    event.preventDefault();
-    captureSelection();
-    insertPlainText("\n");
-  }
+  // Mobile keyboards can dispatch beforeinput without a corresponding keydown.
+  useEffect(() => {
+    const root = editorRef.current;
+    const onBreak = event => {
+      if (disabled || !event.cancelable || !["insertParagraph", "insertLineBreak"].includes(event.inputType)) return;
+      event.preventDefault();
+      insertLineBreak(event.inputType === "insertLineBreak");
+    };
+    root.addEventListener("beforeinput", onBreak);
+    return () => root.removeEventListener("beforeinput", onBreak);
+  });
 
   function handlePaste(event) {
     event.preventDefault();
     captureSelection();
-    insertPlainText(event.clipboardData.getData("text/plain"));
+    insertPlainText(event.clipboardData.getData("text/plain").replace(/\r\n?/gu, "\n"));
   }
 
   function handleDrop(event) {
     event.preventDefault();
+    if (disabled) return;
     const value = event.dataTransfer.getData("text/plain");
     if (value) insertPlainText(value);
   }
@@ -252,10 +354,10 @@ const NoteRichTextEditor = forwardRef(function NoteRichTextEditor({
       {...rest}
       aria-multiline="true"
       className={`note-rich-text-editor ${className}`.trim()}
-      contentEditable
+      contentEditable={!disabled}
+      aria-disabled={disabled}
       data-placeholder={placeholder}
       id={id}
-      onBeforeInput={handleBeforeInput}
       onBlur={captureSelection}
       onClick={(event) => {
         if (event.target.closest?.("a")) event.preventDefault();
