@@ -15560,29 +15560,40 @@ button.bg-palette-thumbnail-btn:hover {
   padding-right: 42px !important;
 }
 
-.auth-password-eye {
+.auth-form--v2 .auth-password-eye {
   position: absolute;
   top: 50%;
   right: 8px;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   padding: 0;
-  transform: translateY(-50%);
-  border: 0;
+  transform: translateY(-50%) !important;
+  border: 0 !important;
   border-radius: 6px;
-  background: transparent;
-  color: rgba(190,207,218,0.8);
+  background: transparent !important;
+  color: #b9d2dc !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
   cursor: pointer;
 }
 
-.auth-password-eye:hover,
-.auth-password-eye:focus-visible {
-  color: #edf6fb;
+.auth-form--v2 .auth-password-eye::after {
+  content: none;
 }
 
-.auth-password-eye:focus-visible {
+.auth-form--v2 .auth-password-eye:hover,
+.auth-form--v2 .auth-password-eye:focus-visible {
+  color: #edf6fb !important;
+}
+
+.auth-form--v2 .auth-password-field input:-webkit-autofill + .auth-password-eye {
+  color: #334155 !important;
+}
+
+.auth-form--v2 .auth-password-eye:focus-visible {
   outline: 2px solid #16889a;
   outline-offset: 1px;
 }
