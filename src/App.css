@@ -15552,6 +15552,41 @@ button.bg-palette-thumbnail-btn:hover {
   color: rgba(155,180,194,0.38) !important;
 }
 
+.auth-password-field {
+  position: relative;
+}
+
+.auth-password-field:has(.auth-password-eye) input {
+  padding-right: 42px !important;
+}
+
+.auth-password-eye {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(190,207,218,0.8);
+  cursor: pointer;
+}
+
+.auth-password-eye:hover,
+.auth-password-eye:focus-visible {
+  color: #edf6fb;
+}
+
+.auth-password-eye:focus-visible {
+  outline: 2px solid #16889a;
+  outline-offset: 1px;
+}
+
 .auth-form--v2 .field-stack input:focus,
 .auth-form--v2 .field-stack select:focus {
   border-color: rgba(22,136,154,0.72) !important;

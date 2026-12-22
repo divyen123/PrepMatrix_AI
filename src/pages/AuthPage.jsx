@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons";
 import {
   ACADEMIC_LEVEL_OPTIONS,
   DEPARTMENT_OPTIONS,
@@ -34,6 +36,7 @@ function AuthPage({ onLogin }) {
   const [form, setForm] = useState(emptyProfile);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   // Derive mode from the current URL path — no prop needed
   const isRegister = location.pathname === "/register";
 
@@ -43,6 +46,7 @@ function AuthPage({ onLogin }) {
   );
 
   useEffect(() => {
+    setPasswordVisible(false);
     const notice = window.sessionStorage.getItem("prepmatrix_auth_notice");
     if (notice) {
       setMessage(notice);
@@ -181,15 +185,29 @@ function AuthPage({ onLogin }) {
               />
             </label>
 
-            <label className="field-stack">
-              Password
-              <input
-                onChange={(event) => updateField("password", event.target.value)}
-                placeholder="Enter password"
-                type="password"
-                value={form.password}
-              />
-            </label>
+            <div className="field-stack">
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth-password-field">
+                <input
+                  id="auth-password"
+                  onChange={(event) => updateField("password", event.target.value)}
+                  placeholder="Enter password"
+                  type={!isRegister && passwordVisible ? "text" : "password"}
+                  value={form.password}
+                />
+                {!isRegister && (
+                  <button
+                    type="button"
+                    className="auth-password-eye"
+                    aria-label={passwordVisible ? "Hide password" : "Show password"}
+                    aria-pressed={passwordVisible}
+                    onClick={() => setPasswordVisible((visible) => !visible)}
+                  >
+                    <HugeiconsIcon icon={passwordVisible ? ViewOffIcon : ViewIcon} size={18} strokeWidth={1.85} />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* ── Register-only fields (2-column grid, animated in) ── */}
