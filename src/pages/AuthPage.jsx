@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons";
+import { Eye, EyeOff } from "lucide-react";
 import {
   ACADEMIC_LEVEL_OPTIONS,
   DEPARTMENT_OPTIONS,
@@ -203,7 +202,7 @@ function AuthPage({ onLogin }) {
                     aria-pressed={passwordVisible}
                     onClick={() => setPasswordVisible((visible) => !visible)}
                   >
-                    <HugeiconsIcon icon={passwordVisible ? ViewOffIcon : ViewIcon} size={18} strokeWidth={1.85} />
+                    {passwordVisible ? <EyeOff size={18} strokeWidth={1.85} /> : <Eye size={18} strokeWidth={1.85} />}
                   </button>
                 )}
               </div>

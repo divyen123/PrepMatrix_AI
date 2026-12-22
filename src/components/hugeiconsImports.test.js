@@ -10,6 +10,7 @@ const components = [
   "SpringCheck.jsx",
   "VoicePill.jsx",
   "quiz-battles/CodeSlots.jsx",
+  "../pages/AuthPage.jsx",
 ];
 
 test("Hugeicons imports bypass the package index with exact-case icon files", async () => {
