@@ -1,10 +1,139 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { CircleCheck, Eye, EyeOff, KeyRound, Save } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, Eye, EyeOff, Info, KeyRound, Save } from "lucide-react";
 import api, { AI_SETTINGS_CHANGED_EVENT } from "../utils/apiClient";
+import WarmTooltip, { WarmTooltipGroup } from "./WarmTooltip";
 
 const PROVIDERS = { groq: "Groq", gemini: "Google Gemini" };
 const modelValue = ({ provider, id }) => `${provider}/${id}`;
+const GEMINI_PAUSE = "Google restricts Gemini in apps used by students under 18.";
+
+function hintSide(trigger) {
+  // Keep other options visible when the viewport has space beside the menu.
+  const { left, right, top } = trigger.getBoundingClientRect();
+  const spaceRight = window.innerWidth - right;
+  if (Math.max(left, spaceRight) >= 256) return left > spaceRight ? "left" : "right";
+  return top < 80 ? "bottom" : "top";
+}
+
+function GeminiHint({ children, disabled }) {
+  return (
+    <WarmTooltip
+      className="settings-ai-hint-target"
+      content={<span className="settings-ai-hint">{GEMINI_PAUSE}</span>}
+      side={hintSide}
+      disabled={disabled}
+      delay={140}
+      longPress={0}
+      size="sm"
+      inkColor="var(--text)"
+      surfaceColor="var(--settings-ai-popup)"
+    >
+      {children}
+    </WarmTooltip>
+  );
+}
+
+// Browser-native option menus cannot reliably show help on a disabled option.
+function AiPicker({ label, choices, value, onChange, disabled = false }) {
+  const id = useId();
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const list = useRef(null);
+  const [side, setSide] = useState("");
+  const selected = choices.findIndex(choice => choice.value === value);
+  const open = Boolean(side);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = event => {
+      if (!root.current?.contains(event.target)) setSide("");
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  function show() {
+    const rect = trigger.current.getBoundingClientRect();
+    setSide(rect.top > window.innerHeight - rect.bottom ? "above" : "below");
+  }
+
+  function close() {
+    setSide("");
+    trigger.current.focus({ preventScroll: true });
+  }
+
+  function choose(choice) {
+    if (disabled || choice.disabled) return;
+    if (choice.value !== value) onChange(choice.value);
+    close();
+  }
+
+  function handleKeys(event) {
+    if (disabled || event.altKey || event.metaKey || event.ctrlKey) return;
+    const { key } = event;
+    const options = [...list.current.querySelectorAll('[role="option"]')];
+    const index = options.indexOf(event.target);
+    if (key === "Escape" && open) {
+      event.preventDefault();
+      close();
+    } else if (index >= 0 && (key === "Enter" || key === " ")) {
+      event.preventDefault();
+      choose(choices[index]);
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) {
+      event.preventDefault();
+      if (!open) show();
+      const from = index < 0 ? selected : index;
+      const next = key === "Home" ? 0 : key === "End" ? options.length - 1
+        : Math.min(options.length - 1, Math.max(0, from + (key === "ArrowDown" ? 1 : -1)));
+      // Wait for the list to become visible before focusing a keyboard target.
+      requestAnimationFrame(() => options[next]?.focus({ preventScroll: false }));
+    }
+  }
+
+  return (
+    <div className="field-stack settings-ai-picker" ref={root} onKeyDown={handleKeys}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSide(""); }}>
+      <span id={id + "-label"}>{label}</span>
+      <button ref={trigger} type="button" role="combobox" aria-labelledby={id + "-label"}
+        aria-expanded={open} aria-controls={id} disabled={disabled}
+        onClick={() => open ? close() : show()}>
+        <span>{choices[selected]?.label}</span>
+        <ChevronDown aria-hidden="true" size={15} />
+      </button>
+      <div ref={list} id={id} className="settings-ai-list" data-side={side} role="listbox"
+        aria-labelledby={id + "-label"} hidden={!open}>
+        <WarmTooltipGroup travel={0}>
+          {choices.map((choice, index) => {
+            const paused = choice.disabled && choice.provider === "gemini";
+            const row = (
+              <span
+                role="option"
+                tabIndex={-1}
+                aria-selected={index === selected}
+                aria-label={choice.group ? choice.group + " · " + choice.label : choice.label}
+                aria-disabled={Boolean(choice.disabled)}
+                aria-description={paused ? GEMINI_PAUSE : undefined}
+                onClick={choice.disabled ? undefined : () => choose(choice)}
+              >
+                <span>{choice.label}</span>
+                {paused ? <Info aria-hidden="true" size={14} /> : index === selected && <Check aria-hidden="true" size={14} />}
+              </span>
+            );
+            return (
+              <div key={choice.value} role="presentation">
+                {choice.group && choices[index - 1]?.group !== choice.group && (
+                  <div className="settings-ai-group" aria-hidden="true">{choice.group}</div>
+                )}
+                {paused ? <GeminiHint disabled={!open}>{row}</GeminiHint> : row}
+              </div>
+            );
+          })}
+        </WarmTooltipGroup>
+      </div>
+    </div>
+  );
+}
 
 function modelLabel({ id, roles = [], available }) {
   const labels = [];
@@ -16,44 +145,40 @@ function modelLabel({ id, roles = [], available }) {
 }
 
 function ModelPicker({ models, value, onChange, needsKey }) {
-  return (
-    <label className="field-stack">
-      <span>Preferred model</span>
-      <select value={value} onChange={event => onChange(event.target.value)} disabled={needsKey}>
-        <option value="">{needsKey ? "Verify your key first" : "Automatic (recommended)"}</option>
-        {value && !models.some(item => modelValue(item) === value) && (
-          <option value={value} disabled>{value} · Unavailable</option>
-        )}
-        {Object.entries(PROVIDERS).map(([provider, name]) => {
-          const entries = models.filter(item => item.provider === provider);
-          if (!entries.length) return null;
-          return (
-            <optgroup label={name} key={provider}>
-              {entries.map(item => (
-                <option key={item.id} value={modelValue(item)} disabled={item.available === false}>
-                  {modelLabel(item)}
-                </option>
-              ))}
-            </optgroup>
-          );
-        })}
-      </select>
-    </label>
-  );
+  const choices = [{ value: "", label: needsKey ? "Verify your key first" : "Automatic (recommended)" }];
+  if (value && !models.some(item => modelValue(item) === value)) {
+    choices.push({ value, label: value + " · Unavailable", disabled: true });
+  }
+  for (const [provider, group] of Object.entries(PROVIDERS)) {
+    for (const item of models.filter(model => model.provider === provider)) {
+      choices.push({ provider, group, value: modelValue(item), label: modelLabel(item), disabled: item.available === false });
+    }
+  }
+  return <AiPicker label="Preferred model" choices={choices} value={value} disabled={needsKey} onChange={onChange} />;
 }
 
 function ModelDetails({ models }) {
   return (
     <details className="settings-ai-catalog">
       <summary>Model roles and availability ({models.length})</summary>
-      <ul>
-        {models.map(item => (
-          <li key={modelValue(item)}>
-            <span>{PROVIDERS[item.provider]} · {item.id}</span>
-            <span>{[...(item.roles || []), item.available === false && "Unavailable"].filter(Boolean).join(" · ")}</span>
-          </li>
-        ))}
-      </ul>
+      <WarmTooltipGroup travel={0}>
+        <ul>
+          {models.map(item => {
+            const paused = item.provider === "gemini" && item.available === false;
+            const row = (
+              <span className="settings-ai-model-row" tabIndex={paused ? 0 : undefined}
+                aria-description={paused ? GEMINI_PAUSE : undefined}>
+                <span>{PROVIDERS[item.provider]} · {item.id}</span>
+                <span>
+                  {[...(item.roles || []), item.available === false && "Unavailable"].filter(Boolean).join(" · ")}
+                  {paused && <Info aria-hidden="true" size={13} />}
+                </span>
+              </span>
+            );
+            return <li key={modelValue(item)}>{paused ? <GeminiHint>{row}</GeminiHint> : row}</li>;
+          })}
+        </ul>
+      </WarmTooltipGroup>
     </details>
   );
 }
@@ -200,19 +325,19 @@ export function AiModelForm({ initial, intent }) {
 
         {needsKey && hasPersonalAccess && (
           <div className="settings-ai-entry">
-            <label className="field-stack">
-              <span>Provider</span>
-              <select value={provider} onChange={event => {
+            <AiPicker
+              label="Provider"
+              value={provider}
+              choices={Object.entries(PROVIDERS).map(([value, label]) => ({
+                value, label, provider: value, disabled: value === "gemini" && geminiRestricted,
+              }))}
+              onChange={value => {
                 clearFeedback();
-                setProvider(event.target.value);
+                setProvider(value);
                 setApiKey("");
                 setShowKey(false);
-              }}>
-                {Object.entries(PROVIDERS).map(([value, name]) => (
-                  <option value={value} key={value} disabled={value === "gemini" && geminiRestricted}>{name}</option>
-                ))}
-              </select>
-            </label>
+              }}
+            />
             <div className="field-stack">
               <span><label htmlFor={id + "-key"}>API key</label></span>
               <div className="settings-ai-secret">
@@ -267,8 +392,8 @@ export function AiModelForm({ initial, intent }) {
               : "Personal keys are unavailable until the server has secure key storage."}
           </p>
         )}
-        {personal && hasPersonalAccess && geminiRestricted && (needsKey || provider === "gemini") && (
-          <p className="settings-ai-note">Personal Gemini keys are disabled on this server.</p>
+        {personal && hasPersonalAccess && geminiRestricted && provider === "gemini" && (
+          <p className="settings-ai-note">{GEMINI_PAUSE} Replace your key or switch to PrepMatrix AI.</p>
         )}
 
         {!confirm && (

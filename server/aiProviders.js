@@ -4,6 +4,25 @@ const GROQ = "https://api.groq.com/openai/v1";
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 export const EXAM_FALLBACK_MODEL = "openai/gpt-oss-20b";
 
+export function configuredApiKey(value) {
+  const key = value?.trim() || "";
+  return /^(?:your_.*key_here|placeholder)$/i.test(key) ? "" : key;
+}
+
+// A previously configured server key must not re-enable Gemini for automatic
+// generation, fallback, or manual model selection while the integration is paused.
+export function appGeminiConfig(env) {
+  const enabled = env.AI_APP_GEMINI_ENABLED === "true";
+  const apiKey = enabled ? configuredApiKey(env.GEMINI_API_KEY) : "";
+  return {
+    available: Boolean(apiKey),
+    apiKey: apiKey || null,
+    keySource: apiKey ? "GEMINI_API_KEY" : null,
+    message: !enabled ? "Google Gemini is temporarily disabled."
+      : apiKey ? "Gemini API key configured." : "GEMINI_API_KEY is not configured on the server.",
+  };
+}
+
 export function completionUrl(config) {
   return config.provider === "gemini" ? GEMINI + "/openai/chat/completions" : GROQ + "/chat/completions";
 }
@@ -44,9 +63,9 @@ export function buildAiCatalog({ groq, gemini, code, transcriptionModel }) {
   return [...models.values()];
 }
 
-export function personalCatalog(provider, ids, visionModel) {
+export function personalCatalog(provider, ids, visionModel, available = true) {
   return ids.map(id => ({
-    provider, id, available: true,
+    provider, id, available,
     roles: [
       "Chat", "Learning",
       ...(supportsVision(provider, id, visionModel) ? ["Vision"] : []),

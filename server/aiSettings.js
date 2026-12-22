@@ -54,23 +54,42 @@ export function createAiSettings({ getDb, models, visionModel, env = process.env
     };
   }
 
+  function canUsePersonalProvider(permissions, provider) {
+    return permissions.keyStorageAvailable && permissions.personalAllowed
+      && (provider === "groq" || (provider === "gemini" && permissions.geminiPersonalAllowed));
+  }
+
   function checkAccess(user, provider) {
     const permissions = access(user);
     if (!secret) throw aiSettingsError(503, "AI_PERSONAL_STORAGE_DISABLED", "Secure key storage is unavailable.");
-    if (!permissions.personalAllowed || !["groq", "gemini"].includes(provider)
-      || (provider === "gemini" && !permissions.geminiPersonalAllowed)) {
+    if (!canUsePersonalProvider(permissions, provider)) {
       throw aiSettingsError(403, "AI_PERSONAL_NOT_ALLOWED", "This personal API provider is unavailable for this account.");
     }
   }
 
+  const availableAppModel = (provider, model) =>
+    models.some(item => item.available && item.provider === provider && item.id === model);
+
+  function selection(user) {
+    const { source = "app", provider = "", model = "" } = user?.aiSettings || {};
+    // A paused app provider uses the app default. Personal requests must keep
+    // their original billing source and fail before any provider is called.
+    if (source === "app" && provider === "gemini" && !availableAppModel(provider, model)) {
+      return { source, provider: "", model: "" };
+    }
+    return { source, provider, model };
+  }
+
   function describe(user) {
-    const { source = "app", provider = "", model = "", credential, revision = "" } = user.aiSettings || {};
+    const { credential, revision = "" } = user.aiSettings || {};
+    const permissions = access(user);
     return {
-      ...access(user), source, provider, model, models, revision,
+      ...permissions, ...selection(user), models, revision,
       key: credential ? {
         provider: credential.provider,
         last4: credential.last4,
-        models: personalCatalog(credential.provider, credential.models, visionModel),
+        models: personalCatalog(credential.provider, credential.models, visionModel,
+          canUsePersonalProvider(permissions, credential.provider)),
       } : null,
     };
   }
@@ -116,8 +135,7 @@ export function createAiSettings({ getDb, models, visionModel, env = process.env
     }
     const valid = source === "personal"
       ? model === "" || credential.models.includes(model)
-      : source === "app" && ((model === "" && provider === "")
-        || models.some(item => item.available && item.provider === provider && item.id === model));
+      : source === "app" && ((model === "" && provider === "") || availableAppModel(provider, model));
     if (!valid && !remove) throw aiSettingsError(400, "AI_SETTINGS_MODEL", "Select an available model or Automatic.");
     const next = {
       source, provider: valid ? provider : "", model: valid ? model : "", revision: randomUUID(),
@@ -152,7 +170,7 @@ export function createAiSettings({ getDb, models, visionModel, env = process.env
 
   function run(req, res, handler) {
     const { user } = req;
-    const { source = "app", provider = "", model = "", credential } = user?.aiSettings || {};
+    const { source, provider, model } = selection(user);
     if (source !== "app" && source !== "personal") {
       return fail(res, aiSettingsError(409, "AI_SETTINGS_INVALID", "Select an AI source in Settings before trying again."));
     }
@@ -167,6 +185,7 @@ export function createAiSettings({ getDb, models, visionModel, env = process.env
     }
     try {
       checkAccess(user, provider);
+      const credential = user.aiSettings.credential;
       if (!credential?.models?.length || credential.provider !== provider || (model && !credential.models.includes(model))) {
         throw aiSettingsError(422, "AI_PERSONAL_MODEL_UNAVAILABLE", "Verify your API key and choose an available model.");
       }

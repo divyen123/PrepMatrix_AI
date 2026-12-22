@@ -301,6 +301,11 @@ body.has-bg-image.no-glass-cards .settings-page .settings-home-card {
   scroll-margin-top: 90px;
 }
 
+/* The surrounding credential and data sections each create a stacking context. */
+.settings-data-security-card > .settings-ai-models:has([aria-expanded="true"]) {
+  z-index: 2;
+}
+
 .settings-ai-fields {
   margin: 0;
   padding: 0;
@@ -317,9 +322,126 @@ body.has-bg-image.no-glass-cards .settings-page .settings-home-card {
   align-items: end;
 }
 
-.settings-ai-models :is(.field-stack, select, input) {
+.settings-ai-models :is(.field-stack, input) {
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+body {
+  --settings-ai-popup: #fff;
+}
+
+body.dark,
+body.has-bg-image {
+  --settings-ai-popup: #17212c;
+}
+
+.settings-ai-picker {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body .settings-page .settings-ai-models .settings-ai-picker button {
+  justify-content: space-between;
+  width: 100% !important;
+  padding-inline: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface-muted) !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+  font-weight: 650;
+  transform: none !important;
+}
+
+.settings-ai-picker button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-ai-picker svg {
+  flex-shrink: 0;
+}
+
+.settings-ai-list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 5px);
+  inset-inline: 0;
+  padding: 4px;
+  max-height: min(25rem, 44dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--settings-ai-popup);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  font-size: .78rem;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.settings-ai-list[data-side="above"] {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
+.settings-ai-group {
+  padding: 8px 9px 3px;
+  color: var(--text-muted);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.settings-ai-list [role="option"] {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.settings-ai-list [aria-selected="true"] {
+  background: rgba(var(--accent-rgb), .13);
+}
+
+.settings-ai-list [role="option"]:hover {
+  background: var(--surface-muted);
+}
+
+.settings-ai-list [role="option"]:focus-visible,
+.settings-ai-model-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.settings-ai-list [aria-disabled="true"],
+.settings-ai-catalog .settings-ai-hint-target {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+
+.settings-ai-hint-target {
+  width: 100%;
+}
+
+.warm-tooltip:has(.settings-ai-hint) {
+  zoom: var(--app-ui-scale-inverse, 1);
+}
+
+.warm-tooltip:has(.settings-ai-hint) .warm-tooltip__surface {
+  outline: 1px solid var(--border);
+}
+
+.settings-ai-hint {
+  width: min(222px, calc(100vw - 48px));
+  white-space: normal;
+  line-height: 1.4;
 }
 
 .settings-ai-catalog {
@@ -337,23 +459,31 @@ body.has-bg-image.no-glass-cards .settings-page .settings-home-card {
 }
 
 .settings-ai-catalog ul {
+  list-style: none;
   margin: 6px 0 0;
   padding: 0;
   max-height: 18rem;
   overflow-y: auto;
 }
 
-.settings-ai-catalog li {
+.settings-ai-model-row {
   display: grid;
-  grid-template-columns: 2fr 3fr;
+  width: 100%;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 2px 12px;
   padding: 6px 0;
   border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 
-.settings-ai-catalog li span:first-child {
+.settings-ai-model-row:not([tabindex]) > span:first-child {
   color: var(--text);
+}
+
+.settings-ai-model-row svg {
+  display: inline;
+  margin-inline-start: 5px;
+  vertical-align: -2px;
 }
 
 .settings-ai-switch {
@@ -498,14 +628,15 @@ body .settings-page .settings-ai-models .settings-ai-secret button {
 }
 
 @media (max-width: 700px) {
-  .settings-ai-switch {
+  .settings-ai-switch,
+  .settings-ai-picker button {
     height: 38px;
   }
 }
 
 @media (max-width: 560px) {
   .settings-ai-options,
-  .settings-ai-catalog li {
+  .settings-ai-model-row {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -4196,18 +4196,18 @@ function StartLearningPage({
             </div>
 
             <div className="learning-privacy-copy" id="learning-privacy-description">
+              <p>
+                PrepMatrix AI uses Groq or, when enabled, Google Gemini. Both providers may
+                process the same material for review or fallback if both are enabled.
+                With a personal API key, only your chosen AI provider receives the material.
+              </p>
               {pendingAnalysisRef.current?.kind === "medical" ? (
                 <>
                   <p>
                     To build Medical training, PrepMatrix sends only the academic training focus,
                     concept labels, typed academic context when provided, and relevant registered
-                    academic-profile context to Google Gemini for AI processing. A selected notebook
-                    supplies context only; its uploaded source contents are not included in this
-                    Medical training request.
-                  </p>
-                  <p>
-                    If Gemini cannot complete the request, the same focus, concept labels, and
-                    academic context may be sent to Groq as a fallback.
+                    academic-profile context for AI processing. A selected notebook supplies
+                    context only. Its uploaded source contents are excluded from this request.
                   </p>
                   <p>
                     The generated reasoning guide stays a draft until you explicitly save it. Use
@@ -4221,11 +4221,7 @@ function StartLearningPage({
                   <p>
                     To build a notebook or placement-preparation guide, PrepMatrix sends uploaded
                     PDFs, images, notes, prompts, subjects, chapters, target roles, or topics you enter,
-                    together with relevant academic-profile context, to Google Gemini for AI processing.
-                  </p>
-                  <p>
-                    If Gemini cannot complete the request, the same information may be sent to
-                    Groq as a fallback.
+                    together with relevant academic-profile context, for AI processing.
                   </p>
                   <p>
                     PrepMatrix saves the generated notebook and source metadata, such as file name,

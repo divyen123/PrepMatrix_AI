@@ -12,7 +12,9 @@ import webpush from "web-push";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAiSettings, isPersonalAiRequest } from "./aiSettings.js";
-import { buildAiCatalog, completionConfig, completionModel, completionUrl, visionOptions } from "./aiProviders.js";
+import {
+  appGeminiConfig, buildAiCatalog, completionConfig, completionModel, completionUrl, configuredApiKey, visionOptions,
+} from "./aiProviders.js";
 import registerExamRoutes, { requestGroqJson } from "./examRoutes.js";
 import registerAnswerCoachRoutes from "./answerCoachRoutes.js";
 import registerSubjectSyllabusRoutes from "./subjectSyllabusRoutes.js";
@@ -271,12 +273,7 @@ async function ensureVapidConfigured() {
 }
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
-function configuredApiKey(value) {
-  const key = value?.trim() || "";
-  return /^(?:your_.*key_here|placeholder)$/i.test(key) ? "" : key;
-}
-
-const GEMINI_API_KEY = configuredApiKey(process.env.GEMINI_API_KEY);
+const APP_GEMINI = appGeminiConfig(process.env);
 const GEMINI_LEARNING_MODEL = process.env.GEMINI_LEARNING_MODEL || "gemini-3.5-flash-lite";
 const GEMINI_LEARNING_REVIEW_MODEL = process.env.GEMINI_LEARNING_REVIEW_MODEL || DEFAULT_GEMINI_LEARNING_REVIEW_MODEL;
 const GEMINI_LEARNING_MODELS = buildLearningModelCandidates(
@@ -428,7 +425,7 @@ const aiSettings = createAiSettings({
       learning: GROQ_LEARNING_MODELS, review: GROQ_LEARNING_REVIEW_MODEL,
     },
     gemini: {
-      available: Boolean(GEMINI_API_KEY), learning: GEMINI_LEARNING_MODELS, review: GEMINI_LEARNING_REVIEW_MODEL,
+      available: APP_GEMINI.available, learning: GEMINI_LEARNING_MODELS, review: GEMINI_LEARNING_REVIEW_MODEL,
     },
     code: {
       model: process.env.CODEMATRIX_AI_MODEL || "openai/gpt-oss-20b",
@@ -1071,7 +1068,7 @@ function clampQuizLimit(value) {
 }
 
 function getCompletionConfig(req) {
-  return completionConfig(req.aiPreferences, getGroqConfigStatus(), getGeminiConfigStatus(), {
+  return completionConfig(req.aiPreferences, getGroqConfigStatus(), APP_GEMINI, {
     chat: GROQ_CHAT_MODEL, vision: GROQ_VISION_MODEL, gemini: GEMINI_LEARNING_MODEL,
   });
 }
@@ -1092,23 +1089,6 @@ function getGroqConfigStatus() {
     };
   }
   return { available: false, apiKey: null, message: "GROQ_API_KEY is not configured on the server.", keySource: null };
-}
-
-function getGeminiConfigStatus() {
-  if (GEMINI_API_KEY) {
-    return {
-      available: true,
-      apiKey: GEMINI_API_KEY,
-      message: "Gemini API key configured.",
-      keySource: "GEMINI_API_KEY",
-    };
-  }
-  return {
-    available: false,
-    apiKey: null,
-    message: "GEMINI_API_KEY is not configured on the server.",
-    keySource: null,
-  };
 }
 
 // CORS: allow Vercel frontend in production
@@ -1997,7 +1977,7 @@ registerLearningNotebookRoutes(app, {
   geminiLearningModels: GEMINI_LEARNING_MODELS,
   geminiLearningReviewModel: GEMINI_LEARNING_REVIEW_MODEL,
   getDb,
-  getGeminiConfigStatus,
+  getGeminiConfigStatus: () => APP_GEMINI,
   getGroqConfigStatus,
   groqLearningModel: GROQ_LEARNING_MODEL,
   groqLearningModels: GROQ_LEARNING_MODELS,
@@ -2400,7 +2380,7 @@ function assistantStatus(req, res) {
     geminiModels: GEMINI_LEARNING_MODELS, groqModels: GROQ_LEARNING_MODELS,
     groqModel: GROQ_CHAT_MODEL, groqVisionModel: GROQ_VISION_MODEL,
     geminiReviewModel: GEMINI_LEARNING_REVIEW_MODEL, groqReviewModel: GROQ_LEARNING_REVIEW_MODEL,
-  }).filter(({ provider }) => config.personal || (provider === "gemini" ? GEMINI_API_KEY : GROQ_API_KEY))
+  }).filter(({ provider }) => config.personal || (provider === "gemini" ? APP_GEMINI.available : GROQ_API_KEY))
     .flatMap(({ provider, models }) => models.map(model => ({ provider, model })));
   res.json({
     available: config.available,

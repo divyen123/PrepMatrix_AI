@@ -420,7 +420,7 @@ function Trigger({
     trigger: triggerRef.current,
     content,
     shortcut,
-    side,
+    side: typeof side === 'function' ? side(triggerRef.current) : side,
     gap,
     arrow,
     surfaceColor,
@@ -504,6 +504,9 @@ function Trigger({
         // Pointer capture is optional in embedded browsers.
       }
       timers.current.press0 = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      // A zero delay opts into tap support. Wait for release so a scroll
+      // can cancel the gesture and a quick tap cannot race a zero-ms timer.
+      if (longPress === 0) return;
       setPressing(true);
       setFuse('arming');
       timers.current.press = setTimeout(() => {
@@ -521,7 +524,12 @@ function Trigger({
         cancelPress();
       }
     },
-    onPointerUp: cancelPress,
+    onPointerUp: (event) => {
+      if (longPress === 0 && timers.current.press0?.id === event.pointerId) {
+        group.show(payload(), 'instant');
+      }
+      cancelPress();
+    },
     onPointerCancel: cancelPress,
     onContextMenu: (event) => {
       if (timers.current.press0) event.preventDefault();

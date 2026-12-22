@@ -14,7 +14,7 @@ Live Backend: [https://prepmatrix-ai.onrender.com](https://prepmatrix-ai.onrende
 * **🎯 Goals, Reminders & To-Dos:** Manages dated goals, timed reminders, daily tasks, study targets, review targets, snoozing, and supported browser push notifications.
 * **🤖 AI Study Assistant:** Provides learner- and planner-aware explanations, study guidance, topic breakdowns, and contextual answers through authenticated chat.
 * **📎 Attachment-Aware AI Chat & History:** Accepts validated image and PDF context, extracts PDF text, and stores conversations that users can load, rename, clear, or delete.
-* **Start Learning Notebooks:** Uses Gemini 3.5 Flash-Lite to understand PDFs natively and build revision notes, questions, and concept maps, with a Groq fallback and a one-time, account-scoped privacy disclosure before material is sent.
+* **Start Learning Notebooks:** Uses Groq to build revision notes, questions, and concept maps, with a one-time, account-scoped privacy disclosure before material is sent. Optional Gemini support includes native PDF processing.
 * **CodeMatrix:** A compiler workspace in Start Learning for coding subjects and relevant academic profiles, with separate language drafts, program input, output, error locations, Python traces, SQL tables, and web previews. Optional account setup links to Subjects, notebook preparation, and Planner.
 * **📊 Telemetry & Analytics:** Visualizes completion, task distribution, subject progress, topic timelines, focus areas, weekly patterns, and completion-based readiness.
 * **🏆 Gamification & Readiness:** Converts planner activity into XP, levels, badges, momentum feedback, streak indicators, readiness bands, and recovery guidance.
@@ -38,7 +38,7 @@ Live Backend: [https://prepmatrix-ai.onrender.com](https://prepmatrix-ai.onrende
 | **Frontend** | React 19, Vite 8, React Router 7, Lucide React, Recharts, CSS | Responsive single-page application with glassmorphism styling, routed workspaces, analytics, and browser integrations. |
 | **Backend** | Node.js, Express 5 | Provides authenticated REST APIs, study-workspace synchronization, notification delivery, attachment processing, and exam orchestration. |
 | **Database** | MongoDB Atlas, MongoDB Node.js Driver | Stores users, sessions, workspaces, notes, quizzes, chats, mind maps, exams, results, and generated papers. |
-| **AI Inference** | Google Gemini, Groq Cloud, configurable models, Web Speech API | Uses Gemini 3.5 Flash-Lite as the Start Learning primary with native PDF understanding, Groq for fallback and other AI features, and browser-native speech recognition and synthesis. |
+| **AI Inference** | Groq Cloud, optional Google Gemini, configurable models, Web Speech API | Uses Groq for AI features by default and browser-native speech recognition and synthesis. |
 
 ---
 
@@ -50,14 +50,14 @@ PrepMatrix AI is designed around a modern decoupled client-server architecture:
 graph TD
     A[Vite/React Client] -->|Secure HTTP Requests| B[Node.js / Express 5 API Server]
     B -->|Database Driver Queries| C[MongoDB Atlas Cloud Database]
-    B -->|Start Learning and native PDFs| D[Google Gemini]
-    B -->|Chat, vision, and learning fallback| E[Groq Cloud AI Models]
+    B -->|Optional native PDF support| D[Google Gemini]
+    B -->|Chat, vision, and Start Learning| E[Groq Cloud AI Models]
 ```
 
 * **Client Layer:** Built with React and Vite as a single-page application. It manages interactive study workflows and communicates through a centralized credential-aware API client.
 * **Server Layer:** An Express API server handles authentication, workspace persistence, scheduling operations, notifications, attachments, AI requests, and secure assessment rules.
 * **Database & Storage:** MongoDB Atlas is the document store for user-scoped academic, planning, chat, quiz, mind-map, exam, and paper data.
-* **AI Integrations:** Start Learning defaults to Gemini for consented study material, including native inline PDFs, with a Groq text/OCR fallback. Students can choose a preferred model or connect their own provider in Settings.
+* **AI Integrations:** Start Learning uses Groq for text and OCR. When app Gemini is enabled, it takes priority for automatic notebook generation with Groq as the fallback. Students can choose a preferred model or connect their own provider in Settings.
 
 ---
 
@@ -83,7 +83,11 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 Use HTTPS and exclude request bodies and authorization headers from logs. Keep the same secret on all server instances and across restarts. Losing or replacing it makes existing keys unreadable. Students can reconnect their keys or select PrepMatrix AI. Without a valid secret, personal keys are disabled. The server stores keys using AES-256-GCM bound to the account and provider. Settings responses show only the last four characters.
 
-Personal keys require a student aged 18 or older with an age recorded in **Profile & Information**. Early years and grades 1–3 profiles cannot use personal keys. Review the [Groq Services Agreement](https://console.groq.com/docs/legal/services-agreement) before enabling them. Personal Gemini keys also require `AI_PERSONAL_GEMINI_ENABLED=true`. Leave this off on deployments likely to be accessed by minors. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) before enabling Gemini.
+Personal keys require a student aged 18 or older with an age recorded in **Profile & Information**. Early years and grades 1–3 profiles cannot use personal keys. Review the [Groq Services Agreement](https://console.groq.com/docs/legal/services-agreement) before enabling them.
+
+**Google Gemini is disabled by default.** Its provider and models stay visible in Settings. While paused, saved app Gemini choices use Automatic without overwriting the preference. Saved personal Gemini keys stay encrypted and cannot make requests. The student can replace or remove the key or explicitly switch to PrepMatrix AI.
+
+Keep both Gemini flags off on deployments likely to be accessed by minors. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) before enabling either integration. On eligible deployments, set `AI_APP_GEMINI_ENABLED=true` and configure `GEMINI_API_KEY` for app models, or set `AI_PERSONAL_GEMINI_ENABLED=true` for personal keys. These settings are independent. Restart the backend after changes.
 
 ## CodeMatrix configuration
 

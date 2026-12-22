@@ -5,7 +5,7 @@ import test from "node:test";
 import express from "express";
 import { createAiSettings, isPersonalAiRequest } from "./aiSettings.js";
 import {
-  buildAiCatalog, completionConfig, completionModel, completionUrl, listPersonalModels, visionOptions,
+  appGeminiConfig, buildAiCatalog, completionConfig, completionModel, completionUrl, listPersonalModels, visionOptions,
 } from "./aiProviders.js";
 import { createCodeReviewProvider } from "./codeMatrixReview.js";
 import { requestGroqJson } from "./examRoutes.js";
@@ -14,9 +14,9 @@ const secret = randomBytes(32).toString("base64");
 const apiKey = "gsk_synthetic_test_key_1234";
 const personal = { source: "personal", provider: "groq", model: "text-model", apiKey };
 const defaults = { chat: "openai/gpt-oss-20b", vision: "vision-model", gemini: "gemini-main" };
-const models = buildAiCatalog({
+const catalog = env => buildAiCatalog({
   groq: { available: true, ...defaults, learning: ["big", defaults.chat], review: defaults.vision },
-  gemini: { available: true, learning: [defaults.gemini, "gemini-backup"], review: "gemini-backup" },
+  gemini: { available: appGeminiConfig(env).available, learning: [defaults.gemini, "gemini-backup"], review: "gemini-backup" },
   code: { available: true, model: defaults.chat },
   transcriptionModel: "whisper",
 });
@@ -43,7 +43,7 @@ async function setup(t, { env = { AI_KEY_ENCRYPTION_SECRET: secret }, fetchImpl 
     },
   };
   const settings = createAiSettings({
-    getDb: async () => db, models, env, visionModel: defaults.vision,
+    getDb: async () => db, models: catalog(env), env, visionModel: defaults.vision,
     fetchImpl: (...args) => { calls.push(args); return fetchImpl(...args); },
   });
   const app = express();
@@ -74,19 +74,51 @@ function run(settings, user, source, handler = () => assert.fail("unexpected AI 
   return settings.run({ user, headers: { "x-ai-source": source } }, res, handler);
 }
 
-test("PrepMatrix defaults to automatic and exposes the full deduplicated model and fallback list", async t => {
-  const { request, calls } = await setup(t);
+test("paused Gemini stays visible, rejects selection and skips stale app preferences even when the server has a key", async t => {
+  const env = { AI_KEY_ENCRYPTION_SECRET: secret, GEMINI_API_KEY: "app-gemini" };
+  const gemini = appGeminiConfig(env);
+  assert.equal(gemini.available, false);
+  assert.equal(gemini.apiKey, null);
+  assert.equal(appGeminiConfig({ ...env, AI_APP_GEMINI_ENABLED: "false" }).available, false);
+  assert.equal(appGeminiConfig({ AI_APP_GEMINI_ENABLED: "true" }).available, false);
+  const { request, calls, settings, user } = await setup(t, { env });
+  const preferred = { source: "app", provider: "gemini", model: "gemini-backup" };
+  user.aiSettings = { ...preferred, revision: "before-pause" };
+  const info = await request();
+  assert.equal(info.provider, "");
+  assert.equal(info.model, "");
+  assert.equal(info.geminiPersonalAllowed, false);
+  assert.deepEqual(info.models.filter(m => m.provider === "gemini").map(m => [m.id, m.available]), [
+    ["gemini-main", false], ["gemini-backup", false],
+  ]);
+  const groq = info.models.find(m => m.id === "big");
+  assert.ok(groq.available && groq.roles.includes("Learning default"));
+  for (const model of ["gemini-main", "gemini-backup"]) {
+    assert.equal((await request("PUT", { ...preferred, model }, 400)).code, "AI_SETTINGS_MODEL");
+  }
+  const config = run(settings, user, "app", req =>
+    completionConfig(req.aiPreferences, { available: true, apiKey: "app-groq" }, gemini, defaults));
+  assert.equal(config.provider, "groq");
+  assert.equal(config.apiKey, "app-groq");
+  assert.equal(user.aiSettings.model, preferred.model);
+  assert.equal(calls.length, 0);
+});
+
+test("enabling app Gemini restores its model and fallback list independently of personal keys", async t => {
+  const env = { AI_KEY_ENCRYPTION_SECRET: secret, AI_APP_GEMINI_ENABLED: "true", GEMINI_API_KEY: "app-gemini" };
+  const { request, calls } = await setup(t, { env });
   const info = await request();
   assert.equal(info.source, "app");
   assert.equal(info.model, "");
   assert.equal(info.key, null);
+  assert.equal(info.geminiPersonalAllowed, false);
   assert.deepEqual(info.models.find(m => m.id === defaults.chat).roles,
     ["Chat default", "Exam fallback", "Learning fallback", "Code review"]);
   assert.deepEqual(info.models.find(m => m.id === "gemini-backup").roles, ["Learning fallback", "Review"]);
   const app = { source: "app", provider: "gemini", model: "gemini-backup" };
   const selected = await request("PUT", app);
   assert.equal(selected.model, app.model);
-  assert.equal(completionConfig(selected, {}, { apiKey: "app-gemini" }, defaults).apiKey, "app-gemini");
+  assert.equal(completionConfig(selected, {}, appGeminiConfig(env), defaults).apiKey, "app-gemini");
   await request("PUT", { source: "app", provider: "groq", model: "whisper" }, 400);
   await request("PUT", { ...app, model: "untrusted" }, 400);
   assert.equal((await request()).model, app.model);
@@ -218,6 +250,17 @@ test("Gemini checks deployment and age, verifies paginated generation models and
   assert.equal(completionUrl(config), "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
   assert.equal(config.apiKey, googleKey);
   assert.equal(config.fallbackModel, "gemini-backup");
+
+  env.AI_PERSONAL_GEMINI_ENABLED = "false";
+  const paused = await request();
+  assert.equal(paused.source, "personal");
+  assert.equal(paused.geminiPersonalAllowed, false);
+  assert.deepEqual(paused.key.models.map(m => [m.id, m.available]), [["gemini-main", false], ["gemini-backup", false]]);
+  await request("POST", body, 403);
+  await request("PUT", { source: "personal", provider: "gemini" }, 403);
+  assert.equal(run(settings, user, "personal").code, "AI_PERSONAL_NOT_ALLOWED");
+  assert.equal(calls.length, 2);
+  assert.equal((await request("DELETE")).source, "app");
 });
 
 test("unsupported personal capabilities and provider failures never retry with an app key", async t => {
