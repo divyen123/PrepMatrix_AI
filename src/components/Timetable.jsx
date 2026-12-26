@@ -25,6 +25,10 @@ import {
   reorderPlannerSchedule,
 } from "../utils/plannerScheduleReorder";
 import {
+  PLANNER_BACKLOG_RESULTS,
+  recoverPlannerBacklog,
+} from "../utils/plannerBacklogRecovery";
+import {
   formatScheduleDate,
   formatScheduleDayHeading,
   getScheduleGenerationWindow,
@@ -318,6 +322,27 @@ export function PlannerScheduleDay({
     </div>
   );
 }
+
+function countLabel(count, noun) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function getBacklogUnchangedMessage({ missedTaskCount, result }, canReplan) {
+  switch (result) {
+    case PLANNER_BACKLOG_RESULTS.NO_DAYS_LEFT:
+      return "This plan has no days left, so nothing was moved."
+        + (canReplan
+          ? ` Choose New schedule to replan ${countLabel(missedTaskCount, "unfinished task")}.`
+          : "");
+    case PLANNER_BACKLOG_RESULTS.NO_DATES:
+      return "This plan has no dates, so missed tasks can’t be found.";
+    case PLANNER_BACKLOG_RESULTS.KEPT_FOR_UNLOCK:
+      return "Nothing was moved. Moving your missed work would lock a day you unlocked with a quiz.";
+    default:
+      return "No missed tasks to recover. Only unfinished tasks from past days are moved.";
+  }
+}
+
 function Timetable({
   shareAction,
   onClearSchedule,
@@ -984,38 +1009,24 @@ function Timetable({
       requestParentAccess();
       return;
     }
-    setUnlockQuizTarget(null);
-    setPreviousSchedule(structuredClone(schedule));
-    setLastAction("backlog");
-    const updatedSchedule = structuredClone(schedule);
 
-    for (let index = 0; index < updatedSchedule.length - 1; index += 1) {
-      const currentDay = updatedSchedule[index];
-      const nextDay = updatedSchedule[index + 1];
-
-      if (!currentDay.tasks) continue;
-
-      const completedTasks = [];
-
-      currentDay.tasks.forEach((task) => {
-        if (!isPlannerTaskPending(task, completed)) {
-          completedTasks.push(task);
-          return;
-        }
-
-        if (!nextDay.tasks) nextDay.tasks = [];
-
-        const alreadyExists = nextDay.tasks.some((nextTask) => nextTask.task === task.task);
-        if (!alreadyExists) nextDay.tasks.push(task);
+    const recovery = recoverPlannerBacklog(schedule, completed, { scheduleStartDate, today });
+    if (!recovery.changed) {
+      toast.info(getBacklogUnchangedMessage(recovery, subjects.length > 0), {
+        toastId: "planner-backlog-unchanged",
       });
-
-      currentDay.tasks = completedTasks;
+      return;
     }
 
-    setSchedule(updatedSchedule);
-    toast.success("Incomplete tasks moved forward.", {
-      toastId: "planner-backlog-recovered",
-    });
+    setUnlockQuizTarget(null);
+    setPreviousSchedule(schedule);
+    setLastAction("backlog");
+    setSchedule(recovery.schedule);
+    toast.success(
+      `Moved ${countLabel(recovery.movedTaskCount, "missed task")} forward`
+        + (recovery.destinationDayCount > 1 ? ` across ${recovery.destinationDayCount} days.` : "."),
+      { toastId: "planner-backlog-recovered" },
+    );
   };
 
   const rebalanceSchedule = () => {
