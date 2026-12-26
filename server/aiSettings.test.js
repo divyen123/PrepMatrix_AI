@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import { createAiSettings, isPersonalAiRequest } from "./aiSettings.js";
@@ -9,6 +8,7 @@ import {
 } from "./aiProviders.js";
 import { createCodeReviewProvider } from "./codeMatrixReview.js";
 import { requestGroqJson } from "./examRoutes.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 const secret = randomBytes(32).toString("base64");
 const apiKey = "gsk_synthetic_test_key_1234";
@@ -52,8 +52,7 @@ async function setup(t, { env = { AI_KEY_ENCRYPTION_SECRET: secret }, fetchImpl 
     req.user = structuredClone(user);
     return handler(req, res);
   }, (_req, _res, next) => next());
-  const server = app.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  const server = await listenForFetch(app);
   t.after(() => server.close());
   async function request(method = "GET", body, status = 200) {
     const path = method === "POST" ? "/api/ai/settings/verify" : "/api/ai/settings";

@@ -57,7 +57,8 @@ async function fixture() {
     'virtual:code-reward-icon': 'export const Code2 = () => null;',
   };
   const vite = await createServer({
-    configFile: false, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true },
+    configFile: false, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: 'code-reward-hook-test-fixtures', enforce: 'pre',
       resolveId(id) { return Object.hasOwn(modules, id) ? `\0${id}` : null; },

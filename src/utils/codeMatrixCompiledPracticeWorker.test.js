@@ -145,8 +145,9 @@ test('the current case publishes partial output while execution is pending and c
     };
   }, ['first', 'second']);
   await worker.connected;
-  await new Promise((resolve) => setTimeout(resolve, 90));
-  assert.ok(worker.messages.some((message) => message.type === 'snapshot' && message.index === 0 && message.result.stdout.includes('waiting\n')));
+  const publishedPartialOutput = () => worker.messages.some((message) => message.type === 'snapshot' && message.index === 0 && message.result.stdout.includes('waiting\n'));
+  for (let waited = 0; waited < 5000 && !publishedPartialOutput(); waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(publishedPartialOutput());
   assert.equal(worker.messages.some((message) => message.type === 'case-result'), false);
   release();
   assert.equal((await worker.result).status, 'error');

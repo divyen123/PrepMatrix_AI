@@ -10,6 +10,7 @@ import registerAppUsageRoutes, {
   getRetainedUsageDayKeys,
   normalizeUsageTimeZone,
 } from "./appUsageRoutes.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 const NOW = new Date("2026-08-27T12:00:00.000Z");
 const USER_ONE = "usage-user-one";
@@ -156,9 +157,7 @@ async function withUsageRoutes(run, { fenceError = null, seed = {} } = {}) {
     res.status(500).json({ error: error instanceof Error ? error.message : "Server error" });
   });
 
-  const server = await new Promise((resolve) => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
+  const server = await listenForFetch(app);
   const { port } = server.address();
   try {
     await run({

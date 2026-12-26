@@ -26,6 +26,7 @@ import {
   migrateLegacyKidsProfileSettings,
   registerKidsLearningRoutes,
 } from "./kidsLearningRoutes.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 function correctResponse(pack, item) {
   if (pack.gameType === "count-tap") return item.tapItems.slice(0, item.targetCount).map(({ id }) => id);
@@ -433,9 +434,7 @@ async function withKidsRoutes(run) {
     now: () => new Date(currentTime),
     writeFence: async (_db, _req, operation) => operation(),
   });
-  const server = await new Promise((resolve) => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
+  const server = await listenForFetch(app);
   const { port } = server.address();
   try {
     await run({

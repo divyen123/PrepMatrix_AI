@@ -7,6 +7,7 @@ import {
   createPushSubscriptionRecord,
   isNotificationMutationRequestAllowed,
 } from "./pushNotificationService.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 const USER_ID = "route-test-user";
 const DEVICE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -69,9 +70,7 @@ async function withRoutes({
     webpush: { sendNotification },
   });
 
-  const server = await new Promise((resolve) => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
+  const server = await listenForFetch(app);
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {

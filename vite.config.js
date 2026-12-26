@@ -123,8 +123,18 @@ function codeMatrixRuntimeCors(server) {
   });
 }
 
-// The SSR test fixtures do not need a development file watcher or browser dependency scan.
+// The SSR test fixtures do not need a development file watcher, HMR socket or browser dependency scan.
 const testRunner = Boolean(env.NODE_TEST_CONTEXT)
+
+// The React plugin adds optimizeDeps.include entries, which keep the optimizer on even with noDiscovery.
+// Parallel test processes would then delete and rebuild the same node_modules/.vite/deps folder.
+const testOptimizerOff = {
+  name: "test-optimizer-off",
+  enforce: "post",
+  config(config) {
+    config.optimizeDeps.include = []
+  },
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -133,9 +143,9 @@ export default defineConfig({
     name: 'code-matrix-runtime-cors',
     configureServer: codeMatrixRuntimeCors,
     configurePreviewServer: codeMatrixRuntimeCors,
-  }],
+  }, testRunner && testOptimizerOff],
   server: {
-    ...(testRunner && { watch: null }),
+    ...(testRunner && { watch: null, ws: false }),
     proxy: {
       "/api": {
         target: "http://localhost:8787",

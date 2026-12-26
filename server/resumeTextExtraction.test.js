@@ -7,6 +7,7 @@ import {
   MAX_RESUME_UPLOAD_BYTES,
   extractResumeText,
 } from "./resumeTextExtraction.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 function upload(name, type, bytes) {
   return {
@@ -93,9 +94,7 @@ test("the extraction endpoint requires an eligible signed-in user and does not u
       return handler(req, res);
     },
   });
-  const server = await new Promise((resolve) => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
+  const server = await listenForFetch(app);
   const url = `http://127.0.0.1:${server.address().port}/api/resume-builder/extract-text`;
   const body = JSON.stringify(upload("resume.txt", "text/plain", "Ada Lovelace has mathematics and programming experience."));
   try {
