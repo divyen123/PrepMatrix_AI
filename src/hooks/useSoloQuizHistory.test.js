@@ -57,7 +57,8 @@ const API = `
 async function fixture() {
   const modules = { "virtual:solo-history-hooks": HOOKS, "virtual:solo-history-api": API };
   const vite = await createServer({
-    configFile: false, appType: "custom", logLevel: "silent", server: { middlewareMode: true },
+    configFile: false, appType: "custom", logLevel: "silent",
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: "solo-history-hook-fixtures", enforce: "pre",
       resolveId(id) { return Object.hasOwn(modules, id) ? `\0${id}` : null; },

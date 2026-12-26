@@ -76,7 +76,8 @@ async function fixture() {
   });
   const modules = { 'virtual:practice-hook-fixture': HOOKS, 'virtual:practice-api-fixture': API };
   const vite = await createServer({
-    configFile: false, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true },
+    configFile: false, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: 'practice-hook-test-fixtures', enforce: 'pre',
       resolveId(id) { return Object.hasOwn(modules, id) ? `\0${id}` : null; },

@@ -12,6 +12,7 @@ import {
   publicResumeHistorySummary,
   registerResumeBuilderRoutes,
 } from "./resumeBuilderRoutes.js";
+import { listenForFetch } from "./test-fixtures/listenForFetch.js";
 
 const USER_ONE = "resume-user-one";
 const USER_TWO = "resume-user-two";
@@ -211,9 +212,7 @@ async function withResumeRoutes(collection, run, options = {}) {
     withProfileWriteFence: async (_db, _req, write) => write(),
   });
 
-  const server = await new Promise((resolve) => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
+  const server = await listenForFetch(app);
   const { port } = server.address();
   try {
     await run(`http://127.0.0.1:${port}`);

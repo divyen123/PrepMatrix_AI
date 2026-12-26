@@ -72,7 +72,8 @@ async function fixture() {
   globalThis.window = new EventTarget();
   const modules = { "virtual:learning-insights-hooks": HOOKS, "virtual:learning-insights-api": API };
   const vite = await createServer({
-    configFile: false, appType: "custom", logLevel: "silent", server: { middlewareMode: true },
+    configFile: false, appType: "custom", logLevel: "silent",
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: "learning-insights-hook-fixtures", enforce: "pre",
       resolveId(id) { return Object.hasOwn(modules, id) ? `\0${id}` : null; },

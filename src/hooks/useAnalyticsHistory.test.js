@@ -82,7 +82,8 @@ async function fixture({ reducedMotion = false } = {}) {
   };
   const modules = { 'virtual:analytics-history-hooks': HOOKS, 'virtual:analytics-history-api': API };
   const vite = await createServer({
-    configFile: false, appType: 'custom', logLevel: 'silent', server: { middlewareMode: true },
+    configFile: false, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{
       name: 'analytics-history-hook-fixtures', enforce: 'pre',
       resolveId(id) { return Object.hasOwn(modules, id) ? `\0${id}` : null; },

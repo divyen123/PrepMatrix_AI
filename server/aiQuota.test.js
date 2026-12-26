@@ -349,7 +349,7 @@ test("renews the lock lease while a slow reservation write is in flight", async 
     async beforeInsertOne({ name }) {
       if (name !== AI_USAGE_EVENTS_COLLECTION || !delayFirstUsageInsert) return;
       delayFirstUsageInsert = false;
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await new Promise((resolve) => setTimeout(resolve, 1200));
     },
   });
   const service = withDefaultAcademicProfile(createAiQuotaService({
@@ -357,8 +357,9 @@ test("renews the lock lease while a slow reservation write is in flight", async 
     config: {
       limit: 1,
       costs: AI_QUOTA_FEATURES,
-      lockTtlMs: 45,
-      lockWaitMs: 500,
+      // Long enough that a brief pause on a busy machine cannot expire the lease between renewals.
+      lockTtlMs: 450,
+      lockWaitMs: 5000,
       lockRetryMs: 2,
     },
   }));
@@ -368,7 +369,7 @@ test("renews the lock lease while a slow reservation write is in flight", async 
     feature: "chat",
     requestId: IDS.chat1,
   });
-  await new Promise((resolve) => setTimeout(resolve, 70));
+  await new Promise((resolve) => setTimeout(resolve, 700));
   const secondPromise = service.reserve({
     userId: "student-a",
     feature: "chat",

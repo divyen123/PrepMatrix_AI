@@ -1,0 +1,2 @@
+# Tests and the CodeMatrix asset check compare exact file contents, so keep LF on every system.
+* text=auto eol=lf
