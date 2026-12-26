@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
@@ -6,7 +6,9 @@ import {
   ArrowRight,
   Download,
   Info,
+  List,
   LockOpen,
+  Network,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -54,6 +56,23 @@ import {
   reopenPlannerTask,
 } from "../utils/plannerScheduleProgress";
 import { buildPlannerUnlockQuizRequest } from "../utils/plannerUnlockQuiz";
+
+function PlannerTreeUnavailable() {
+  return (
+    <p className="empty-state" role="alert">
+      The visual schedule couldn’t load. Check your connection, then refresh the page.
+    </p>
+  );
+}
+
+// The graph library is large, so it loads only when a student opens this view.
+const PlannerScheduleTree = lazy(() => import("./PlannerScheduleTree")
+  .catch(() => ({ default: PlannerTreeUnavailable })));
+
+const SCHEDULE_VIEWS = [
+  { icon: <List aria-hidden="true" size={16} />, id: "list", label: "List" },
+  { icon: <Network aria-hidden="true" size={16} />, id: "tree", label: "Visualize" },
+];
 
 export function PlannerDayLock({ choice, disabled, onChange }) {
   const id = useId();
@@ -387,6 +406,7 @@ function Timetable({
   // Replanning unfinished tasks keeps the original schedule's lock.
   const lockNextDayTasks = canChooseDayLock ? draftDayLock === "on" : isPlannerDayLockEnabled(schedule);
   const [today, setToday] = useState(() => new Date());
+  const [scheduleView, setScheduleView] = useState("list");
   const [unlockQuizTarget, setUnlockQuizTarget] = useState(null);
   const academicProfileIdRef = useRef(academicProfileDataId);
   const completedRef = useRef(completed);
@@ -395,6 +415,7 @@ function Timetable({
   const subjectsRef = useRef(subjects);
   const todayRef = useRef(today);
   const timetableTopbarRef = useRef(null);
+  const scheduleTreeRef = useRef(null);
   const reorderButtonRef = useRef(null);
   const reorderUndoRef = useRef(null);
   const canManageScheduleRef = useRef(canManageSchedule);
@@ -735,6 +756,10 @@ function Timetable({
       setShowGenerateForm(false);
       toast.success("Timetable generated.", {
         toastId: "planner-generated",
+        ...(scheduleView === "list" && {
+          actionLabel: "Visualize",
+          onAction: () => setScheduleView("tree"),
+        }),
       });
 
       const audio = new Audio(successSound);
@@ -751,6 +776,7 @@ function Timetable({
     lockNextDayTasks,
     planMode,
     requestParentAccess,
+    scheduleView,
     setSchedule,
     setScheduleStartDate,
     subjects,
@@ -786,6 +812,24 @@ function Timetable({
     if (nextState.completed !== completed) setCompleted(nextState.completed);
   }, [completed, schedule, setCompleted, setSchedule]);
 
+  const showToday = useCallback(() => {
+    if (scheduleTreeRef.current) {
+      scheduleTreeRef.current.focusToday();
+      return;
+    }
+    const todayCard = document.querySelector(
+      `.planner-day-card[data-planner-date="${toLocalDateKey(today)}"]`,
+    );
+    if (todayCard instanceof HTMLElement) {
+      todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      todayCard.focus({ preventScroll: true });
+    } else {
+      toast.info("Today's schedule card is not in this plan.", {
+        toastId: "planner-shortcut-today-missing",
+      });
+    }
+  }, [today]);
+
   useEffect(() => {
     const handlePlannerKeyboardShortcut = (event) => {
       if (
@@ -804,6 +848,8 @@ function Timetable({
 
       const key = event.key.toLowerCase();
       if (key === "n") {
+        // The form sits behind the full-screen tree, so it could not be seen.
+        if (document.querySelector("dialog.planner-tree-dialog[open]")) return;
         event.preventDefault();
         if (!canManageSchedule) {
           requestParentAccess();
@@ -819,22 +865,17 @@ function Timetable({
 
       if (key === "t") {
         event.preventDefault();
-        const todayCard = document.querySelector(
-          `.planner-day-card[data-planner-date="${toLocalDateKey(today)}"]`,
-        );
-        if (todayCard instanceof HTMLElement) {
-          todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
-          todayCard.focus({ preventScroll: true });
-        } else {
-          toast.info("Today's schedule card is not in this plan.", {
-            toastId: "planner-shortcut-today-missing",
-          });
-        }
+        showToday();
         return;
       }
 
       if (key === "c") {
         event.preventDefault();
+        const focusedTreeTask = document.activeElement?.closest?.('.planner-tree-task[data-planner-can-complete="true"]');
+        if (focusedTreeTask) {
+          focusedTreeTask.click();
+          return;
+        }
         const focusedTask = document.activeElement?.closest?.(".planner-task-row");
         const dayIndex = Number.parseInt(focusedTask?.dataset.plannerDayIndex || "", 10);
         const taskIndex = Number.parseInt(focusedTask?.dataset.plannerTaskIndex || "", 10);
@@ -859,7 +900,7 @@ function Timetable({
     requestParentAccess,
     showClearConfirmation,
     showReorderDialog,
-    today,
+    showToday,
     toggleComplete,
     unlockQuizTarget,
   ]);
@@ -879,17 +920,7 @@ function Timetable({
           });
         }
       } else if (shortcutAction === "today") {
-        const todayCard = document.querySelector(
-          `.planner-day-card[data-planner-date="${toLocalDateKey(today)}"]`,
-        );
-        if (todayCard instanceof HTMLElement) {
-          todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
-          todayCard.focus({ preventScroll: true });
-        } else {
-          toast.info("Today's schedule card is not in this plan.", {
-            toastId: "planner-shortcut-today-missing",
-          });
-        }
+        showToday();
       }
       onShortcutActionHandled();
     });
@@ -900,7 +931,7 @@ function Timetable({
     onShortcutActionHandled,
     requestParentAccess,
     shortcutAction,
-    today,
+    showToday,
   ]);
 
   const handleRescheduleTask = (dayIndex, taskIndex) => {
@@ -984,7 +1015,12 @@ function Timetable({
     element.style.paddingRight = "0";
 
     try {
-      const canvas = await html2canvas(element);
+      const canvas = await html2canvas(element, {
+        // The export always shows the full list, even while the tree is on screen.
+        onclone: (clonedDocument) => {
+          clonedDocument.querySelector(".planner-schedule-list")?.removeAttribute("hidden");
+        },
+      });
       const imageData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
       const imageWidth = 190;
@@ -1186,6 +1222,8 @@ function Timetable({
     );
   }
 
+  const showTree = scheduleView === "tree" && schedule.length > 0;
+
   return (
     <section className={`card schedule-card${schedule.length === 0 ? " is-unplanned" : ""}`}>
       {schedule.length > 0 && (
@@ -1199,6 +1237,19 @@ function Timetable({
                   : "You can check off tasks for any day now."}
               </p>
             )}
+          </div>
+          <div aria-label="Schedule view" className="planner-view-switch" role="group">
+            {SCHEDULE_VIEWS.map(({ icon, id, label }) => (
+              <button
+                aria-pressed={scheduleView === id}
+                key={id}
+                onClick={() => setScheduleView(id)}
+                type="button"
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
           </div>
           <div className="planner-clear-control">
             <button
@@ -1365,27 +1416,45 @@ function Timetable({
           {onAttendExam && <button className="action-btn" onClick={onAttendExam} type="button">Attend exam</button>}
         </div>
       )}
-      <div className="timetable" id="timetable">
-        {schedule.length === 0 ? (
-          <p className="empty-state">No timetable generated yet.</p>
-        ) : (
-          schedule.map((item, dayIndex) => (
-            <PlannerScheduleDay
-              completed={completed}
-              dayIndex={dayIndex}
-              isUnlockCandidate={dayIndex === nextUnlockCandidateDayIndex}
-              item={item}
-              key={item.day ?? dayIndex}
-              onComplete={toggleComplete}
-              onOpenMemoryReview={handleOpenMemoryReview}
-              onReschedule={handleRescheduleTask}
-              onUnlock={openUnlockQuiz}
-              schedule={schedule}
-              scheduleStartDate={scheduleStartDate}
-              today={today}
-            />
-          ))
-        )}
+      {showTree && (
+        <Suspense fallback={<p className="empty-state" role="status">Opening your visual schedule…</p>}>
+          <PlannerScheduleTree
+            completed={completed}
+            key={schedule[0]?.momentumToken || "schedule"}
+            onComplete={toggleComplete}
+            onOpenMemoryReview={handleOpenMemoryReview}
+            onReschedule={handleRescheduleTask}
+            onUnlock={openUnlockQuiz}
+            ref={scheduleTreeRef}
+            schedule={schedule}
+            scheduleStartDate={scheduleStartDate}
+            today={today}
+          />
+        </Suspense>
+      )}
+      <div className="planner-schedule-list" hidden={showTree}>
+        <div className="timetable" id="timetable">
+          {schedule.length === 0 ? (
+            <p className="empty-state">No timetable generated yet.</p>
+          ) : (
+            schedule.map((item, dayIndex) => (
+              <PlannerScheduleDay
+                completed={completed}
+                dayIndex={dayIndex}
+                isUnlockCandidate={dayIndex === nextUnlockCandidateDayIndex}
+                item={item}
+                key={item.day ?? dayIndex}
+                onComplete={toggleComplete}
+                onOpenMemoryReview={handleOpenMemoryReview}
+                onReschedule={handleRescheduleTask}
+                onUnlock={openUnlockQuiz}
+                schedule={schedule}
+                scheduleStartDate={scheduleStartDate}
+                today={today}
+              />
+            ))
+          )}
+        </div>
       </div>
 
       <PlannerScheduleReorderDialog

@@ -604,3 +604,75 @@ test("lets long schedules grow with complete intrinsic day-card rows", async () 
     /\.planner-subpage-content\.is-schedule \.timetable\s*\{[^}]*grid-auto-rows:\s*max-content;[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/su,
   );
 });
+
+test("offers the visual schedule beside the list only when a plan exists", async () => {
+  const vite = await createServer({
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+
+  try {
+    const { default: Timetable } = await vite.ssrLoadModule("/src/components/Timetable.jsx");
+    const subjects = [{ name: "Maths", chapters: 4, difficulty: "easy" }];
+    const emptyMarkup = renderToStaticMarkup(React.createElement(Timetable, { ...baseProps, subjects }));
+    const plannedMarkup = renderToStaticMarkup(React.createElement(Timetable, {
+      ...baseProps,
+      schedule: [{ day: 1, date: "2026-09-03", tasks: [{ task: "Maths - Chapter 1" }] }],
+      subjects,
+    }));
+
+    assert.doesNotMatch(emptyMarkup, /Visualize|planner-view-switch/u);
+    assert.match(plannedMarkup, /aria-label="Schedule view"/u);
+    assert.match(plannedMarkup, /<button aria-pressed="true" type="button">[\s\S]*?List<\/button>/u);
+    assert.match(plannedMarkup, /<button aria-pressed="false" type="button">[\s\S]*?Visualize<\/button>/u);
+    // The list opens first, and it stays in the page so Export can always read it.
+    assert.match(plannedMarkup, /<div class="planner-schedule-list"><div class="timetable" id="timetable">/u);
+  } finally {
+    await vite.close();
+  }
+});
+
+test("loads the graph library on demand and keeps Export and shortcuts working in the tree", async () => {
+  const componentSource = await readFile(new URL("./Timetable.jsx", import.meta.url), "utf8");
+
+  assert.match(componentSource, /lazy\(\(\) => import\("\.\/PlannerScheduleTree"\)/u);
+  assert.doesNotMatch(componentSource, /from "\.\/PlannerScheduleTree/u);
+  assert.match(componentSource, /onclone:[\s\S]*?\.planner-schedule-list[\s\S]*?removeAttribute\("hidden"\)/u);
+  assert.match(componentSource, /scheduleTreeRef\.current\.focusToday\(\)/u);
+  assert.match(componentSource, /\.planner-tree-task\[data-planner-can-complete="true"\]/u);
+});
+
+test("summarises the visual schedule with counted, labelled status filters", async () => {
+  const vite = await createServer({
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+
+  try {
+    const { default: PlannerScheduleTree } = await vite.ssrLoadModule("/src/components/PlannerScheduleTree.jsx");
+    const markup = renderToStaticMarkup(React.createElement(PlannerScheduleTree, {
+      completed: ["Maths - Chapter 1"],
+      onComplete: () => {},
+      onOpenMemoryReview: () => {},
+      onReschedule: () => {},
+      onUnlock: () => {},
+      schedule: [
+        { day: 1, date: "2026-09-02", tasks: [{ task: "Maths - Chapter 1" }, { task: "Maths - Chapter 2" }] },
+        { day: 2, date: "2026-09-03", tasks: [{ task: "Maths - Chapter 3" }] },
+      ],
+      scheduleStartDate: "2026-09-02",
+      today: new Date(2026, 8, 3),
+    }));
+
+    assert.match(markup, /aria-label="Visual study schedule"/u);
+    for (const label of ["Done", "Today", "Missed"]) {
+      assert.match(markup, new RegExp(`aria-pressed="false"[^>]*>[\\s\\S]*?${label} <b>1</b>`, "u"));
+    }
+    assert.match(markup, /Go to today/u);
+    assert.match(markup, /aria-live="polite"[^>]*>Select a day to open it/u);
+  } finally {
+    await vite.close();
+  }
+});

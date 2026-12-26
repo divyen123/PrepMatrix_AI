@@ -1,0 +1,411 @@
+/* Status colours are fixed on purpose: students can change the app accent, and an
+   orange or blue accent must never look like "missed" or "today". */
+.planner-tree {
+  --planner-tree-done: #2f9e63;
+  --planner-tree-today: #2f6fd6;
+  --planner-tree-missed: #c8641b;
+  --planner-tree-quiet: color-mix(in srgb, var(--text-muted) 62%, transparent);
+  --planner-tree-dots: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  --planner-tree-paper: color-mix(in srgb, var(--bg) 40%, #ffffff);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 18px;
+  color: var(--text);
+}
+
+body.dark .planner-tree {
+  --planner-tree-done: #35a86b;
+  --planner-tree-today: #4c86e8;
+  --planner-tree-missed: #d9752a;
+  --planner-tree-paper: color-mix(in srgb, var(--bg) 96%, #ffffff);
+}
+
+.planner-tree .is-done { --tone: var(--planner-tree-done); }
+.planner-tree .is-today { --tone: var(--planner-tree-today); }
+.planner-tree .is-missed { --tone: var(--planner-tree-missed); }
+.planner-tree :is(.is-todo, .is-locked, .is-rest) { --tone: var(--planner-tree-quiet); }
+
+/* Toolbar */
+.planner-tree-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.planner-tree-legend,
+.planner-tree-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.planner-tree-tools {
+  flex: 0 0 auto;
+}
+
+/* The app styles every button with !important, so these have to answer in kind. */
+body .planner-tree button:is(.planner-tree-chip, .planner-tree-tool) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px;
+  color: var(--text) !important;
+  background: var(--planner-tree-paper) !important;
+  box-shadow: none !important;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+body .planner-tree button.planner-tree-tool.is-icon {
+  width: 36px;
+  padding: 0;
+}
+
+body .planner-tree button:is(.planner-tree-chip, .planner-tree-tool):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tone, var(--text-muted)) 60%, transparent) !important;
+  transform: none !important;
+}
+
+.planner-tree-chip svg {
+  color: var(--tone);
+}
+
+.planner-tree-chip b {
+  color: var(--text-muted);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+body .planner-tree button.planner-tree-chip[aria-pressed="true"] {
+  border-color: var(--tone) !important;
+  background: color-mix(in srgb, var(--tone) 16%, var(--planner-tree-paper)) !important;
+}
+
+/* Canvas */
+.planner-tree-canvas {
+  height: clamp(420px, 62vh, 680px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--planner-tree-paper);
+}
+
+.planner-tree .react-flow {
+  background: transparent;
+}
+
+/* Nodes */
+.planner-tree .react-flow__handle {
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.planner-tree-node {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1.5px solid var(--tone);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tone) 12%, var(--planner-tree-paper));
+  pointer-events: all;
+  transition: opacity 180ms ease, border-color 220ms ease, background-color 220ms ease;
+}
+
+.planner-tree-node:is(.is-todo, .is-locked, .is-rest) {
+  border-style: dashed;
+  border-width: 1px;
+  background: var(--planner-tree-paper);
+}
+
+.planner-tree-node.is-day.is-today {
+  border-width: 2.5px;
+}
+
+.planner-tree-node.is-dimmed {
+  opacity: 0.32;
+}
+
+.planner-tree-node.is-dimmed:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+.planner-tree-node.is-root {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-muted) 9%, var(--planner-tree-paper));
+  text-align: center;
+}
+
+.planner-tree-node.is-root .planner-tree-copy {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.planner-tree-node.is-root.is-compact {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 0 14px;
+  text-align: left;
+}
+
+.planner-tree-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 11px;
+  text-align: left;
+}
+
+body .planner-tree button.planner-tree-main {
+  min-height: 0;
+  border: 0 !important;
+  border-radius: 12px;
+  color: var(--text) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-weight: 500;
+  transform: none !important;
+}
+
+body .planner-tree button.planner-tree-main:hover {
+  background: color-mix(in srgb, var(--tone) 12%, transparent) !important;
+}
+
+body .planner-tree button.planner-tree-main[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.planner-tree button::after {
+  display: none;
+}
+
+body .planner-tree button:focus-visible {
+  outline: 2.5px solid var(--text) !important;
+  outline-offset: -3px;
+}
+
+.planner-tree-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+
+.planner-tree-copy :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planner-tree-task .planner-tree-copy strong {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.planner-tree-copy strong {
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.planner-tree-copy strong span {
+  margin-left: 5px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.planner-tree-copy small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.planner-tree-task-icon {
+  flex: 0 0 auto;
+  color: var(--tone);
+}
+
+.planner-tree-chevron {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform 200ms ease;
+}
+
+.is-open > .planner-tree-main > .planner-tree-chevron {
+  transform: rotate(90deg);
+}
+
+body .planner-tree button.planner-tree-quiz {
+  flex: 0 0 auto;
+  min-height: 34px;
+  margin-right: 8px;
+  padding: 0 11px;
+  border: 0 !important;
+  border-radius: 9px;
+  color: #ffffff !important;
+  background: #2563c9 !important;
+  box-shadow: none !important;
+  font-size: 0.76rem;
+  font-weight: 700;
+  transform: none !important;
+}
+
+body .planner-tree button.planner-tree-quiz:hover {
+  background: #1f55ae !important;
+}
+
+.planner-tree-ring {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--tone);
+}
+
+.planner-tree-ring > svg:first-child {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.planner-tree-ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-muted) 26%, transparent);
+}
+
+.planner-tree-ring circle.is-progress {
+  stroke: var(--tone);
+  transition: stroke-dasharray 420ms ease;
+}
+
+.is-root .planner-tree-ring circle.is-progress {
+  stroke: var(--planner-tree-done);
+}
+
+.planner-tree-ring b {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lines */
+.planner-tree-edge {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.4;
+  transition: stroke 220ms ease, opacity 180ms ease;
+}
+
+.planner-tree-edge:is(.is-todo, .is-locked, .is-rest) {
+  stroke-dasharray: 4 5;
+  stroke-width: 1.4;
+}
+
+/* Phone lines share one trunk, where overlapping dashes would turn into noise. */
+.planner-tree-edge.is-compact:is(.is-todo, .is-locked, .is-rest) {
+  stroke: color-mix(in srgb, var(--text-muted) 45%, var(--bg));
+  stroke-dasharray: none;
+}
+
+.planner-tree-edge.is-dimmed {
+  opacity: 0.25;
+}
+
+.planner-tree-message {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+/* On phones the tree is one vertical path that scrolls with the page. */
+.planner-tree.is-compact .planner-tree-canvas {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+body .planner-tree.is-compact button:is(.planner-tree-chip, .planner-tree-tool) {
+  min-height: 40px;
+}
+
+.planner-tree.is-compact .react-flow__pane {
+  cursor: default;
+  touch-action: auto;
+}
+
+@media (max-width: 640px) {
+  .planner-tree-toolbar {
+    flex-direction: column;
+  }
+}
+
+/* Full screen */
+dialog.planner-tree-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(12px, 2vw, 26px);
+  border: 0;
+  overflow: auto;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.planner-tree.is-fullscreen {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  margin: 0;
+}
+
+.planner-tree.is-fullscreen .planner-tree-canvas {
+  height: 100%;
+}
+
+.planner-tree.is-fullscreen.is-compact {
+  grid-template-rows: none;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planner-tree *,
+  .planner-tree *::before {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -768,3 +768,53 @@ body .planner-route-page .planner-subpage-content :is(.schedule-card.card, .work
 }
 .planner-complete-summary strong { font-size: 1.1rem; }
 .planner-complete-summary p { color: var(--text-muted); margin: 8px 0 0; line-height: 1.6; }
+
+/* List / Visualize switch */
+.planner-view-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+}
+
+body .planner-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid transparent !important;
+  border-radius: 10px;
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transform: none !important;
+}
+
+body .planner-view-switch button:hover {
+  color: var(--text) !important;
+}
+
+body .planner-view-switch button[aria-pressed="true"] {
+  border-color: rgba(var(--accent-rgb), 0.38) !important;
+  color: var(--text) !important;
+  background: rgba(var(--accent-rgb), 0.16) !important;
+}
+
+@media (max-width: 768px) {
+  .planner-view-switch {
+    margin-left: 0;
+  }
+
+  body .planner-view-switch button {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+}
