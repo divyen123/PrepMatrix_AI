@@ -400,7 +400,7 @@ test("offers a protected reorder action for an active schedule", async () => {
   }
 });
 
-test("exports the in-place clear schedule confirmation markup", async () => {
+test("clears a schedule only after a hold, from a button that matches its neighbours", async () => {
   const vite = await createServer({
     appType: "custom",
     logLevel: "silent",
@@ -408,39 +408,30 @@ test("exports the in-place clear schedule confirmation markup", async () => {
   });
 
   try {
-    const { ClearScheduleConfirmation } = await vite.ssrLoadModule(
-      "/src/components/Timetable.jsx",
-    );
-    const markup = renderToStaticMarkup(React.createElement(
-      ClearScheduleConfirmation,
-    ));
+    const { default: Timetable } = await vite.ssrLoadModule("/src/components/Timetable.jsx");
+    const markup = renderToStaticMarkup(React.createElement(Timetable, {
+      ...baseProps,
+      schedule: [{ day: 1, date: "2026-09-03", tasks: [{ task: "Maths - Chapter 1" }] }],
+      subjects: [{ name: "Maths", chapters: 4, difficulty: "easy" }],
+    }));
+    const headerButtons = markup.match(/<button[^>]*planner-header-btn[^>]*>/gu) || [];
 
-    assert.match(markup, /role="alertdialog"/u);
-    assert.match(markup, /aria-modal="true"/u);
-    assert.match(markup, /Clear this schedule\?/u);
-    assert.match(markup, /Your subjects stay saved\./u);
-    assert.match(markup, /class="planner-clear-cancel-btn"[^>]*>Cancel</u);
-    assert.match(markup, /class="planner-clear-delete-btn"[^>]*>Delete</u);
+    assert.equal(headerButtons.length, 3);
+    headerButtons.forEach((button) => {
+      assert.match(button, /secondary-btn action-btn planner-header-btn/u);
+    });
+    assert.match(headerButtons[2], /class="hold-button /u);
+    assert.match(markup, /Clear schedule[\s\S]*?Press and hold for 2 seconds to confirm/u);
+    assert.doesNotMatch(markup, /alertdialog|Clear this schedule\?/u);
   } finally {
     await vite.close();
   }
-});
 
-test("keeps the clear confirmation above later schedule content and pointer-interactive", async () => {
-  const styles = await readFile(new URL("../App.css", import.meta.url), "utf8");
-
-  assert.match(
-    styles,
-    /\.schedule-card-header\s*\{[^}]*z-index:\s*50;/su,
-  );
-  assert.match(
-    styles,
-    /\.planner-clear-confirmation\s*\{[^}]*z-index:\s*40;[^}]*pointer-events:\s*auto;/su,
-  );
-  assert.match(
-    styles,
-    /body \.planner-clear-confirmation-actions button\s*\{[^}]*pointer-events:\s*auto;/su,
-  );
+  const componentSource = await readFile(new URL("./Timetable.jsx", import.meta.url), "utf8");
+  assert.match(componentSource, /onHold=\{handleClearSchedule\}/u);
+  // A quick tap must never clear anything. It only explains how to.
+  assert.match(componentSource, /onTap=\{explainClearSchedule\}/u);
+  assert.equal(componentSource.match(/handleClearSchedule/gu).length, 2);
 });
 
 test("uses recall navigation actions instead of planner completion checkboxes for memory checks", async () => {
@@ -624,8 +615,8 @@ test("offers the visual schedule beside the list only when a plan exists", async
 
     assert.doesNotMatch(emptyMarkup, /Visualize|planner-view-switch/u);
     assert.match(plannedMarkup, /aria-label="Schedule view"/u);
-    assert.match(plannedMarkup, /<button aria-pressed="true" type="button">[\s\S]*?List<\/button>/u);
-    assert.match(plannedMarkup, /<button aria-pressed="false" type="button">[\s\S]*?Visualize<\/button>/u);
+    assert.match(plannedMarkup, /<button aria-pressed="true" class="[^"]*planner-header-btn" type="button">[\s\S]*?List<\/button>/u);
+    assert.match(plannedMarkup, /<button aria-pressed="false" class="[^"]*planner-header-btn" type="button">[\s\S]*?Visualize<\/button>/u);
     // The list opens first, and it stays in the page so Export can always read it.
     assert.match(plannedMarkup, /<div class="planner-schedule-list"><div class="timetable" id="timetable">/u);
   } finally {

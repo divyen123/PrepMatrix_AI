@@ -16,6 +16,7 @@ import { toast } from "../utils/toast";
 import successSound from "../assets/success.mp3";
 import PlannerUnlockQuizDialog from "./PlannerUnlockQuizDialog";
 import PlannerScheduleReorderDialog from "./PlannerScheduleReorderDialog";
+import HoldButton from "./HoldButton";
 import SquishSwitch from "./SquishSwitch";
 import WarmTooltip from "./WarmTooltip";
 import api from "../utils/apiClient";
@@ -70,8 +71,8 @@ const PlannerScheduleTree = lazy(() => import("./PlannerScheduleTree")
   .catch(() => ({ default: PlannerTreeUnavailable })));
 
 const SCHEDULE_VIEWS = [
-  { icon: <List aria-hidden="true" size={16} />, id: "list", label: "List" },
-  { icon: <Network aria-hidden="true" size={16} />, id: "tree", label: "Visualize" },
+  { icon: <List aria-hidden="true" size={15} />, id: "list", label: "List" },
+  { icon: <Network aria-hidden="true" size={15} />, id: "tree", label: "Visualize" },
 ];
 
 export function PlannerDayLock({ choice, disabled, onChange }) {
@@ -152,46 +153,6 @@ export function PlannerDayLock({ choice, disabled, onChange }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-export function ClearScheduleConfirmation({
-  onCancel = () => {},
-  onDelete = () => {},
-  busy = false,
-}) {
-  return (
-    <div
-      aria-describedby="clear-schedule-description"
-      aria-labelledby="clear-schedule-title"
-      aria-modal="true"
-      className="planner-clear-confirmation"
-      id="clear-schedule-confirmation"
-      role="alertdialog"
-    >
-      <strong id="clear-schedule-title">Clear this schedule?</strong>
-      <p id="clear-schedule-description">
-        This removes the active schedule. Completed tasks are kept in Analytics history. Saved recall checks stay available in Recall Session. Your subjects stay saved.
-      </p>
-      <div className="planner-clear-confirmation-actions">
-        <button
-          className="planner-clear-cancel-btn"
-          disabled={busy}
-          onClick={onCancel}
-          type="button"
-        >
-          Cancel
-        </button>
-        <button
-          className="planner-clear-delete-btn"
-          disabled={busy}
-          onClick={onDelete}
-          type="button"
-        >
-          {busy ? 'Saving history…' : 'Delete'}
-        </button>
-      </div>
     </div>
   );
 }
@@ -398,7 +359,6 @@ function Timetable({
   const [previousSchedule, setPreviousSchedule] = useState(null);
   const [lastAction, setLastAction] = useState(null); // "rebalance" | "backlog"
   const [showGenerateForm, setShowGenerateForm] = useState(schedule.length === 0);
-  const [showClearConfirmation, setShowClearConfirmation] = useState(false);
   const [showReorderDialog, setShowReorderDialog] = useState(false);
   const scheduleComplete = getScheduleCompletion(schedule, completed).complete;
   const canChooseDayLock = showGenerateForm && canManageSchedule && (!schedule.length || scheduleComplete);
@@ -438,7 +398,6 @@ function Timetable({
   useEffect(() => {
     if (schedule.length === 0) {
       setShowGenerateForm(true);
-      setShowClearConfirmation(false);
       setShowReorderDialog(false);
     }
   }, [schedule.length]);
@@ -842,7 +801,6 @@ function Timetable({
         || isEditableShortcutTarget(event.target)
         || unlockQuizTarget
         || confirmingDayLock
-        || showClearConfirmation
         || showReorderDialog
       ) return;
 
@@ -898,7 +856,6 @@ function Timetable({
     canManageSchedule,
     confirmingDayLock,
     requestParentAccess,
-    showClearConfirmation,
     showReorderDialog,
     showToday,
     toggleComplete,
@@ -956,18 +913,19 @@ function Timetable({
     onOpenMemoryReview(navigation.task);
   };
 
-  const requestClearSchedule = () => {
+  const explainClearSchedule = () => {
     if (!canManageSchedule) {
       requestParentAccess();
       return;
     }
-    setShowClearConfirmation(true);
+    toast.info("Hold the button to clear this schedule. Completed work stays in Analytics, and your subjects and recall checks stay saved.", {
+      toastId: "planner-clear-hint",
+    });
   };
 
   const handleClearSchedule = async () => {
     if (loading) return;
     if (!canManageSchedule) {
-      setShowClearConfirmation(false);
       requestParentAccess();
       return;
     }
@@ -996,7 +954,6 @@ function Timetable({
     setPreviousSchedule(null);
     setLastAction(null);
     setShowGenerateForm(true);
-    setShowClearConfirmation(false);
     toast.success("Schedule cleared. Completed work is saved in Analytics history. Subjects and Recall Session checks remain saved.", {
       toastId: "planner-cleared",
     });
@@ -1096,7 +1053,6 @@ function Timetable({
       return;
     }
     if (scheduleComplete) return;
-    setShowClearConfirmation(false);
     setShowReorderDialog(true);
   };
 
@@ -1238,38 +1194,32 @@ function Timetable({
               </p>
             )}
           </div>
-          <div aria-label="Schedule view" className="planner-view-switch" role="group">
-            {SCHEDULE_VIEWS.map(({ icon, id, label }) => (
-              <button
-                aria-pressed={scheduleView === id}
-                key={id}
-                onClick={() => setScheduleView(id)}
-                type="button"
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="planner-clear-control">
-            <button
-              aria-controls="clear-schedule-confirmation"
-              aria-expanded={showClearConfirmation}
-              aria-haspopup="dialog"
-              className="secondary-btn action-btn planner-clear-schedule-btn"
-              onClick={requestClearSchedule}
-              type="button"
+          <div className="schedule-card-actions">
+            <div aria-label="Schedule view" className="planner-view-switch" role="group">
+              {SCHEDULE_VIEWS.map(({ icon, id, label }) => (
+                <button
+                  aria-pressed={scheduleView === id}
+                  className="secondary-btn action-btn planner-header-btn"
+                  key={id}
+                  onClick={() => setScheduleView(id)}
+                  type="button"
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
+            <HoldButton
+              className="secondary-btn action-btn planner-header-btn"
+              disabled={loading}
+              doneLabel="Clearing…"
+              icon={<Trash2 aria-hidden="true" size={15} />}
+              onHold={handleClearSchedule}
+              onTap={explainClearSchedule}
+              size="sm"
             >
-              <Trash2 aria-hidden="true" size={15} />
-              <span>Clear schedule</span>
-            </button>
-            {showClearConfirmation && (
-              <ClearScheduleConfirmation
-                busy={loading}
-                onCancel={() => setShowClearConfirmation(false)}
-                onDelete={handleClearSchedule}
-              />
-            )}
+              Clear schedule
+            </HoldButton>
           </div>
         </div>
       )}

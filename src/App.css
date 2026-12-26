@@ -24068,86 +24068,7 @@ body .parent-corner-lock-confirm-btn {
   border-color: rgba(245, 185, 66, 0.52) !important;
 }
 
-/* Planner progression, repeat-completion, and inline clear controls. */
-.schedule-card-header {
-  position: relative;
-  z-index: 50;
-}
-
-.planner-clear-control {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-body .planner-clear-schedule-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 38px;
-  padding: 0.56rem 0.8rem;
-  white-space: nowrap;
-}
-
-.planner-clear-confirmation {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  z-index: 40;
-  width: min(320px, calc(100vw - 48px));
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  color: var(--text);
-  background: var(--surface-strong);
-  box-shadow: 0 20px 48px rgba(9, 17, 31, 0.22);
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
-  pointer-events: auto;
-}
-
-.planner-clear-confirmation strong {
-  display: block;
-  font-family: "Space Grotesk", sans-serif;
-  font-size: 0.94rem;
-}
-
-.planner-clear-confirmation p {
-  margin: 6px 0 0;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  line-height: 1.5;
-}
-
-.planner-clear-confirmation-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-  pointer-events: auto;
-}
-
-body .planner-clear-confirmation-actions button {
-  min-width: 76px;
-  min-height: 34px;
-  padding: 0.42rem 0.72rem;
-  border-radius: 11px;
-  box-shadow: none !important;
-  pointer-events: auto;
-}
-
-body .planner-clear-delete-btn {
-  color: #b8324b !important;
-  background: rgba(184, 50, 75, 0.1) !important;
-  border-color: rgba(184, 50, 75, 0.25) !important;
-}
-
-body .planner-clear-delete-btn:hover {
-  color: #a8243d !important;
-  background: rgba(184, 50, 75, 0.17) !important;
-  border-color: rgba(184, 50, 75, 0.38) !important;
-}
-
+/* Planner progression and repeat-completion. */
 .planner-day-card .day-title {
   display: flex;
   align-items: flex-start;
@@ -24321,21 +24242,6 @@ body .planner-reschedule-btn:disabled:hover {
   .schedule-card-header {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .planner-clear-control,
-  body .planner-clear-schedule-btn {
-    width: 100%;
-  }
-
-  body .planner-clear-schedule-btn {
-    justify-content: center;
-  }
-
-  .planner-clear-confirmation {
-    right: auto;
-    left: 50%;
-    transform: translateX(-50%);
   }
 
   .task-row.planner-task-row,
