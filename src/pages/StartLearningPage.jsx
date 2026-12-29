@@ -44,7 +44,7 @@ import PreparationCard from "../components/PreparationCard";
 import PlacementCreateDialog from "../components/PlacementCreateDialog";
 import { placementLibraryShortcut } from "../components/placementLibraryModel.js";
 import NotebookContent from "../components/NotebookContent";
-import { notebookLibraryShortcut } from "../components/notebookLibraryModel.js";
+import { isNotebookBackShortcut, notebookLibraryShortcut } from "../components/notebookLibraryModel.js";
 import LearningMasteryMap from "../components/LearningMasteryMap";
 import PlacementPrepTopicCard from "../components/PlacementPrepTopicCard";
 import LearningSubjectMasteryDialog from "../components/LearningSubjectMasteryDialog";
@@ -1188,17 +1188,34 @@ function StartLearningPage({
     selectMedicalNotebook(firstNotebook.id);
   };
 
-  const openNotebookIntake = () => {
+  const notebookHomeFocusRef = useRef(false);
+  const openNotebookIntake = useCallback(() => {
     if (analyzing || careerAnalyzing || medicalAnalyzing || saving) return;
+    notebookHomeFocusRef.current = true;
     setAnalysisError("");
     setIntakeMode("notebook");
     setWorkspaceView("intake");
-  };
+    const params = new URLSearchParams(location.search);
+    if (params.has("resume")) {
+      for (const key of ["resume", "view", "history", "recall"]) params.delete(key);
+      const search = params.toString();
+      navigate({ pathname: "/learn", search: search ? `?${search}` : "", hash: "#notebook-preparation" }, { replace: true });
+    }
+  }, [analyzing, careerAnalyzing, medicalAnalyzing, saving, location.search, navigate]);
 
   const notebookSearchRequestedRef = useRef(false);
   useEffect(() => {
     if (intakeMode !== "notebook" || workspaceView !== "notebook") return undefined;
     const handleKey = (event) => {
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+      if (isNotebookBackShortcut(event, { isMac })) {
+        // Keep browser history from leaving the workspace while a dialog is open.
+        event.preventDefault();
+        if (document.querySelector('[aria-modal="true"], dialog[open]')
+          || newNotebookOpen || privacyConsentOpen || analyzing || careerAnalyzing || medicalAnalyzing || saving) return;
+        openNotebookIntake();
+        return;
+      }
       const shortcut = notebookLibraryShortcut(event, {
         enabled: !newNotebookOpen && !privacyConsentOpen && !analyzing && !saving,
         hasNotebooks: notebookHistory.length > 0,
@@ -1214,7 +1231,14 @@ function StartLearningPage({
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [intakeMode, workspaceView, newNotebookOpen, privacyConsentOpen, analyzing, saving, notebookHistory.length]);
+  }, [intakeMode, workspaceView, newNotebookOpen, privacyConsentOpen, analyzing, careerAnalyzing, medicalAnalyzing, saving, notebookHistory.length, openNotebookIntake]);
+
+  useEffect(() => {
+    if (intakeMode !== "notebook" || workspaceView !== "intake" || !notebookHomeFocusRef.current) return undefined;
+    notebookHomeFocusRef.current = false;
+    const frame = requestAnimationFrame(() => document.querySelector('.notebook-library h2')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [intakeMode, workspaceView]);
 
   useEffect(() => {
     if (intakeMode !== "notebook" || workspaceView !== "intake" || !notebookSearchRequestedRef.current) return undefined;
@@ -3703,9 +3727,10 @@ function StartLearningPage({
                 </div>
                 <button
                   aria-label="Back to notebooks home"
+                  aria-keyshortcuts="Alt+ArrowLeft Meta+["
                   className="learning-workspace-return-button is-inside-card"
                   onClick={openNotebookIntake}
-                  title="Back to notebooks home"
+                  title="Back to notebooks home (Alt + Left Arrow; Mac: Command + [)"
                   type="button"
                 >
                   <ArrowLeft aria-hidden="true" size={16} />

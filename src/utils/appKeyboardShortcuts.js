@@ -50,6 +50,8 @@ export const APP_SHORTCUT_GUIDE_GROUPS = Object.freeze([
       { context: "Planner schedule", keys: ["C"], label: "Complete the focused task" },
       { context: "Notes", keys: ["N"], label: "Add a new note" },
       { context: "Notes", keys: ["/"], label: "Focus note search" },
+      { context: "Notebook", keys: ["Alt", "Left"], label: "Back to notebook preparation" },
+      { context: "Notebook on Mac", keys: ["Command", "["], label: "Back to notebook preparation" },
       { context: "Quiz", keys: ["1", "2", "3", "4"], label: "Choose an option in the focused question", separator: "or" },
       { context: "Quiz", keys: ["Enter"], label: "Move to the next unanswered question or submit" },
       { context: "Quiz", keys: ["F"], label: "Flag or unflag the focused question" },

@@ -3,7 +3,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { notebookLibraryCompletion, notebookLibraryShortcut, visibleNotebookLibraryEntries } from "./notebookLibraryModel.js";
+import { isNotebookBackShortcut, notebookLibraryCompletion, notebookLibraryShortcut, visibleNotebookLibraryEntries } from "./notebookLibraryModel.js";
 
 const notebooks = [
   { id: "physics", title: "Electrostatic force", subjectName: "Physics", createdAt: "2026-10-01", chapters: [{ title: "Coulomb's law", topics: [{ title: "Force direction" }, { title: "Magnitude" }] }] },
@@ -44,6 +44,21 @@ test("keyboard shortcuts respect editors, modifiers, dialogs, busy state and emp
   assert.equal(notebookLibraryShortcut({ key: "n", target: { closest: () => ({}) } }), "");
   assert.equal(notebookLibraryShortcut({ key: "n" }, { modalOpen: true }), "");
   assert.equal(notebookLibraryShortcut({ key: "n" }, { enabled: false }), "");
+});
+
+test("returns to notebook preparation with the platform back shortcut", () => {
+  const back = { key: "ArrowLeft", altKey: true };
+  const editor = { closest: () => ({}) };
+  assert.equal(isNotebookBackShortcut(back), true);
+  assert.equal(isNotebookBackShortcut({ ...back, target: editor }), true);
+  assert.equal(isNotebookBackShortcut({ ...back, target: editor }, { isMac: true }), false);
+  assert.equal(isNotebookBackShortcut({ key: "[", metaKey: true }, { isMac: true }), true);
+  assert.equal(isNotebookBackShortcut({ key: "[", metaKey: true }), false);
+  for (const key of ["ctrlKey", "metaKey", "shiftKey", "repeat", "isComposing", "defaultPrevented"]) {
+    assert.equal(isNotebookBackShortcut({ ...back, [key]: true }), false);
+  }
+  assert.equal(isNotebookBackShortcut({ key: "ArrowLeft" }), false);
+  assert.equal(isNotebookBackShortcut({ ...back, key: "ArrowRight" }), false);
 });
 
 test("renders transparent empty state and only shows library tools once notebooks exist", async () => {

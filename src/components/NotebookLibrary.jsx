@@ -101,7 +101,7 @@ export default function NotebookLibrary({
       <header className="notebook-library-header">
         <div className="notebook-library-heading">
           {onBack && <button type="button" className="notebook-library-icon" aria-label="Back from notebook preparation" onClick={onBack}><ArrowLeft size={19} aria-hidden="true" /></button>}
-          <h2 id={headingId}>Notebook preparation</h2>
+          <h2 id={headingId} tabIndex={-1}>Notebook preparation</h2>
         </div>
         <div className="notebook-library-controls">
           {hasNotebooks && <>

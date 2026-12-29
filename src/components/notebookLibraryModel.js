@@ -46,3 +46,12 @@ export function notebookLibraryShortcut(event, { enabled = true, hasNotebooks = 
   if (String(event.key).toLowerCase() === "n") return "new";
   return event.key === "/" && hasNotebooks ? "search" : "";
 }
+
+export function isNotebookBackShortcut(event, { isMac = false } = {}) {
+  if (!event || event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.shiftKey) return false;
+  if (isMac && event.metaKey && !event.altKey && event.key === "[") return true;
+  if (!event.altKey || event.metaKey || event.key !== "ArrowLeft") return false;
+  // Option + Left moves the text cursor by word on macOS.
+  if (isMac && event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return false;
+  return true;
+}

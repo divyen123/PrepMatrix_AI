@@ -89,6 +89,9 @@ test("guide presents workspace, navigation, and page-specific actions", () => {
     .find((group) => group.id === "page-actions")
     ?.items.filter((item) => item.context === "CodeMatrix");
   assert.deepEqual(codeMatrixShortcuts?.map(({ keys }) => keys), [["Ctrl", "Enter"], ["Ctrl", "S"]]);
+  assert.deepEqual(APP_SHORTCUT_GUIDE_GROUPS.find((group) => group.id === "page-actions")
+    ?.items.filter((item) => item.label === "Back to notebook preparation").map(({ keys }) => keys),
+  [["Alt", "Left"], ["Command", "["]]);
 });
 
 test("ignores repeats and shortcuts with conflicting modifiers", () => {
