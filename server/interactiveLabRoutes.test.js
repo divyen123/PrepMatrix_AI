@@ -1,31 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PROFILE_SCOPED_OWNED_COLLECTIONS } from "./profileDataScope.js";
-import { LAB_DUELS, LAB_PROGRESS, cleanupLabData, enterLabRoom, ensureLabIndexes, registerInteractiveLabRoutes, syncLabProgress } from "./interactiveLabRoutes.js";
+import { LAB_PROGRESS, cleanupLabData, ensureLabIndexes, registerInteractiveLabRoutes, syncLabProgress } from "./interactiveLabRoutes.js";
 import { labStats, mergeLabProgress } from "../src/utils/labProgress.js";
-import { createDuel, joinDuel, playerKey } from "./labDuels.js";
 
 const a = { userId: "student-a", academicProfileId: "profile-a" };
 const b = { userId: "student-b", academicProfileId: "profile-b" };
-const c = { userId: "student-c", academicProfileId: "profile-c" };
 const day = 21000;
 const now = day * 86400000;
 
-test("the multiplayer access check covers both match reads and writes without blocking solo progress", () => {
+test("only authenticated progress routes are registered and writes require an origin check", () => {
   const routes = {};
   const capture = method => (path, ...handlers) => { routes[method + " " + path] = handlers; };
   const app = { get: capture("GET"), put: capture("PUT"), post: capture("POST") };
   registerInteractiveLabRoutes(app, {
     requireAuth: () => "signed-in",
-    requireDuelAuth: () => "parent-guided",
     mutationSecurity: "check-origin",
   });
-  assert.deepEqual(routes["GET /api/labs/progress"], ["signed-in"]);
-  assert.deepEqual(routes["PUT /api/labs/progress"], ["check-origin", "signed-in"]);
-  for (const path of ["/api/labs/duels", "/api/labs/duels/:code"]) {
-    assert.deepEqual(routes["GET " + path], ["parent-guided"]);
-    assert.deepEqual(routes["POST " + path], ["check-origin", "parent-guided"]);
-  }
+  assert.deepEqual(routes, {
+    "GET /api/labs/progress": ["signed-in"],
+    "PUT /api/labs/progress": ["check-origin", "signed-in"],
+  });
 });
 
 test("out-of-order device sync preserves bests, deduplicates activity and restricts the data stored", () => {
@@ -55,13 +50,14 @@ test("out-of-order device sync preserves bests, deduplicates activity and restri
 
 test("persistence scopes reads and writes to the authenticated profile and stores dotted keys as values", async () => {
   const rows = new Map();
+  const profileKey = ({ userId, academicProfileId }) => JSON.stringify([userId, academicProfileId]);
   const db = { collection(name) {
     assert.equal(name, LAB_PROGRESS);
     return {
-      findOne: filter => rows.get(playerKey(filter)),
+      findOne: filter => rows.get(profileKey(filter)),
       updateOne(filter, { $set, $setOnInsert }, options) {
         assert.equal(options.upsert, true);
-        const key = playerKey(filter);
+        const key = profileKey(filter);
         rows.set(key, { ...(rows.get(key) || $setOnInsert), ...$set });
       },
     };
@@ -71,7 +67,7 @@ test("persistence scopes reads and writes to the authenticated profile and store
   await sync(a, { ...sample, ...b });
   await sync(a, { ...sample, records: { "stack.code": 2 } });
   assert.equal(rows.size, 1);
-  assert.deepEqual(rows.get(playerKey(a)).ratings, [["stack.code", 3]]);
+  assert.deepEqual(rows.get(profileKey(a)).ratings, [["stack.code", 3]]);
   assert.deepEqual((await sync(a)).progress, sample);
   for (const other of [b, { ...a, academicProfileId: "another" }, { ...b, academicProfileId: a.academicProfileId }]) {
     assert.deepEqual((await sync(other)).progress, mergeLabProgress());
@@ -81,9 +77,9 @@ test("persistence scopes reads and writes to the authenticated profile and store
   }
   assert.deepEqual((await sync(a)).progress, sample);
 
-  // An older device syncing mission-only data must preserve every arcade
-  // rating, including the Expert boards introduced with OS and DBMS.
-  const ratings = { "bst.standard": 2, "bst.advanced": 3, "paging.expert": 2, "joins.expert": 3 };
+  // A sync with only current topics must preserve retired ratings, including
+  // those from older devices that earned an Expert score offline.
+  const ratings = { "cpu.mastery": 2, "bst.standard": 2, "bst.advanced": 3, "paging.expert": 2, "joins.expert": 3 };
   await sync(a, {
     records: { ...ratings, "bst.expert": 3, "heap.play": 3, "cpu.advanced": 1, "bfs.standard": 4 },
     days: [], weekly: { bst: { week: 3000, score: 1 } },
@@ -91,45 +87,11 @@ test("persistence scopes reads and writes to the authenticated profile and store
   await sync(a, sample);
   const loaded = (await sync(a)).progress;
   assert.deepEqual(loaded, { ...sample, records: { ...sample.records, ...ratings } });
-  assert.equal(labStats(loaded, day).xp, 205);
+  assert.equal(labStats(loaded, day).xp, 265);
   assert.deepEqual((await sync(b)).progress, mergeLabProgress());
 });
 
-test("a racing quick match retries on a new version without replacing another student's seat", async () => {
-  const waiting = createDuel(a, "cpu", true, now);
-  let first = waiting;
-  let second;
-  const rooms = {
-    async findOne(filter) {
-      if (filter.activePlayers) return null;
-      if (filter.waitingTopic) return first.waitingTopic === filter.waitingTopic ? first : null;
-      return first;
-    },
-    async replaceOne(filter) {
-      assert.equal(filter.version, first.version);
-      first = joinDuel(first, c, now + 1);
-      return { matchedCount: 0 };
-    },
-    async insertOne(doc) { second = doc; },
-  };
-  const result = await enterLabRoom(rooms, b, { kind: "quick", subject: "cpu" }, now + 2);
-  assert.deepEqual(first.activePlayers, [playerKey(a), playerKey(c)]);
-  assert.equal(result, second);
-  assert.equal(result.waitingTopic, "cpu");
-  assert.deepEqual(result.activePlayers, [playerKey(b)]);
-});
-
-test("room retries resume the current seat and quick queues cannot be joined by code", async () => {
-  const waiting = createDuel(a, "sorting", true, now);
-  const rooms = {
-    findOne: async filter => filter.activePlayers === playerKey(a) || filter._id === waiting._id ? waiting : null,
-  };
-  assert.equal(await enterLabRoom(rooms, a, { kind: "host", subject: "cpu" }, now), waiting);
-  await assert.rejects(enterLabRoom(rooms, b, { kind: "join", code: waiting._id }, now), { code: "LAB_ROOM_MISSING" });
-  await assert.rejects(enterLabRoom(rooms, a, { kind: "join", code: waiting._id === "ABCDEFGH" ? "ABCDEFGJ" : "ABCDEFGH" }, now), { code: "LAB_ACTIVE" });
-});
-
-test("indexes enforce one active seat and one waiting room per topic, and deletion covers room membership", async () => {
+test("only progress and write limits need indexes, and deletion covers historical records", async () => {
   const indexes = [];
   const removed = {};
   const db = { collection: name => ({
@@ -137,15 +99,15 @@ test("indexes enforce one active seat and one waiting room per topic, and deleti
     deleteMany: filter => { removed[name] = filter; },
   }) };
   await ensureLabIndexes(db);
-  for (const key of ["activePlayers", "waitingTopic"]) {
-    const index = indexes.find(i => i.name === LAB_DUELS && i.keys[key] === 1);
-    assert.deepEqual(index.options, { unique: true, sparse: true });
-  }
-  assert.ok(indexes.some(i => i.name === LAB_DUELS && i.keys.expiresAt && i.options.expireAfterSeconds === 0));
+  assert.deepEqual(indexes, [
+    { name: LAB_PROGRESS, keys: { userId: 1, academicProfileId: 1 }, options: { unique: true } },
+    { name: "interactiveLabLimits", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+  ]);
   assert.ok(PROFILE_SCOPED_OWNED_COLLECTIONS.includes(LAB_PROGRESS));
   await cleanupLabData(db, a);
-  assert.deepEqual(removed[LAB_DUELS], { players: { $elemMatch: a } });
+  assert.deepEqual(removed.interactiveLabDuels, { players: { $elemMatch: a } });
   assert.deepEqual(removed[LAB_PROGRESS], a);
   await cleanupLabData(db, { userId: a.userId });
-  assert.deepEqual(removed[LAB_DUELS], { players: { $elemMatch: { userId: a.userId } } });
+  assert.deepEqual(removed.interactiveLabDuels, { players: { $elemMatch: { userId: a.userId } } });
+  assert.deepEqual(removed[LAB_PROGRESS], { userId: a.userId });
 });

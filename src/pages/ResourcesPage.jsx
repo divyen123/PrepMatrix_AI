@@ -1,4 +1,5 @@
-﻿import ResourcesHub from "../components/ResourcesHub";
+﻿import NearbyButton from "../components/NearbyButton";
+import ResourcesHub from "../components/ResourcesHub";
 
 import "./ResourcesPage.css";
 
@@ -16,11 +17,10 @@ function ResourcesPage({
 }) {
   return (
     <section className="page-stack resources-page">
-      {subjects.length > 0 && (
-        <div className="section-intro">
-          <h2>Suggested learning materials by subject</h2>
-        </div>
-      )}
+      <div className="section-intro resources-page-heading">
+        {subjects.length > 0 && <h2>Suggested learning materials by subject</h2>}
+        <NearbyButton />
+      </div>
 
       <ResourcesHub
         academicProfile={academicProfile}

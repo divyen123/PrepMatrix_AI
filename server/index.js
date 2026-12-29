@@ -2005,7 +2005,6 @@ registerCodeMatrixInsightsRoutes(app, { getDb, requireAuth, mutationSecurity: re
 registerInteractiveLabRoutes(app, {
   getDb,
   requireAuth,
-  requireDuelAuth: handler => requireParentGuidedFeature("online lab duels", handler),
   mutationSecurity: requireNotificationMutationSecurity,
 });
 registerMomentumRoutes(app, { getDb, requireAuth, mutationSecurity: requireNotificationMutationSecurity });

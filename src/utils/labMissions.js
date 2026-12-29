@@ -10,7 +10,6 @@ export const SUBJECTS = {
     commands: { push: [], pop: [] },
     hint: "A new arrival blocks everything below it. Compare the top crate with the next delivery.",
     lesson: "Only the top crate is accessible. Each push and pop takes constant time.",
-    quiz: ["Which operation reads the newest value without removing it?", "Peek", "Pop", "Push"],
   },
   queue: {
     title: "Queue", game: "Baggage claim", topic: "First in, first out", model: "queue",
@@ -20,7 +19,6 @@ export const SUBJECTS = {
     commands: { take: [], rotate: [] },
     hint: "A rotation is a dequeue followed by an enqueue of the same item.",
     lesson: "Serving the front preserves arrival order. A rotation sends one item behind everyone else.",
-    quiz: ["A queue holds 3, 8, 5 from front to rear. After one rotation, which value is at the front?", "8", "3", "5"],
   },
   linked: {
     title: "Linked list", game: "Railway repair", topic: "Next pointers", model: "linked",
@@ -30,7 +28,6 @@ export const SUBJECTS = {
     commands: { connect: ["value", "next"] },
     hint: "Follow the arrows from the head. A dim carriage is unreachable. Link a detached car to its successor first.",
     lesson: "Changing one next pointer can disconnect a whole chain. A traversal must reach every car and then stop.",
-    quiz: ["What happens if the last node points back to the head?", "Traversal cycles", "The list reverses", "The head is deleted"],
   },
   sorting: {
     title: "Sorting", game: "Sorting arena", topic: "Swap cost", model: "sorting",
@@ -40,7 +37,6 @@ export const SUBJECTS = {
     commands: { swap: ["i", "j"] },
     hint: "Look for the first position with the wrong value. Move the right bar into that position.",
     lesson: "With distinct keys, placing the correct value at the first mismatch shortens a permutation cycle by one.",
-    quiz: ["What does a stable sort preserve?", "Order of equal keys", "Original indices of all keys", "The largest key’s position"],
   },
   networks: {
     title: "Networks", game: "Packet rescue", topic: "Least-cost routing", model: "routing",
@@ -50,7 +46,6 @@ export const SUBJECTS = {
     commands: { hop: ["router"] },
     hint: "Add the costs on each path. The route with the fewest hops may still be more expensive.",
     lesson: "Dijkstra’s algorithm repeatedly settles the reachable router with the smallest known cost.",
-    quiz: ["Which input can invalidate Dijkstra’s shortest path guarantee?", "Negative edge costs", "Tied path costs", "An offline link"],
   },
   search: {
     title: "Binary search", game: "Signal search", topic: "Halving a search interval", model: "sorting",
@@ -59,7 +54,6 @@ export const SUBJECTS = {
     commands: { probe: ["index"] },
     hint: "Average the low and high indices and round down. After each miss, discard the half that cannot hold the target.",
     lesson: "Sorted values let one comparison eliminate roughly half the candidates. The search takes O(log n) time.",
-    quiz: ["What must be true before a standard binary search?", "The data is sorted", "All keys are unique", "The length is even"],
   },
   cpu: {
     title: "CPU", game: "CPU dispatch", topic: "Shortest job first", model: "cpu",
@@ -68,7 +62,6 @@ export const SUBJECTS = {
     commands: { run: ["burst"] },
     hint: "Each waiting job waits for the full duration of the next burst. Which choice adds the least wait?",
     lesson: "With all durations known at time zero, shortest job first minimizes the average waiting time.",
-    quiz: ["If short jobs keep arriving, what can happen to a long job under shortest job first?", "Starvation", "Deadlock is guaranteed", "It always runs next"],
   },
 };
 

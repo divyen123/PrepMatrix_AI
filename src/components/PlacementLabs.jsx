@@ -17,8 +17,6 @@ import LabViewTools from "./LabViewTools";
 import LabTransport from "./LabTransport";
 
 const LabMission = lazy(() => import("./LabMission"));
-const LabArcade = lazy(() => import("./LabArcade"));
-const LabOnline = lazy(() => import("./LabOnline"));
 const LabVisualizer = lazy(() => import("./LabVisualizer"));
 const NetworkLab = lazy(() => import("./NetworkLab"));
 const CodeMatrixPage = lazy(() => import("../pages/CodeMatrixPage"));
@@ -191,14 +189,10 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [subject, setSubject] = useState("stack");
   const [calendar, setCalendar] = useState(() => labCalendar());
   const [rounds, setRounds] = useState({});
-  const [arcade, setArcade] = useState({ game: "", level: "standard", rounds: {} });
-  const [arcadeExample, setArcadeExample] = useState(null);
   const [scenarioId, setScenarioId] = useState("");
   const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
-  const [roomTopic, setRoomTopic] = useState("");
-  const activeTopic = roomTopic || subject;
   const [extraSample, setExtraSample] = useState(null);
-  const selectedTopic = mode === "visualize" && extraSample ? extraSample : activeTopic;
+  const selectedTopic = mode === "visualize" && extraSample ? extraSample : subject;
   const [drafts, setDrafts] = useState({});
   const [review, setReview] = useState(null);
   const [networkSession, setNetworkSession] = useState({ id: "routed", message: "Hello", step: 0 });
@@ -238,7 +232,6 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     setExtraSample(null);
     setScenarioId(nextScenario);
     setReview(null);
-    if (nextMode !== "online") setRoomTopic("");
     if (!nextScenario) setCalendar(labCalendar());
     shell.current.scrollTop = 0;
     setPlaying(false);
@@ -253,26 +246,20 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     if (Object.hasOwn(SUBJECTS, id)) navigate("visualize", id);
     else setExtraSample(id);
   }
-  function onVisualize(example) {
-    navigate("visualize", subject);
-    setArcadeExample(example);
-    setExtraSample(example.key);
-  }
   function onReviewMoves(m, actions) {
     navigate("code", m.id);
     setReview(actions);
   }
   function advance() {
     const ids = Object.keys(SUBJECTS);
-    if (mode === "mastery") return navigate("explore", ids[(ids.indexOf(subject) + 1) % ids.length]);
-    navigate({ explore: "play", play: "code", code: "challenge", challenge: "mastery" }[mode], subject);
+    if (mode === "challenge") return navigate("explore", ids[(ids.indexOf(subject) + 1) % ids.length]);
+    navigate({ explore: "play", play: "code", code: "challenge" }[mode], subject);
   }
   function record(result) {
     storeResult(result, calendar);
   }
   const missionKey = (id, path) => id + ".challenge." + calendar.day + (path ? "." + path : "");
-  const roundKey = mode === "challenge" ? missionKey(subject, scenarioId) :
-    subject + "." + mode + (mode === "mastery" ? "." + calendar.day : "");
+  const roundKey = mode === "challenge" ? missionKey(subject, scenarioId) : subject + "." + mode;
   const scenario = labScenarios[scenarioId];
   function openScenario(path) {
     if (!path) return navigate("challenge", subject);
@@ -348,14 +335,13 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     <div ref={shell} className="pl-shell" data-expanded={expanded || undefined}>
       <header className="pl-header">
         <h2><Box size={22} /> Interactive labs</h2>
-        {mode !== "arcade" && <nav aria-label="Choose a lab">
+        <nav aria-label="Choose a lab">
           {Object.entries(SUBJECTS).map(([id, info]) => {
             const Icon = icons[id];
             return <button type="button" key={id} className="pl-btn" aria-pressed={selectedTopic === id}
-              disabled={!!roomTopic && roomTopic !== id}
               onClick={() => { if (selectedTopic !== id) navigate(mode, id); }}><Icon size={16} />{info.title}</button>;
           })}
-        </nav>}
+        </nav>
         <div>
           <button type="button" className="pl-btn pl-quiet pl-expand" onClick={() => setExpanded(!expanded)}
             aria-label={expanded ? "Restore lab size" : "Expand labs"} title={expanded ? "Restore" : "Expand"}>
@@ -366,20 +352,11 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
           </button>
         </div>
       </header>
-      <LabModes {...{ mode, progress, navigate, status, retry }} subject={activeTopic} today={calendar.day}/>
-      {mode === "arcade" ? (
-        <Suspense fallback={<div className="pl-loading" role="status">Opening the arcade…</div>}>
-          <LabArcade {...{ arcade, setArcade, progress, record, onVisualize }} />
-        </Suspense>
-      ) : mode === "visualize" ? (
+      <LabModes {...{ mode, subject, progress, navigate, status, retry }} today={calendar.day}/>
+      {mode === "visualize" ? (
         <Suspense fallback={<div className="pl-loading" role="status">Opening the 3D visualizer…</div>}>
           <LabVisualizer key={selectedTopic + language} sample={selectedTopic} setSample={selectExample}
-            {...{ language, setLanguage, drafts, setDrafts, arcadeExample }}/>
-        </Suspense>
-      ) : mode === "online" ? (
-        <Suspense fallback={<div className="pl-loading" role="status">Opening the match lobby…</div>}>
-          <LabOnline profile={academicProfileDataId} subject={subject} setRoomTopic={setRoomTopic}
-            board={{ world, setWorld, language }}/>
+            {...{ language, setLanguage, drafts, setDrafts }}/>
         </Suspense>
       ) : mode !== "explore" || (subject !== "networks" && !LABS[subject]) ? (
         <Suspense fallback={<div className="pl-loading" role="status">Preparing the lab…</div>}>

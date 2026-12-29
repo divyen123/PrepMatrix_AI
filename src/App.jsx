@@ -199,7 +199,6 @@ const lazyRetry = (componentImport) =>
     }
   });
 
-const NearbyButton = lazyRetry(() => import("./components/NearbyButton"));
 const NearbyPage = lazyRetry(() => import("./pages/NearbyPage"));
 const AnalyticsPage = lazyRetry(() => import("./pages/AnalyticsPage"));
 const AuthPage = lazyRetry(() => import("./pages/AuthPage"));
@@ -3526,42 +3525,39 @@ function App() {
                 )}
               </div>
             )}
-            {!isKidsLearner && (<>
-              <div className="sidebar-companion-row">
-              <SidebarStudyPet />
-              <GoalReminderCenter
-                key={activeAcademicProfileDataId}
-                academicProfile={learnerRoutePolicy.academicProfile}
-                data={goalReminderData}
-                onDataChange={setGoalReminderData}
-                onOpen={() => setSidebarOpen(false)}
-                onSettingsChange={setGoalReminderSettings}
-                settings={goalReminderSettings}
-              />
-              <div className="sidebar-mobile-actions" aria-label="Mobile workspace actions">
-                <AiCreditIndicator />
-                <button
-                  aria-label="Reset planner"
-                  aria-expanded={resetConfirmOpen}
-                  aria-haspopup="dialog"
-                  className="icon-shell-btn reset-icon-btn sidebar-reset-icon-btn"
-                  onClick={() => {
-                    setSidebarOpen(false);
-                    resetPlanner();
-                  }}
-                  title="Reset planner"
-                  type="button"
-                >
-                  <RotateCcw aria-hidden="true" size={18} strokeWidth={2.4} />
-                </button>
-              </div>
-              </div>
-              <Suspense fallback={null}>
-              <div className="sidebar-widget-cell">
-                <NearbyButton onNavigate={() => setSidebarOpen(false)} />
-              </div>
-              </Suspense>
-            </>)}
+            {!isKidsLearner && (
+              <>
+                <div className="sidebar-companion-row">
+                  <SidebarStudyPet />
+                  <div className="sidebar-mobile-actions" aria-label="Mobile workspace actions">
+                    <AiCreditIndicator />
+                    <button
+                      aria-label="Reset planner"
+                      aria-expanded={resetConfirmOpen}
+                      aria-haspopup="dialog"
+                      className="icon-shell-btn reset-icon-btn sidebar-reset-icon-btn"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        resetPlanner();
+                      }}
+                      title="Reset planner"
+                      type="button"
+                    >
+                      <RotateCcw aria-hidden="true" size={18} strokeWidth={2.4} />
+                    </button>
+                  </div>
+                </div>
+                <GoalReminderCenter
+                  key={activeAcademicProfileDataId}
+                  academicProfile={learnerRoutePolicy.academicProfile}
+                  data={goalReminderData}
+                  onDataChange={setGoalReminderData}
+                  onOpen={() => setSidebarOpen(false)}
+                  onSettingsChange={setGoalReminderSettings}
+                  settings={goalReminderSettings}
+                />
+              </>
+            )}
             <div className="sidebar-widget-cell sidebar-exam-widget">
               <NavLink
                 aria-label={examTaskActivity?.status === "running"

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronRight, CircleCheck, Code2, Compass, Flame, Gamepad2, GraduationCap, ListChecks, RotateCcw, Shuffle, Star, Swords, Undo2, Trophy, Users, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CircleCheck, Code2, Compass, Flame, Gamepad2, ListChecks, RotateCcw, Shuffle, Star, Swords, Undo2, Trophy, Users, Zap } from "lucide-react";
 import { applyMove, makeMission, solved, traversal } from "../utils/labMissions.js";
 import { guidedTurn, recoveryPoint } from "../utils/labGuidance.js";
 import { labScenarios, stageQuestion } from "../utils/labScenarios.js";
@@ -9,8 +9,8 @@ import LabMentor from "./LabMentor";
 import "./LabMission.css";
 
 const LabCoding = lazy(() => import("./LabCoding"));
-const names = { play: "Free play", challenge: "Daily challenge", mastery: "Mastery check", explore: "Guided lesson" };
-const icons = { play: Gamepad2, challenge: Swords, mastery: GraduationCap, explore: ListChecks };
+const names = { play: "Free play", challenge: "Daily challenge", explore: "Guided lesson" };
+const icons = { play: Gamepad2, challenge: Swords, explore: ListChecks };
 const empty = () => ({ history: [], error: "", faults: 0, hints: 0, selected: null, stars: 0 });
 
 function Info({ m, mode, completed, duel, scenario, stage, children }) {
@@ -128,23 +128,11 @@ function Log({ m, history, state, strict, rewind }) {
   </div>;
 }
 
-function Question({ m, choose, error }) {
-  const [question, correct, ...others] = m.quiz;
-  const answers = [...others];
-  answers.splice((m.seed + m.id.charCodeAt(0) + m.id.length) % 3, 0, correct);
-  return <section className="mission-question">
-    <strong>Final check</strong>
-    <p>{question}</p>
-    {answers.map(answer => <button className="pl-btn" key={answer} onClick={() => choose(answer === correct)}>{answer}</button>)}
-    {error && <p role="alert">{error}</p>}
-  </section>;
-}
-
 function Results({ m, stars, again, advance, mode, earned, practice, review }) {
-  const next = { explore: "Play the game", play: "Solve in code", challenge: "Try mastery", mastery: "Next topic" };
+  const next = { play: "Solve in code", challenge: "Next topic" };
   return <div className="mission-results" role="status">
     <div className="mission-stars">{[1, 2, 3].map(i => <Star size={23} key={i} fill={stars >= i ? "currentColor" : "none"} data-earned={stars >= i}/>)}</div>
-    <h4>{mode === "mastery" ? "Topic mastered" : "Mission complete"}{earned > 0 && <span>+{earned} XP</span>}</h4>
+    <h4>Mission complete{earned > 0 && <span>+{earned} XP</span>}</h4>
     <p>{m.lesson}</p>
     <small>One star each for finishing, meeting the target and solving without hints or corrections.</small>
     <div>
@@ -186,7 +174,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
   const moves = history.length;
   const state = history.at(-1)?.state ?? m.initial;
   const complete = solved(m, state);
-  const strict = mode === "challenge" || mode === "mastery";
+  const strict = mode === "challenge";
   const guided = mode === "explore";
   const locked = !complete && strict && (m.id === "networks" ? state.cost >= m.limit : moves >= m.budget);
   const cleared = progress.records[m.id + "." + mode];
@@ -226,7 +214,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
         }
         return;
       }
-      if (mode !== "mastery" && !scenario) return finish(updated);
+      if (!scenario) return finish(updated);
     }
     setGame(updated);
   }
@@ -265,7 +253,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
   const blocked = recovery != null ? m.id === "stack" ?
     "Crate " + m.goal[state.output.length] + " is trapped under another crate." :
     "No route from here fits the remaining budget." : "";
-  const message = complete ? "Objective reached. " + ((mode === "mastery" || scenario) && !stars ? "Answer the final question." : "") :
+  const message = complete ? (scenario && !stars ? "Objective reached. Answer the final question." : "Objective reached.") :
     selected != null ? "Select the destination for " + state.values[selected] + "." :
     history.at(-1)?.message;
   return <div className="pl-content mission-layout">
@@ -302,8 +290,6 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
         scenario && stars ? <ScenarioResults {...{ scenario, stageScores, index, nextStage, restartScenario, openScenario, m }} earned={game.earned}/> :
         stars ? <Results {...{ m, stars, mode, advance, practice, review }} earned={game.earned} again={reset}/> :
         scenario && complete ? <ScenarioCheck {...{ m, game, finish }} update={setGame}/> :
-        complete && mode === "mastery" ? <Question {...{ m, error }} choose={correct => correct ? finish(game) :
-          select(null, "Try again. Think about what the last operation changed.")}/> :
         !duel?.ready && <>
           {duel && <div className="duel-turn">Player {duel.first == null ? 1 : 2} · {faults} corrections</div>}
           {cue && <Prediction key={"predict-" + m.seed + "-" + moves} cue={cue} index={moves + m.seed}/>}
@@ -317,8 +303,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
               <div key={title} data-goal={status}><Star size={14}/>{title}</div>)}
           </div>}
           {guided ? <div className="lesson-tip"><strong>{complete ? "Takeaway" : "How it works"}</strong>
-            <p>{complete ? m.lesson : m.hint}</p></div> : mode === "mastery" ?
-            <div className="lesson-tip">Solve independently, then answer a concept question to earn mastery.</div> :
+            <p>{complete ? m.lesson : m.hint}</p></div> :
             !duel && <LabMentor key={"mentor-" + m.seed + "-" + moves} m={m} state={state} problem={error} onHint={() => setGame(g => ({ ...g, hints: g.hints + 1 }))}/>}
         </>}
       {scenario && !stars && <section className="mission-itinerary">
@@ -339,8 +324,8 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
 
 export default function LabMission(props) {
   const { subject, mode, calendar, round } = props;
-  const seed = mode === "challenge" ? calendar.day : mode === "mastery" ? calendar.day + 101 : round?.seed ?? 0;
-  const hard = mode === "challenge" || mode === "mastery" || Boolean(round?.hard);
+  const seed = mode === "challenge" ? calendar.day : round?.seed ?? 0;
+  const hard = mode === "challenge" || Boolean(round?.hard);
   const mission = useMemo(() => makeMission(subject, seed, hard), [subject, seed, hard]);
   return mode === "code" ? <Suspense fallback={<div className="pl-loading">Opening CodeMatrix…</div>}>
     <LabCoding m={mission} {...props}/>

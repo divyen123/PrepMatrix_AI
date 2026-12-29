@@ -108,7 +108,7 @@ function Goal({ m, state, complete }) {
   </div>;
 }
 
-function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, busy, cue }) {
+function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, cue }) {
   const { id } = m;
   const { values, arrivals } = state;
   const value = values[selected];
@@ -120,24 +120,24 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
     {complete ? <strong><Check size={17}/>Objective reached</strong> : locked ? <span>Move limit reached</span> : buttons ?
       buttons.map(([name, label, item], i) => <button key={name} className={"pl-btn" + ((cue ? cue.command === name : i === 0) ? " pl-run" : "")}
         data-cue={cue?.command === name || undefined}
-        disabled={busy || item == null} onClick={() => act([name])}>{label} {item}</button>)
+        disabled={item == null} onClick={() => act([name])}>{label} {item}</button>)
       : <span>{value != null ? (id === "linked" ? "Connect " : "Swap ") + value + " with…" :
         { sorting: "Select two bars", linked: "Select a source car", networks: "Choose the next hop", cpu: "Select a job", search: "Choose the midpoint" }[id]}</span>}
     <div className="mission-undo">
-      <button className="pl-btn" onClick={undo} disabled={busy || !moves} title="Undo move" aria-label="Undo move"><Undo2 size={16}/>Undo</button>
-      <button className="pl-btn pl-quiet" disabled={busy} onClick={reset} title="Restart mission" aria-label="Restart mission"><RotateCcw size={16}/></button>
+      <button className="pl-btn" onClick={undo} disabled={!moves} title="Undo move" aria-label="Undo move"><Undo2 size={16}/>Undo</button>
+      <button className="pl-btn pl-quiet" onClick={reset} title="Restart mission" aria-label="Restart mission"><RotateCcw size={16}/></button>
     </div>
   </div>;
 }
 
 export default function LabMissionStage({ m, state, complete, world, setWorld, language, act, selected, select, moves,
-  undo, reset, locked, busy = false, message, error, children, cue, recovery }) {
+  undo, reset, locked, message, error, children, cue, recovery }) {
   const [flat, setFlat] = useState(false);
   const [camera, setCamera] = useState(0);
   const [notice, setNotice] = useState(null);
   const frame = useMemo(() => boardFrame(m, state), [m, state]);
   const { values } = frame;
-  const canAct = act && !complete && !locked && !busy;
+  const canAct = act && !complete && !locked;
   function pick(part, target) {
     if (!part) return;
     if (!canAct) {
@@ -198,6 +198,6 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
       </div>
     </div>
     <Goal {...{ m, state, complete }}/>
-    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, busy, cue }}/>}
+    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, cue }}/>}
   </section>;
 }

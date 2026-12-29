@@ -1,24 +1,24 @@
 import { academicProfileStorageKey } from "./academicProfileScope.js";
 import { SUBJECTS } from "./labMissions.js";
 
-export const AWARDS = { play: 20, code: 40, challenge: 30, mastery: 60 };
-export const ARCADE_GROUPS = {
-  structures: ["bst", "hash", "heap", "bfs", "trie", "union"],
-  os: ["dispatch", "paging", "seek", "allocation", "banker", "translation"],
-  dbms: ["joins", "groups", "indexScan", "locks", "recovery", "closure"],
-};
-export const ARCADE_AWARDS = { standard: 20, advanced: 35, expert: 50 };
-export const arcadeLevels = id => ARCADE_GROUPS.structures.includes(id)
-  ? ["standard", "advanced"] : Object.keys(ARCADE_AWARDS);
-export const ARCADE_KEYS = Object.values(ARCADE_GROUPS).flatMap(ids =>
-  ids.flatMap(id => arcadeLevels(id).map(level => id + "." + level)));
-
-// Clients and the server share this list of valid record keys. Arcade
-// difficulties earn independent ratings without becoming mission modes.
-const recordXP = new Map(ARCADE_KEYS.map(key => [key, ARCADE_AWARDS[key.split(".")[1]]]));
+export const AWARDS = { play: 20, code: 40, challenge: 30 };
+const recordXP = new Map();
 for (const id of Object.keys(SUBJECTS)) {
   for (const [mode, xp] of Object.entries(AWARDS)) recordXP.set(id + "." + mode, xp);
 }
+
+// Preserve earned stars and XP when older profiles and offline saves sync.
+// Retired records are never eligible for new awards or recommendations.
+for (const id of Object.keys(SUBJECTS)) recordXP.set(id + ".mastery", 60);
+const retiredWithExpert = [
+  "dispatch", "paging", "seek", "allocation", "banker", "translation",
+  "joins", "groups", "indexScan", "locks", "recovery", "closure",
+];
+for (const id of ["bst", "hash", "heap", "bfs", "trie", "union", ...retiredWithExpert]) {
+  recordXP.set(id + ".standard", 20);
+  recordXP.set(id + ".advanced", 35);
+}
+for (const id of retiredWithExpert) recordXP.set(id + ".expert", 50);
 
 export function labCalendar(date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
@@ -70,18 +70,17 @@ export function saveLabProgress(profile, data, storage) {
 }
 
 export function awardLab(progress, { id, mode, stars, daily, score }, { day, week }) {
-  if (typeof id !== "string" || typeof mode !== "string") return progress;
-  const key = id + "." + mode;
-  const mission = Object.hasOwn(SUBJECTS, id);
-  if (mission && mode === "duel") {
+  if (typeof id !== "string" || !Object.hasOwn(SUBJECTS, id) || typeof mode !== "string") return progress;
+  if (mode === "duel") {
     if (!Number.isSafeInteger(score) || score < 0) return progress;
     const best = progress.weekly[id];
     if (best?.week === week && best.score <= score) return progress;
     return { ...progress, weekly: { ...progress.weekly, [id]: { week, score } } };
   }
-  if (!recordXP.has(key) || ![1, 2, 3].includes(stars)) return progress;
+  if (!Object.hasOwn(AWARDS, mode) || ![1, 2, 3].includes(stars)) return progress;
+  const key = id + "." + mode;
   const records = { ...progress.records, [key]: Math.max(stars, progress.records[key] || 0) };
-  const days = mission && daily && !progress.days.includes(day) ? [day, ...progress.days].slice(0, 366) : progress.days;
+  const days = daily && !progress.days.includes(day) ? [day, ...progress.days].slice(0, 366) : progress.days;
   return { ...progress, records, days };
 }
 

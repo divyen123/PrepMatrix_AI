@@ -16,94 +16,21 @@ body.goal-reminder-center-open {
   width: 60px;
 }
 
-.goal-reminder-launcher {
+.goal-reminder-launcher-button {
   position: relative;
-  z-index: 16;
-  flex: 0 0 60px;
-  width: 60px;
-  height: 62px;
-}
-
-body .goal-reminder-launcher-button {
-  position: relative;
-  display: grid !important;
-  place-items: center !important;
-  width: 60px !important;
-  min-width: 60px !important;
-  max-width: 60px !important;
-  height: 62px !important;
-  min-height: 62px !important;
-  padding: 0 !important;
   overflow: visible;
-  color: var(--text-muted) !important;
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  transform: none !important;
+  cursor: pointer;
 }
 
-body .goal-reminder-launcher-button::after,
-body .goal-reminder-launcher-button:hover::after {
-  display: none !important;
-  content: none !important;
-  opacity: 0 !important;
-  background: none !important;
-  transform: none !important;
-}
-
-body .goal-reminder-launcher-button:hover,
-body .goal-reminder-launcher-button:focus-visible {
-  color: var(--text) !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  transform: translateY(-1px) scale(1.03) !important;
-}
-
-body .goal-reminder-launcher-button:focus-visible {
-  outline: 2px solid rgba(var(--accent-rgb), 0.8);
+.goal-reminder-launcher-button:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-
-.goal-reminder-launcher-visual {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  color: inherit;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.goal-reminder-launcher-visual::before,
-.goal-reminder-launcher-visual::after {
-  display: none;
-  content: none;
-}
-
-.goal-reminder-launcher-visual::after {
-  inset: 2px;
-  opacity: 0;
-}
-
-.goal-reminder-target-icon {
-  filter: none;
-}
-
-.goal-reminder-launcher-button.has-attention .goal-reminder-target-icon {
-  color: var(--accent);
 }
 
 .goal-reminder-count {
   position: absolute;
-  top: 1px;
-  right: 0;
+  top: -6px;
+  right: -4px;
   display: grid;
   place-items: center;
   min-width: 18px;
@@ -142,22 +69,16 @@ body.has-bg-image .goal-reminder-backdrop {
 }
 
 .goal-reminder-dialog {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   width: min(560px, 100vw);
   height: 100dvh;
   max-height: 100dvh;
-  flex-direction: column;
-  overflow: hidden;
+  padding: 16px;
   color: var(--text);
-  background:
-    radial-gradient(circle at 8% 0%, rgba(var(--accent-rgb), 0.15), transparent 30%),
-    radial-gradient(circle at 96% 100%, rgba(109, 93, 252, 0.13), transparent 34%),
-    var(--bg);
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 24px 0 0 24px;
-  box-shadow: -28px 0 84px rgba(4, 9, 20, 0.46), var(--shadow);
+  background: transparent;
   animation: goalReminderDrawerIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -167,23 +88,6 @@ body.has-bg-image .goal-reminder-backdrop {
 
 .goal-reminder-dialog.is-closing {
   animation: goalReminderDrawerOut 280ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-.goal-reminder-dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-direction: row;
-  gap: 10px;
-  padding: 10px 16px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.goal-reminder-dialog-title {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
 }
 
 .planner-panel-label {
@@ -196,94 +100,9 @@ body.has-bg-image .goal-reminder-backdrop {
   text-transform: uppercase;
 }
 
-.goal-reminder-dialog-title h2,
 .planner-panel-heading h3 {
   margin: 0;
   color: var(--text);
-}
-
-.goal-reminder-dialog-title h2 {
-  font-size: clamp(1rem, 1.6vw, 1.2rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goal-reminder-header-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 7px;
-  margin-left: auto;
-}
-
-body .goal-reminder-close-btn {
-  display: grid !important;
-  flex: 0 0 34px !important;
-  place-items: center !important;
-  width: 34px !important;
-  min-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
-  color: var(--text-muted) !important;
-  background: var(--surface-muted) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 11px !important;
-  box-shadow: none !important;
-  transform: none !important;
-}
-
-body .goal-reminder-close-btn:hover {
-  color: var(--text) !important;
-  background: var(--surface) !important;
-  border-color: rgba(var(--accent-rgb), 0.28) !important;
-  transform: none !important;
-}
-
-.goal-reminder-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  padding: 7px 16px 0;
-}
-
-.goal-reminder-stats > div {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 5px 9px;
-  background: rgba(var(--accent-rgb), 0.07);
-  border: 1px solid rgba(var(--accent-rgb), 0.13);
-  border-radius: 11px;
-}
-
-.goal-reminder-stats svg {
-  color: var(--accent);
-}
-
-.goal-reminder-stats span {
-  color: var(--text-muted);
-  font-size: 0.69rem;
-  font-weight: 700;
-}
-
-.goal-reminder-stats strong {
-  color: var(--text);
-  font-size: 1rem;
-}
-
-.goal-reminder-dialog-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  flex: 1;
-  gap: 10px;
-  min-height: 0;
-  padding: 12px 16px 10px;
-  overflow: hidden;
 }
 
 .planner-list-panel {
@@ -293,18 +112,17 @@ body .goal-reminder-close-btn:hover {
   flex-direction: column;
   padding: 14px;
   overflow: hidden;
-  background: rgba(var(--accent-rgb), 0.045);
+  background: var(--surface-strong);
   border: 1px solid var(--border);
   border-radius: 18px;
 }
 
 .planner-unified-intro-panel {
-  display: flex;
   grid-row: 1 / -1;
-  min-width: 0;
-  min-height: 0;
-  padding: 14px;
-  overflow: hidden;
+}
+
+.planner-unified-intro-panel .goal-reminder-close-btn {
+  align-self: flex-end;
 }
 
 .planner-panel-heading {
@@ -335,6 +153,8 @@ body .goal-reminder-close-btn:hover {
   font-size: 0.66rem;
 }
 
+body .goal-reminder-more-btn,
+body .goal-reminder-close-btn,
 body .planner-add-goal-btn,
 body .planner-goal-composer-close {
   display: grid !important;
@@ -352,6 +172,8 @@ body .planner-goal-composer-close {
   transform: none !important;
 }
 
+body .goal-reminder-more-btn:hover,
+body .goal-reminder-close-btn:hover,
 body .planner-add-goal-btn:hover,
 body .planner-add-goal-btn[aria-expanded="true"],
 body .planner-goal-composer-close:hover {
@@ -362,6 +184,7 @@ body .planner-goal-composer-close:hover {
 
 .planner-goals-panel {
   position: relative;
+  overflow: visible;
   grid-row: 1;
 }
 
@@ -905,7 +728,7 @@ body .planner-todo-toggle:focus-visible {
   font-size: 0.75rem;
 }
 
-body.has-bg-image .goal-reminder-dialog {
+body.has-bg-image .goal-reminder-dialog .planner-list-panel {
   color: #f0f0f5;
   background: rgb(var(--bg-surface-rgb, 18, 27, 45));
   border-color: rgba(255, 255, 255, 0.12);
@@ -917,19 +740,6 @@ body.has-bg-image .planner-goal-composer-popover {
   -webkit-backdrop-filter: none;
 }
 
-@media (max-width: 520px) {
-  .goal-reminder-header-actions {
-    gap: 5px;
-  }
-
-  body .goal-reminder-close-btn {
-    flex-basis: 32px !important;
-    width: 32px !important;
-    min-width: 32px !important;
-    height: 32px !important;
-    min-height: 32px !important;
-  }
-}
 @keyframes goalReminderBackdropIn {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -963,22 +773,6 @@ body.has-bg-image .planner-goal-composer-popover {
 @media (min-width: 901px) {
   .goal-reminder-dialog {
     width: clamp(440px, 34vw, 560px);
-    height: 100dvh;
-  }
-
-  .goal-reminder-dialog-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-  }
-
-  .planner-goals-panel {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .planner-todo-panel {
-    grid-column: 1;
-    grid-row: 2;
   }
 
   .planner-todo-panel .planner-panel-heading {
@@ -1076,27 +870,6 @@ body.has-bg-image .planner-goal-composer-popover {
 }
 
 @media (max-width: 900px) {
-  .goal-reminder-dialog {
-    width: min(560px, 100vw);
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 22px 0 0 22px;
-  }
-
-  .goal-reminder-dialog-header {
-    padding-inline: 12px;
-  }
-
-  .goal-reminder-stats {
-    padding-inline: 14px;
-  }
-
-  .goal-reminder-dialog-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-    padding-inline: 14px;
-  }
-
   .planner-entry-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1109,60 +882,18 @@ body.has-bg-image .planner-goal-composer-popover {
 }
 
 @media (max-width: 520px) {
-  .goal-reminder-backdrop {
-    align-items: stretch;
-  }
-
   .goal-reminder-dialog {
     width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-left: 0;
-    border-radius: 0;
-  }
-
-  .goal-reminder-dialog-header {
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 8px 10px;
-  }
-
-  .goal-reminder-dialog-title h2 {
-    font-size: 0.92rem;
-  }
-
-  .goal-reminder-dialog-title {
-    flex: 1 1 auto;
-  }
-
-  .goal-reminder-stats {
-    gap: 5px;
-    padding: 8px 10px 0;
-  }
-
-  .goal-reminder-stats > div {
-    display: flex;
-    min-width: 0;
-    min-height: 48px;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 2px;
-    padding: 5px;
-  }
-
-  .goal-reminder-stats span {
-    font-size: 0.54rem;
-  }
-
-  .goal-reminder-dialog-body {
     gap: 8px;
-    padding: 8px 10px 12px;
+    padding: 10px;
   }
 
-  .planner-list-panel,
-  .planner-unified-intro-panel {
+  .planner-list-panel {
     padding: 10px;
+  }
+
+  .planner-panel-heading-actions {
+    gap: 5px;
   }
 
   .planner-list-panel .planner-panel-heading {
@@ -1211,39 +942,10 @@ body.has-bg-image .planner-goal-composer-popover {
   }
 }
 
-/* Header bulk-clear menu for goals and quick to-do items. */
-.goal-reminder-dialog-header {
-  position: relative;
-  z-index: 20;
-}
-
+/* Shared options for goals and quick to-do items. */
 .goal-reminder-bulk-menu-wrap {
   position: relative;
   display: grid;
-}
-
-body .goal-reminder-more-btn {
-  display: grid !important;
-  flex: 0 0 34px !important;
-  place-items: center !important;
-  width: 34px !important;
-  min-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
-  color: var(--text-muted) !important;
-  background: var(--surface-muted) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 11px !important;
-  box-shadow: none !important;
-  transform: none !important;
-}
-
-body .goal-reminder-more-btn:hover {
-  color: var(--text) !important;
-  background: var(--surface) !important;
-  border-color: rgba(var(--accent-rgb), 0.28) !important;
-  transform: none !important;
 }
 
 body .goal-reminder-more-btn[aria-expanded="true"] {
@@ -1414,16 +1116,6 @@ body .goal-reminder-bulk-option:disabled {
 @keyframes goalReminderMenuIn {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@media (max-width: 520px) {
-  body .goal-reminder-more-btn {
-    flex-basis: 32px !important;
-    width: 32px !important;
-    min-width: 32px !important;
-    height: 32px !important;
-    min-height: 32px !important;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

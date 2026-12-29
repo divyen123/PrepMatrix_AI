@@ -102,12 +102,9 @@ export function lineSummary(previous, frame, source) {
 }
 
 export function samplePointers(sample, frame, key) {
-  const { i, j, mid, node, low, high, child, prefixes } = frame.variables;
+  const { i, j, mid, node, low, high } = frame.variables;
   const points = {
     sorting: Number.isInteger(j) ? [j, j + 1] : [], search: [mid], linked: [node], networks: [i],
-    bst: [i], hash: [i], heap: [i, child], bfs: [0], trie: prefixes?.length ? [prefixes.length - 1] : [],
-    dispatch: [i], paging: [i], allocation: [i], groups: [i], indexScan: [i],
-    recovery: Number.isInteger(frame.variables.t) ? [frame.variables.t - 1] : [],
   }[sample] ?? [];
   return { points: points.filter(Number.isInteger), range: sample === "search" && key === "values" && Number.isInteger(high) ? [low, high] : null };
 }

@@ -6,6 +6,7 @@ import {
   Flag,
   EllipsisVertical,
   FileDown,
+  ListTodo,
   Plus,
   RotateCcw,
   Target,
@@ -418,112 +419,39 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
     staleTodoCount ? `${staleTodoCount} to-do${staleTodoCount === 1 ? "" : "s"} open over 24 hours` : "",
   ].filter(Boolean).join(" and ");
 
+  const closeButton = (
+    <button
+      aria-label="Close goal and to-do center"
+      className="goal-reminder-close-btn"
+      onClick={closeCenter}
+      ref={closeButtonRef}
+      type="button"
+    ><X size={18} /></button>
+  );
+
   const dialog = open ? (
     <div
       className={`goal-reminder-backdrop${closing ? " is-closing" : ""}`}
-      onMouseDown={(event) => event.target === event.currentTarget && closeCenter()}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget || event.target === dialogRef.current) closeCenter();
+      }}
     >
       <section
-        aria-labelledby="goal-reminder-center-title"
+        aria-label="Goal & To-Do Center"
         aria-modal="true"
         className={`goal-reminder-dialog${closing ? " is-closing" : ""}`}
         ref={dialogRef}
         role="dialog"
       >
-        <header className="goal-reminder-dialog-header">
-          <div className="goal-reminder-dialog-title">
-            <h2 id="goal-reminder-center-title">Goal & To-Do Center</h2>
-          </div>
-          <div className="goal-reminder-header-actions">
-            <div className="goal-reminder-bulk-menu-wrap">
-              <button
-                aria-controls="goal-reminder-bulk-menu"
-                aria-expanded={bulkMenuOpen}
-                aria-haspopup="menu"
-                aria-label="Open goal and to-do options"
-                className="goal-reminder-more-btn"
-                onClick={() => {
-                  setConfirmBulkClear("");
-                  setGoalComposerOpen(false);
-                  setBulkMenuOpen((current) => !current);
-                }}
-                ref={bulkMenuButtonRef}
-                title="More options"
-                type="button"
-              ><EllipsisVertical size={18} /></button>
-              {bulkMenuOpen && (
-                <div
-                  aria-label="Goal and to-do options"
-                  className="goal-reminder-bulk-menu"
-                  id="goal-reminder-bulk-menu"
-                  ref={bulkMenuRef}
-                  role="menu"
-                >
-                  <button
-                    aria-checked={plannerSettings.showCompleted}
-                    className="goal-reminder-show-completed"
-                    onClick={() => persistSettings({
-                      ...plannerSettings,
-                      showCompleted: !plannerSettings.showCompleted,
-                    })}
-                    role="menuitemcheckbox"
-                    type="button"
-                  >
-                    <span aria-hidden="true" className="goal-reminder-menu-check">
-                      {plannerSettings.showCompleted && <Check size={12} strokeWidth={3} />}
-                    </span>
-                    <span>Show completed items</span>
-                  </button>
-                  <div className="goal-reminder-bulk-menu-divider" role="separator" />
-                  {BULK_CLEAR_ACTIONS.map((action) => {
-                    const count = plannerData[action.key].length;
-                    return confirmBulkClear === action.key ? (
-                      <div className="goal-reminder-bulk-confirm" key={action.key} role="none">
-                        <span><strong>Clear all?</strong></span>
-                        <button
-                          aria-label={`Confirm ${action.label.toLowerCase()}`}
-                          className="planner-confirm-btn is-confirm"
-                          onClick={() => clearAllItems(action)}
-                          role="menuitem"
-                          title="Confirm clear all"
-                          type="button"
-                        ><Check size={13} strokeWidth={3} /></button>
-                        <button
-                          aria-label={`Cancel ${action.label.toLowerCase()}`}
-                          className="planner-confirm-btn is-cancel"
-                          onClick={() => setConfirmBulkClear("")}
-                          role="menuitem"
-                          title="Cancel"
-                          type="button"
-                        ><X size={13} strokeWidth={3} /></button>
-                      </div>
-                    ) : (
-                      <button
-                        className="goal-reminder-bulk-option"
-                        disabled={count === 0}
-                        key={action.key}
-                        onClick={() => setConfirmBulkClear(action.key)}
-                        role="menuitem"
-                        type="button"
-                      ><Trash2 aria-hidden="true" size={14} /><span>{action.label}</span><strong>{count}</strong></button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            <button aria-label="Close goal and to-do center" className="goal-reminder-close-btn" onClick={closeCenter} ref={closeButtonRef} type="button"><X size={18} /></button>
-          </div>
-        </header>
-
-        <div className="goal-reminder-dialog-body">
-          {showUnifiedIntro ? (
-            <section aria-labelledby="planner-onboarding-heading" className="planner-unified-intro-panel">
-              <GoalTodoIntro
-                active={open && !closing}
-                onGetStarted={finishIntro}
-              />
-            </section>
-          ) : <>
+        {showUnifiedIntro ? (
+          <section aria-labelledby="planner-onboarding-heading" className="planner-list-panel planner-unified-intro-panel">
+            {closeButton}
+            <GoalTodoIntro
+              active={open && !closing}
+              onGetStarted={finishIntro}
+            />
+          </section>
+        ) : <>
           <section aria-labelledby="planner-goals-heading" className="planner-list-panel planner-goals-panel">
             <div className="planner-panel-heading">
               <div><h3 className="planner-panel-label" id="planner-goals-heading">Goals</h3></div>
@@ -545,6 +473,83 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
                   title="Add goal"
                   type="button"
                 ><Plus aria-hidden="true" size={16} /></button>
+                <div className="goal-reminder-bulk-menu-wrap">
+                  <button
+                    aria-controls="goal-reminder-bulk-menu"
+                    aria-expanded={bulkMenuOpen}
+                    aria-haspopup="menu"
+                    aria-label="Open goal and to-do options"
+                    className="goal-reminder-more-btn"
+                    onClick={() => {
+                      setConfirmBulkClear("");
+                      setGoalComposerOpen(false);
+                      setBulkMenuOpen((current) => !current);
+                    }}
+                    ref={bulkMenuButtonRef}
+                    title="More options"
+                    type="button"
+                  ><EllipsisVertical size={18} /></button>
+                  {bulkMenuOpen && (
+                    <div
+                      aria-label="Goal and to-do options"
+                      className="goal-reminder-bulk-menu"
+                      id="goal-reminder-bulk-menu"
+                      ref={bulkMenuRef}
+                      role="menu"
+                    >
+                      <button
+                        aria-checked={plannerSettings.showCompleted}
+                        className="goal-reminder-show-completed"
+                        onClick={() => persistSettings({
+                          ...plannerSettings,
+                          showCompleted: !plannerSettings.showCompleted,
+                        })}
+                        role="menuitemcheckbox"
+                        type="button"
+                      >
+                        <span aria-hidden="true" className="goal-reminder-menu-check">
+                          {plannerSettings.showCompleted && <Check size={12} strokeWidth={3} />}
+                        </span>
+                        <span>Show completed items</span>
+                      </button>
+                      <div className="goal-reminder-bulk-menu-divider" role="separator" />
+                      {BULK_CLEAR_ACTIONS.map((action) => {
+                        const count = plannerData[action.key].length;
+                        return confirmBulkClear === action.key ? (
+                          <div className="goal-reminder-bulk-confirm" key={action.key} role="none">
+                            <span><strong>Clear all?</strong></span>
+                            <button
+                              aria-label={`Confirm ${action.label.toLowerCase()}`}
+                              className="planner-confirm-btn is-confirm"
+                              onClick={() => clearAllItems(action)}
+                              role="menuitem"
+                              title="Confirm clear all"
+                              type="button"
+                            ><Check size={13} strokeWidth={3} /></button>
+                            <button
+                              aria-label={`Cancel ${action.label.toLowerCase()}`}
+                              className="planner-confirm-btn is-cancel"
+                              onClick={() => setConfirmBulkClear("")}
+                              role="menuitem"
+                              title="Cancel"
+                              type="button"
+                            ><X size={13} strokeWidth={3} /></button>
+                          </div>
+                        ) : (
+                          <button
+                            className="goal-reminder-bulk-option"
+                            disabled={count === 0}
+                            key={action.key}
+                            onClick={() => setConfirmBulkClear(action.key)}
+                            role="menuitem"
+                            type="button"
+                          ><Trash2 aria-hidden="true" size={14} /><span>{action.label}</span><strong>{count}</strong></button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                {closeButton}
               </div>
             </div>
 
@@ -653,32 +658,27 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
               })}
             </div>
           </section>
-          </>}
-
-        </div>
-
+        </>}
       </section>
-
     </div>
   ) : null;
 
   return (
-    <div className="goal-reminder-launcher">
+    <div className="sidebar-widget-cell">
       <button
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={attentionSummary.total ? `Open Goal and To-Do Center. Attention needed: ${attentionLabel}.` : "Open Goal and To-Do Center"}
-        className={`goal-reminder-launcher-button${attentionSummary.total ? " has-attention" : ""}`}
+        aria-description={attentionLabel || undefined}
+        className="exam-widget-btn goal-reminder-launcher-button"
         onClick={openCenter}
         title="Goals and to-do list"
         type="button"
       >
-        <span className="goal-reminder-launcher-visual" aria-hidden="true">
-          <Target className="goal-reminder-target-icon" size={42} strokeWidth={1.8} />
-          {attentionSummary.total > 0 && (
-            <span className="goal-reminder-count">{attentionSummary.total > 99 ? "99+" : attentionSummary.total}</span>
-          )}
-        </span>
+        <ListTodo aria-hidden="true" size={15} strokeWidth={2.25} />
+        <span>Todo</span>
+        {attentionSummary.total > 0 && (
+          <span aria-hidden="true" className="goal-reminder-count">{attentionSummary.total > 99 ? "99+" : attentionSummary.total}</span>
+        )}
       </button>
       {typeof document !== "undefined" && dialog ? createPortal(dialog, document.body) : null}
     </div>

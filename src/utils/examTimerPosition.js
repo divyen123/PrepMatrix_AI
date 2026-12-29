@@ -23,17 +23,17 @@ export function getExamTimerDefaultPosition({
   viewportHeight,
   sidebarCollapsed,
   sidebarVisible,
-  goalBounds,
+  companionBounds,
   timerSize = {},
 }) {
   const width = timerSize.width ?? EXAM_TIMER_WIDTH;
   const height = timerSize.height ?? EXAM_TIMER_HEIGHT;
   const docked = !sidebarCollapsed && sidebarVisible
-    && Boolean(goalBounds?.width && goalBounds?.height);
+    && Boolean(companionBounds?.width && companionBounds?.height);
   const desired = docked
     ? {
-      left: goalBounds.right + 8,
-      top: goalBounds.top + (goalBounds.height - height) / 2,
+      left: companionBounds.right + 8,
+      top: companionBounds.top + (companionBounds.height - height) / 2,
     }
     : {
       left: sidebarCollapsed && sidebarVisible ? 92 : EDGE_GAP,

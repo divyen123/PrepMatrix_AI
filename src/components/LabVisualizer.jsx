@@ -146,8 +146,8 @@ function Variables({ frame, focus, select, before }) {
   </div>;
 }
 
-export default function LabVisualizer({ sample, setSample, language, setLanguage, drafts, setDrafts, arcadeExample }) {
-  const example = sample === arcadeExample?.key ? arcadeExample : visualExamples[sample];
+export default function LabVisualizer({ sample, setSample, language, setLanguage, drafts, setDrafts }) {
+  const example = visualExamples[sample];
   const key = "visual." + sample + "." + language;
   const source = drafts[key] ?? example[language];
   const demo = source === example[language] && sample !== "custom";
@@ -168,7 +168,7 @@ export default function LabVisualizer({ sample, setSample, language, setLanguage
   const before = trace.frames[step - 1];
   const focus = chooseVariable(frame, pin, demo ? example.focus : null);
   const series = useMemo(() => buildSeries(trace.frames, focus), [trace.frames, focus]);
-  const pointers = useMemo(() => samplePointers(demo && focus === example.focus ? example.game ?? sample : "", frame, focus),
+  const pointers = useMemo(() => samplePointers(demo && focus === example.focus ? sample : "", frame, focus),
     [demo, focus, example, frame, sample]);
   const codeLine = source.split("\n")[frame.line - 1]?.trim();
   const run = useCallback(async (code, input, autoplay, stopAt = 0) => {
@@ -266,7 +266,6 @@ export default function LabVisualizer({ sample, setSample, language, setLanguage
       <header className="lv-heading">
         <div><Boxes size={18}/>3D code visualizer</div>
         <select aria-label="Example program" value={sample} onChange={e => setSample(e.target.value)}>
-          {arcadeExample && <option value={arcadeExample.key}>{arcadeExample.title}</option>}
           {Object.entries(visualExamples).map(([id, ex]) => <option key={id} value={id}>{ex.title}</option>)}
         </select>
       </header>

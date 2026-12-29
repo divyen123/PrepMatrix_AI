@@ -4,6 +4,20 @@ import test from "node:test";
 
 const readSource = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
+test("Todo sits beside Exam and Nearby stays in the Materials heading", () => {
+  const app = readSource("../App.jsx");
+  const center = readSource("./GoalReminderCenter.jsx");
+  const materials = readSource("../pages/ResourcesPage.jsx");
+
+  assert.doesNotMatch(app, /NearbyButton/u);
+  assert.equal(app.match(/<GoalReminderCenter\b/gu)?.length, 1);
+  assert.match(app, /<GoalReminderCenter[\s\S]*?\/>\s*<\/>\s*\)\}\s*<div className="sidebar-widget-cell sidebar-exam-widget">/u);
+  assert.match(center, /className="sidebar-widget-cell"[\s\S]*?onClick=\{openCenter\}[\s\S]*?<span>Todo<\/span>/u);
+  assert.doesNotMatch(center, /goal-reminder-target-icon/u);
+  assert.match(materials, /Suggested learning materials by subject<\/h2>\}\s*<NearbyButton \/>/u);
+  assert.match(readSource("./NearbyButton.jsx"), /to="\/nearby"/u);
+});
+
 test("the center opens as an accessible right-side drawer with a unified first-entry onboarding", () => {
   const source = readSource("./GoalReminderCenter.jsx");
   const styles = readSource("./GoalReminderCenter.css");
@@ -11,7 +25,7 @@ test("the center opens as an accessible right-side drawer with a unified first-e
   const introStyles = readSource("./GoalTodoIntro.css");
   const appSource = readSource("../App.jsx");
 
-  assert.match(source, /Goal & To-Do Center/u);
+  assert.match(source, /aria-label="Goal & To-Do Center"/u);
   assert.doesNotMatch(source, /goal-reminder-dialog-mark/u);
   assert.doesNotMatch(styles, /goal-reminder-dialog-mark/u);
   assert.doesNotMatch(source, /Plan dated outcomes and clear compact daily tasks\./u);
@@ -42,10 +56,11 @@ test("the center opens as an accessible right-side drawer with a unified first-e
   assert.ok(menuStart >= 0 && menuStart < completedToggle && completedToggle < bulkClearActions);
   assert.match(source, /aria-checked=\{plannerSettings\.showCompleted\}[\s\S]*?role="menuitemcheckbox"/u);
   assert.doesNotMatch(source, /goal-reminder-header-controls/u);
-  assert.match(styles, /\.goal-reminder-dialog-header\s*\{[\s\S]*?align-items:\s*center;[\s\S]*?flex-direction:\s*row;/u);
+  assert.doesNotMatch(source, /goal-reminder-dialog-header/u);
+  assert.match(source, /planner-goals-panel[\s\S]*?goal-reminder-more-btn[\s\S]*?\{closeButton\}[\s\S]*?planner-todo-panel/u);
   assert.match(styles, /\.goal-reminder-bulk-menu\s*\{[\s\S]*?background:\s*var\(--bg\);[\s\S]*?backdrop-filter:\s*none;/u);
   assert.match(styles, /body\.has-bg-image \.goal-reminder-bulk-menu\s*\{[\s\S]*?background:\s*rgb\(var\(--bg-surface-rgb, 18, 27, 45\)\);/u);
-  assert.match(styles, /\.goal-reminder-stats\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,/u);
+  assert.match(styles, /\.planner-list-panel\s*\{[^}]*background:\s*var\(--surface-strong\);/u);
   assert.match(styles, /\.goal-reminder-backdrop\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?inset:\s*0;[\s\S]*?justify-content:\s*flex-end;[\s\S]*?background-color:\s*rgba\(0, 0, 0, 0\.38\);/u);
   assert.match(styles, /backdrop-filter:\s*blur\(10px\);/u);
   assert.match(styles, /-webkit-backdrop-filter:\s*blur\(10px\);/u);
@@ -55,15 +70,18 @@ test("the center opens as an accessible right-side drawer with a unified first-e
   assert.match(source, /className=\{`goal-reminder-backdrop\$\{closing \? " is-closing" : ""\}`\}/u);
   assert.match(source, /className=\{`goal-reminder-dialog\$\{closing \? " is-closing" : ""\}`\}/u);
   assert.match(source, /closeCenter\(\);[\s\S]*?event\.key !== "Tab"/u);
-  assert.match(styles, /\.goal-reminder-dialog\s*\{[\s\S]*?width:\s*min\(560px, 100vw\);[\s\S]*?height:\s*100dvh;[\s\S]*?border-radius:\s*24px 0 0 24px;/u);
-  assert.match(styles, /\.goal-reminder-dialog-body\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\);[\s\S]*?grid-template-rows:\s*repeat\(2, minmax\(0, 1fr\)\);/u);
+  const drawer = styles.match(/\.goal-reminder-dialog\s*\{([^}]*)\}/u)?.[1] || "";
+  assert.match(drawer, /background:\s*transparent;/u);
+  assert.doesNotMatch(drawer, /border|box-shadow/u);
+  assert.match(drawer, /grid-template-rows:\s*repeat\(2, minmax\(0, 1fr\)\);/u);
+  assert.doesNotMatch(styles, /body\.has-bg-image \.goal-reminder-dialog\s*\{[^}]*background:/u);
   assert.match(styles, /\.planner-goals-panel\s*\{[\s\S]*?grid-row:\s*1;/u);
   assert.match(styles, /\.planner-todo-panel\s*\{[\s\S]*?grid-row:\s*2;/u);
   assert.match(styles, /\.planner-unified-intro-panel\s*\{[\s\S]*?grid-row:\s*1 \/ -1;/u);
   assert.match(styles, /@keyframes goalReminderDrawerIn[\s\S]*?translateX\(100%\)[\s\S]*?translateX\(0\)/u);
   assert.match(styles, /@keyframes goalReminderDrawerOut[\s\S]*?translateX\(0\)[\s\S]*?translateX\(100%\)/u);
   assert.doesNotMatch(styles, /\.goal-reminder-backdrop\.is-closing\s*\{[^}]*pointer-events:\s*none;/u);
-  assert.match(styles, /@media \(max-width: 520px\)[\s\S]*?\.goal-reminder-dialog\s*\{[\s\S]*?width:\s*100%;[\s\S]*?border-radius:\s*0;/u);
+  assert.match(styles, /@media \(max-width: 520px\)[\s\S]*?\.goal-reminder-dialog\s*\{[^}]*width:\s*100%;/u);
   assert.match(styles, /\.planner-goal-composer-popover\s*\{[\s\S]*?background:\s*var\(--bg\);/u);
   assert.doesNotMatch(styles, /goal-reminder-about/u);
   assert.match(introSource, /Get started/u);

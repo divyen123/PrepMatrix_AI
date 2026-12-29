@@ -1,17 +1,16 @@
 import { MapPin } from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import "./NearbyButton.css";
 
-export default function NearbyButton({ onNavigate }) {
+export default function NearbyButton() {
   return (
-    <NavLink
+    <Link
       to="/nearby"
-      onClick={onNavigate}
-      className={({ isActive }) => `exam-widget-btn nearby-entry-button${isActive ? " active" : ""}`}
+      className="nearby-entry-button"
       title="Find nearby study spots and revision circles"
     >
       <MapPin size={15} aria-hidden="true" />
       <span>Nearby</span>
-    </NavLink>
+    </Link>
   );
 }

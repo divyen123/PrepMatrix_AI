@@ -1,3 +1,17 @@
+.resources-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 0.75rem;
+}
+
+.resources-page-heading h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 /* Keep action controls flat while preserving the subject cards' original styling. */
 body .resources-page.resources-page :is(button, a):not(.resource-subject-card),
 body .resources-page.resources-page :is(button, a):not(.resource-subject-card):is(:hover, :active, :focus-visible) {

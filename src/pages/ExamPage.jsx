@@ -728,7 +728,7 @@ function clampCompactTimerPosition(position, timerSize) {
 function getCompactTimerPosition(timerElement) {
   const shell = document.querySelector(".app-shell-layout");
   const sidebar = document.querySelector(".app-sidebar");
-  const goal = document.querySelector(".goal-reminder-launcher");
+  const companion = document.querySelector(".sidebar-companion-row:not(.sidebar-kids-launchers) .sidebar-study-pet");
   const sidebarVisible = window.innerWidth >= 992 || sidebar?.classList.contains("open");
   const collapsed = shell?.classList.contains("is-sidebar-collapsed");
   const { width, height } = getCompactTimerViewport();
@@ -737,7 +737,7 @@ function getCompactTimerPosition(timerElement) {
     viewportHeight: height,
     sidebarCollapsed: collapsed,
     sidebarVisible: Boolean(shell && sidebar && sidebarVisible),
-    goalBounds: goal?.getBoundingClientRect(),
+    companionBounds: companion?.getBoundingClientRect(),
     timerSize: getCompactTimerSize(timerElement),
   });
 }
@@ -794,13 +794,13 @@ function OfflineExamTimer({ academicProfileDataId = "", migrateLegacy = false, p
     };
     const shell = document.querySelector(".app-shell-layout");
     const sidebar = document.querySelector(".app-sidebar");
-    const goal = document.querySelector(".goal-reminder-launcher");
+    const companion = document.querySelector(".sidebar-companion-row:not(.sidebar-kids-launchers) .sidebar-study-pet");
     const mutationObserver = new MutationObserver(updatePosition);
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
     if (shell) mutationObserver.observe(shell, { attributes: true, attributeFilter: ["class"] });
     if (sidebar) mutationObserver.observe(sidebar, { attributes: true, attributeFilter: ["class"] });
     if (sidebar) resizeObserver?.observe(sidebar);
-    if (goal) resizeObserver?.observe(goal);
+    if (companion) resizeObserver?.observe(companion);
     if (dockRef.current) resizeObserver?.observe(dockRef.current);
     window.addEventListener("resize", updatePosition);
     const frame = window.requestAnimationFrame(updatePosition);
