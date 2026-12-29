@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, CloudCheck, CloudOff, Code2, Compass, Flame, Gamepad2, Globe2, GraduationCap, RefreshCw, Star, Swords, Trophy, X, Zap } from "lucide-react";
+import { ArrowRight, Boxes, Check, ChevronDown, CloudCheck, CloudOff, Code2, Compass, Flame, Gamepad2, Globe2, GraduationCap, Joystick, RefreshCw, Star, Swords, Trophy, X, Zap } from "lucide-react";
 import { SUBJECTS } from "../utils/labMissions.js";
-import { AWARDS, labStats } from "../utils/labProgress.js";
+import { ARCADE_KEYS, AWARDS, labStats } from "../utils/labProgress.js";
 import "./LabModes.css";
 
 const modes = {
-  explore: ["Explore", Compass], play: ["Play", Gamepad2], code: ["Code", Code2],
-  challenge: ["Challenge", Swords], mastery: ["Mastery", GraduationCap], online: ["Online", Globe2],
+  explore: ["Explore", Compass], play: ["Play", Gamepad2], arcade: ["Arcade", Joystick], code: ["Code", Code2],
+  visualize: ["Visualizer", Boxes], challenge: ["Challenge", Swords], mastery: ["Mastery", GraduationCap], online: ["Online", Globe2],
 };
 
 function Progress({ stats, progress, close, navigate, status, retry, today }) {
@@ -17,6 +17,7 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
     return () => element.close();
   }, []);
   const { xp, streak, stars, level, next } = stats;
+  const levels = ARCADE_KEYS.map(key => progress.records[key]);
   return <dialog className="lab-records" aria-label="Lab progress" ref={dialog} onCancel={close}
     onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <section>
@@ -41,7 +42,10 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
           })}
         </div>)}
       </div>
-      <p>Earn XP once per mode in each topic. Complete a daily challenge for 10 bonus XP and a streak day.
+      <button className="pl-btn lab-arcade-link" onClick={() => navigate("arcade")}>
+        <Joystick size={16}/>Arcade <span>{levels.filter(Boolean).length} / {levels.length} cleared</span><ArrowRight size={15}/>
+      </button>
+      <p>Earn XP once per mode in each topic and once per difficulty in each arcade game. Complete a daily challenge for 10 bonus XP and a streak day.
         {progress.days.includes(today) && " Today’s bonus collected."}</p>
       <footer><small role="status" className="lab-sync">
         {status === "synced" ? <><CloudCheck size={16}/>Saved to your academic profile</> :
@@ -66,13 +70,13 @@ export default function LabModes({ mode, subject, progress, today, navigate, sta
         const completed = progress.records[subject + "." + key];
         return <button type="button" key={key} className="pl-btn" aria-pressed={mode === key}
           aria-label={label + " mode"} title={completed ? label + " · " + completed + " stars" : label}
-          onClick={() => navigate(key, subject)}><Icon size={16}/>{label}{completed && <Check size={12}/>}</button>;
+          onClick={() => { if (key !== mode) navigate(key, subject); }}><Icon size={16}/>{label}{completed && <Check size={12}/>}</button>;
       })}
     </nav>
     <button type="button" className="pl-btn lab-xp" aria-haspopup="dialog" aria-label="Lab progress" onClick={() => { setOpen(true); retry(); }}>
       {status === "offline" ? <CloudOff size={16}/> : <Trophy size={16}/>}<span>Level {stats.level}</span><b>{stats.xp} XP</b><ChevronDown size={14}/>
     </button>
     {open && <Progress {...{ stats, progress, status, retry, today }} close={() => setOpen(false)}
-      navigate={(key, id) => { setOpen(false); navigate(key, id); }}/>}
+      navigate={(key, id) => { setOpen(false); navigate(key, id ?? subject); }}/>}
   </div>;
 }

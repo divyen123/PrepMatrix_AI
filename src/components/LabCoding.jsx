@@ -29,10 +29,10 @@ function Inputs({ problem, language, state }) {
   </details>;
 }
 
-export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, record, advance, progress }) {
+export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, record, advance, progress, review, setReview }) {
   const { language } = board;
   const key = m.id + "." + language;
-  const source = drafts[key] ?? missionStarter(m, language);
+  const source = review ? review.map(action => actionText(action, language)).join("\n") : drafts[key] ?? missionStarter(m, language);
   const [run, setRun] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
       const selected = results.find(test => !test.trace.complete) || results[0];
       replay(selected, !selected.streamed);
       const baseline = results.find(test => test.input === m)?.trace;
-      if (baseline?.complete) {
+      if (!review && baseline?.complete) {
         const passedAll = all && results.length === tests.length && results.every(test => test.trace.complete);
         record({ id: m.id, mode: "code", stars: 1 + Number(baseline.optimal && !assisted) + Number(passedAll) });
       }
@@ -154,18 +154,20 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
           <select aria-label="Coding language" value={language} disabled={busy} onChange={e => { clear(); setLanguage(e.target.value); }}>
             <option value="python">Python</option><option value="javascript">JavaScript</option>
           </select>
-          <button className="pl-btn pl-quiet" disabled={busy} aria-label="Restore starter" title="Restore starter"
-            onClick={() => edit(missionStarter(m, language))}><RotateCcw size={14}/></button>
+          <button className="pl-btn pl-quiet" aria-label="Restore starter" title="Restore starter"
+            onClick={() => edit(missionStarter(m, language))} disabled={busy || !!review}><RotateCcw size={14}/></button>
           <button className="pl-btn pl-run" disabled={!busy && !source.trim()} onClick={() => busy ? clear() : execute()}>
             {busy ? <Square size={13}/> : <Play size={13} fill="currentColor"/>}{busy ? "Stop" : "Run code"}
           </button>
         </div>
         <div className="lab-api">
           <div><Braces size={14}/>{commands.map(name => <code key={name}>{name}</code>)}</div>
-          <small id="code-matrix-editor-help">Commands animate the board. Inputs stay unchanged. Ctrl / ⌘ + Enter runs.</small>
+          {review ? <div className="lab-review"><small id="code-matrix-editor-help">Your Play moves · Run to replay</small>
+            <button className="pl-btn" onClick={() => { clear(); setReview(null); }}>My draft</button></div> :
+          <small id="code-matrix-editor-help">Commands animate the board. Inputs stay unchanged. Ctrl / ⌘ + Enter runs.</small>}
           <Inputs {...{ problem, language, state }}/>
         </div>
-        <CodeMatrixEditor key={key} value={source} language={language} forceDark onChange={edit} diagnostics={noDiagnostics}
+        <CodeMatrixEditor key={key + !!review} readOnly={!!review} value={source} language={language} forceDark onChange={edit} diagnostics={noDiagnostics}
           onLimit={() => setError("Code limit reached.")} onRun={() => execute()} replayLine={frame?.line || 0}/>
         <div className="lab-code-step">
           <samp>{frame?.action ? actionText(frame.action, language) : "Step " + step + " / " + last}</samp>
@@ -185,7 +187,7 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
             {test.trace.complete ? "✓" : "×"} Case {i + 1}</button>)}
         </div>}
         {busy && cases.length > 0 && <small>{cases.length} / 3 checked</small>}
-        {!busy && (run?.complete || variant || cases.length > 0) && <>
+        {!busy && !review && (run?.complete || variant || cases.length > 0) && <>
           <div>
             <button className="pl-btn" onClick={() => execute(true)}>Test 3 inputs</button>
             {variant && <button className="pl-btn" onClick={() => { clear(); setVariant(null); }}>Original input</button>}
@@ -194,7 +196,7 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
           <small>Earn stars for solving the original board, doing it optimally without hints and passing all three inputs.</small>
         </>}
       </div>
-      {!run?.complete && !busy && <LabMentor key={step} m={problem} state={state} onHint={() => setAssisted(true)}/>}
+      {!review && !run?.complete && !busy && <LabMentor key={step} m={problem} state={state} onHint={() => setAssisted(true)}/>}
     </aside>
   </div>;
 }

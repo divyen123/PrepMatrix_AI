@@ -80,6 +80,19 @@ test("persistence scopes reads and writes to the authenticated profile and store
     await assert.rejects(sync(a, bad), { status: 400 });
   }
   assert.deepEqual((await sync(a)).progress, sample);
+
+  // An older device syncing mission-only data must preserve every arcade
+  // rating, including the Expert boards introduced with OS and DBMS.
+  const ratings = { "bst.standard": 2, "bst.advanced": 3, "paging.expert": 2, "joins.expert": 3 };
+  await sync(a, {
+    records: { ...ratings, "bst.expert": 3, "heap.play": 3, "cpu.advanced": 1, "bfs.standard": 4 },
+    days: [], weekly: { bst: { week: 3000, score: 1 } },
+  });
+  await sync(a, sample);
+  const loaded = (await sync(a)).progress;
+  assert.deepEqual(loaded, { ...sample, records: { ...sample.records, ...ratings } });
+  assert.equal(labStats(loaded, day).xp, 205);
+  assert.deepEqual((await sync(b)).progress, mergeLabProgress());
 });
 
 test("a racing quick match retries on a new version without replacing another student's seat", async () => {

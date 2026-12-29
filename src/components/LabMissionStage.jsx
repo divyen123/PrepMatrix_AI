@@ -7,7 +7,7 @@ import PlacementLabScene from "./PlacementLabScene";
 import LabViewTools from "./LabViewTools";
 import "./RoutingLab.css";
 
-function Route({ state, onSelect, reset, unavailable, world }) {
+function Route({ state, onSelect, reset, unavailable, world, focus }) {
   const host = useRef(null);
   const scene = useRef(null);
   const handlers = useRef({});
@@ -25,7 +25,11 @@ function Route({ state, onSelect, reset, unavailable, world }) {
   useLayoutEffect(() => {
     const view = scene.current;
     if (!view) return;
-    view.update(state, state.active);
+    view.update(state, focus ?? state.active);
+  }, [state, focus]);
+  useLayoutEffect(() => {
+    const view = scene.current;
+    if (!view) return;
     if (!state.from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       view.sample(1);
       return;
@@ -49,7 +53,7 @@ function FlatBoard({ m, frame, onSelect, selected }) {
     <span>Interactive diagram</span>
     {route ? <>
       <div>{["A", "B", "C", "D"].map(id => <button key={id} className="pl-btn" onClick={() => onSelect?.(id)}
-        aria-pressed={frame.path.includes(id)}>{id}</button>)}</div>
+        aria-pressed={selected ? selected === id : frame.path.includes(id)}>{id}</button>)}</div>
       <div>{Object.entries(frame.links).map(([id, link]) => <span key={id}>{id} · {link.up ? link.cost : "Off"}</span>)}</div>
     </> : <div className={m.model}>
       {frame.values.map((v, i) => <button key={v} className="pl-btn" aria-pressed={selected === "item:" + i}
@@ -57,7 +61,7 @@ function FlatBoard({ m, frame, onSelect, selected }) {
         {m.model === "sorting" && <small>[{i}]</small>}{v}
         {frame.next && " → " + (frame.values[frame.next[i]] ?? "null")}
       </button>)}
-      {frame.next && <button className="pl-btn" onClick={() => onSelect?.("null")}>null</button>}
+      {frame.next && <button className="pl-btn" aria-pressed={selected === "null"} onClick={() => onSelect?.("null")}>null</button>}
     </div>}
   </div>;
 }
@@ -104,7 +108,7 @@ function Goal({ m, state, complete }) {
   </div>;
 }
 
-function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, busy }) {
+function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, busy, cue }) {
   const { id } = m;
   const { values, arrivals } = state;
   const value = values[selected];
@@ -114,7 +118,8 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
   }[id];
   return <div className="mission-controls">
     {complete ? <strong><Check size={17}/>Objective reached</strong> : locked ? <span>Move limit reached</span> : buttons ?
-      buttons.map(([name, label, item], i) => <button key={name} className={"pl-btn" + (i ? "" : " pl-run")}
+      buttons.map(([name, label, item], i) => <button key={name} className={"pl-btn" + ((cue ? cue.command === name : i === 0) ? " pl-run" : "")}
+        data-cue={cue?.command === name || undefined}
         disabled={busy || item == null} onClick={() => act([name])}>{label} {item}</button>)
       : <span>{value != null ? (id === "linked" ? "Connect " : "Swap ") + value + " with…" :
         { sorting: "Select two bars", linked: "Select a source car", networks: "Choose the next hop", cpu: "Select a job", search: "Choose the midpoint" }[id]}</span>}
@@ -126,7 +131,7 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
 }
 
 export default function LabMissionStage({ m, state, complete, world, setWorld, language, act, selected, select, moves,
-  undo, reset, locked, busy = false, message, error, children }) {
+  undo, reset, locked, busy = false, message, error, children, cue, recovery }) {
   const [flat, setFlat] = useState(false);
   const [camera, setCamera] = useState(0);
   const [notice, setNotice] = useState(null);
@@ -171,8 +176,8 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
       }
     }
   }
-  const focus = selected == null ? null : "item:" + selected;
-  return <section className="pl-workbench mission-bench" aria-label={m.title + " board"}>
+  const focus = cue?.focus ?? (selected == null ? null : "item:" + selected);
+  return <section className="pl-workbench mission-bench" aria-label={m.title + " board"} data-coaching={!!cue}>
     <div className="pl-model">
       <div className="pl-model-bar">
         <div><strong>{m.title}</strong><span>{m.topic}</span></div>
@@ -180,18 +185,19 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
       </div>
       <div className="pl-stage">
         {flat ? <FlatBoard {...{ m, frame, selected: focus }} onSelect={pick}/> :
-          m.id === "networks" ? <Route state={state} world={world} reset={camera} onSelect={pick} unavailable={() => setFlat(true)}/> :
+          m.id === "networks" ? <Route state={state} focus={cue?.focus} world={world} reset={camera} onSelect={pick} unavailable={() => setFlat(true)}/> :
           <PlacementLabScene labId={m.model} frame={frame} speed={1.4} language={language} world={world}
             onUnavailable={() => setFlat(true)} capacity={6} selected={focus} resetKey={camera}
             onSelect={pick} onDrop={canAct ? pick : undefined}/>}
       </div>
       <div className="mission-feedback" data-error={!!error} role="status">
         {error ? <Crosshair size={15}/> : complete ? <Check size={16}/> : act ? <MousePointer2 size={14}/> : <ArrowRight size={15}/>}
-        {error || (act ? message || (flat && m.flatGesture) || m.gesture
+        {error || cue?.gesture || (act ? message || (flat && m.flatGesture) || m.gesture
           : (notice?.state === state && notice.text) || message || "Select a part to inspect its value.")}
+        {recovery}
       </div>
     </div>
     <Goal {...{ m, state, complete }}/>
-    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, busy }}/>}
+    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, busy, cue }}/>}
   </section>;
 }

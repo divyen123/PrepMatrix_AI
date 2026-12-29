@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { basicSetup, EditorView } from "codemirror";
 import { Annotation, Compartment, EditorState } from "@codemirror/state";
-import { Decoration, keymap } from "@codemirror/view";
+import { keymap, lineNumbers } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { setDiagnostics } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -13,6 +13,7 @@ import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { sql, SQLite } from "@codemirror/lang-sql";
 import { CODE_MATRIX_MAX_CODE } from "../utils/codeMatrixWorkspace.js";
+import { breakpointLine, replayHighlight } from "./codeMatrixMarkers.js";
 
 const languageSupport = { python, c: cpp, cpp, java, javascript, html, css, sql: () => sql({ dialect: SQLite }) };
 const editorTheme = EditorView.theme({
@@ -36,11 +37,12 @@ const lightTheme = EditorView.theme({
   "&.cm-focused .cm-matchingBracket": { background: "#d4e9e4", outline: "1px solid #8bb9ad" },
 }, { dark: false });
 
-export default function CodeMatrixEditor({ value, language, onChange, onRun, onLimit, diagnostics = [], activeLine = 0, lineRequest = null, forceDark = false, replayLine = 0 }) {
+export default function CodeMatrixEditor({ value, language, onChange, onRun, onLimit, diagnostics = [], activeLine = 0, lineRequest = null, forceDark = false, replayLine = 0, readOnly = false, breakpoint = 0, onBreakpoint }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const languageRef = useRef(new Compartment());
   const replayRef = useRef(new Compartment());
+  const breakRef = useRef(new Compartment());
   const changeRef = useRef(onChange);
   const runRef = useRef(onRun);
   const limitRef = useRef(onLimit);
@@ -54,7 +56,8 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
       state: EditorState.create({
         extensions: [
           basicSetup, appearance.of([dark ? oneDark : lightTheme, editorTheme]),
-          languageRef.current.of([]), replayRef.current.of([]),
+          languageRef.current.of([]), replayRef.current.of([]), breakRef.current.of([]),
+          EditorState.readOnly.of(readOnly),
           EditorState.changeFilter.of((transaction) => {
             if (!transaction.docChanged || transaction.annotation(externalUpdate)) return true;
             if (new TextEncoder().encode(transaction.newDoc.toString()).length <= CODE_MATRIX_MAX_CODE) return true;
@@ -81,16 +84,29 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
     });
     observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     return () => { observer.disconnect(); viewRef.current = null; view.destroy(); };
-  }, [forceDark]);
+  }, [forceDark, readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !onBreakpoint) return;
+    const clickLine = lineNumbers({ domEventHandlers: {
+      mousedown(editor, line) {
+        const number = editor.state.doc.lineAt(line.from).number;
+        onBreakpoint(number === breakpoint ? 0 : number);
+        return true;
+      },
+    } });
+    view.dispatch({ effects: breakRef.current.reconfigure([clickLine, breakpointLine(breakpoint)]) });
+  }, [onBreakpoint, breakpoint, forceDark, readOnly]);
 
   useEffect(() => {
     const view = viewRef.current;
     if (!view || view.state.doc.toString() === value) return;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: externalUpdate.of(true) });
-  }, [value]);
+  }, [value, forceDark, readOnly]);
   useEffect(() => {
     viewRef.current?.dispatch({ effects: languageRef.current.reconfigure((languageSupport[language] || javascript)()) });
-  }, [language]);
+  }, [language, forceDark, readOnly]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -99,16 +115,15 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
       return { from: line.from, to: line.to, severity: "error", message: diagnostic.message };
     });
     view.dispatch(setDiagnostics(view.state, markers));
-  }, [diagnostics, value]);
+  }, [diagnostics, value, forceDark, readOnly]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !forceDark) return;
     const line = replayLine > 0 && replayLine <= view.state.doc.lines ? view.state.doc.line(replayLine) : null;
-    const mark = Decoration.line({ class: "lab-command-line" });
-    const effects = [replayRef.current.reconfigure(line ? EditorView.decorations.of(Decoration.set([mark.range(line.from)])) : [])];
+    const effects = [replayRef.current.reconfigure(replayHighlight(replayLine))];
     if (line) effects.push(EditorView.scrollIntoView(line.from, { y: "nearest" }));
     view.dispatch({ effects });
-  }, [replayLine, forceDark]);
+  }, [replayLine, forceDark, readOnly]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activeLine || activeLine > view.state.doc.lines) return;

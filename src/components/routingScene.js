@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createNetworkDevice } from "./networkDevices.js";
+import { createLabStudio, labSurface } from "./labStudio.js";
 import { INITIAL_LINKS, ROUTERS, linkId } from "../utils/routingLab.js";
 
 const points = {
@@ -14,7 +15,7 @@ const solid = color => new THREE.MeshBasicMaterial({ color });
 function device(id) {
   const group = new THREE.Group();
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(.89, .81, .17, 48),
-    new THREE.MeshStandardMaterial({ color: 0x263c5d, metalness: .22 }));
+    labSurface({ color: 0x263c5d, metalness: .22, roughness: .52 }));
   shell.position.y = -.09;
   const rim = new THREE.Mesh(new THREE.TorusGeometry(.84, .024, 8, 48), solid(sky));
   rim.rotation.x = Math.PI / 2;
@@ -73,7 +74,7 @@ function city() {
       }
     }
   }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), blocks.length);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), labSurface({ roughness: .65 }), blocks.length);
   const transform = new THREE.Object3D();
   blocks.forEach(({ position, size, color }, i) => {
     transform.position.fromArray(position);
@@ -86,7 +87,7 @@ function city() {
 }
 
 export function createRoutingScene(host, inspect, unavailable) {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ alpha: true });
   const canvas = renderer.domElement;
   const root = document.createElement("div");
   root.className = "rt-scene";
@@ -94,6 +95,7 @@ export function createRoutingScene(host, inspect, unavailable) {
   host.append(root);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 80);
+  const lighting = createLabStudio(renderer, scene, camera);
   const controls = new OrbitControls(camera, canvas);
   controls.minZoom = .8;
   controls.maxZoom = 3;
@@ -123,7 +125,7 @@ export function createRoutingScene(host, inspect, unavailable) {
     return { ...model, router, button, id };
   });
   const packet = new THREE.Mesh(new RoundedBoxGeometry(.39, .39, .39, 2, .08),
-    new THREE.MeshStandardMaterial({ color: 0xffc354, emissive: 0xff8113, emissiveIntensity: .45 }));
+    labSurface({ color: 0xffc354, emissive: 0xff8113, emissiveIntensity: .45 }));
   packet.add(new THREE.Mesh(new THREE.SphereGeometry(.39, 24, 16), new THREE.MeshBasicMaterial({
     color: gold, transparent: true, opacity: .22, depthWrite: false,
   })));
@@ -136,7 +138,7 @@ export function createRoutingScene(host, inspect, unavailable) {
 
   function render() {
     animation = 0;
-    renderer.render(scene, camera);
+    lighting.render();
     for (const { id, group, button, router } of layers) {
       projection.copy(group.position).project(camera);
       const x = (projection.x + 1) * width / 2;
@@ -282,6 +284,7 @@ export function createRoutingScene(host, inspect, unavailable) {
         item.geometry?.dispose();
         item.material?.dispose();
       });
+      lighting.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       root.remove();

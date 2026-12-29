@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { drawLabModel } from "./placementLabModel.js";
+import { createLabStudio, labSurface } from "./labStudio.js";
 
 const { clamp } = THREE.MathUtils;
 const up = new THREE.Vector3(0, 1, 0);
@@ -25,7 +26,7 @@ function resources() {
     if (!materials.has(key)) {
       const options = { color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 };
       materials.set(key, lit
-        ? new THREE.MeshStandardMaterial({ ...options, roughness: .34, metalness: .15, vertexColors: true })
+        ? labSurface({ ...options, roughness: .36, vertexColors: true })
         : new THREE.MeshBasicMaterial({ ...options, side: edge ? THREE.BackSide : THREE.FrontSide }));
     }
     return materials.get(key);
@@ -302,7 +303,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
   };
 }
 
-function addStudio(scene) {
+export function addStudio(scene) {
   scene.add(new THREE.HemisphereLight(0xc8e2ff, 0x8995ce, 1.23));
   function light(color, strength, x, y, z) {
     const source = new THREE.DirectionalLight(color, strength);
@@ -334,8 +335,10 @@ function addStudio(scene) {
         float fade = exp(-0.022 * dot(local, local));
         vec2 outDist = max(abs(local) - vec2(halfWidth, 0.68), 0.0);
         float shadow = 0.78 * exp(-3.8 * dot(outDist, outDist));
-        vec3 color = mix(vec3(0.34, 0.57, 0.93), vec3(0.0, 0.02, 0.08), shadow);
-        gl_FragColor = vec4(color, max(0.19 * line * fade, shadow));
+        float grid = .16 * line * fade * (1. - shadow);
+        float alpha = grid + shadow;
+        vec3 color = vec3(.11, .31, .85) * grid + vec3(0., .001, .008) * shadow;
+        gl_FragColor = vec4(color / max(.0001, alpha), alpha);
       }
     `,
   }));
@@ -354,7 +357,7 @@ function addStudio(scene) {
 }
 
 export function createLabScene(host, select, unavailable) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+  const renderer = new THREE.WebGLRenderer({ alpha: true, powerPreference: "low-power" });
   const canvas = renderer.domElement;
   canvas.setAttribute("aria-hidden", "true");
   host.appendChild(canvas);
@@ -362,6 +365,7 @@ export function createLabScene(host, select, unavailable) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
   const studio = addStudio(scene);
+  const lighting = createLabStudio(renderer, scene, camera);
   const assets = resources();
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const listeners = new AbortController();
@@ -388,7 +392,7 @@ export function createLabScene(host, select, unavailable) {
     camera.top = height / (2 * scale);
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    lighting.render();
     model.positionLabels(camera, width, height, scale, Math.atan(Math.sin(pitch) * Math.tan(yaw)), progress);
     if (progress < 1) invalidate();
   }
@@ -556,6 +560,7 @@ export function createLabScene(host, select, unavailable) {
       tether.remove();
       model?.dispose();
       studio.dispose();
+      lighting.dispose();
       assets.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

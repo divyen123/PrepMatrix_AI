@@ -2,6 +2,23 @@ import { academicProfileStorageKey } from "./academicProfileScope.js";
 import { SUBJECTS } from "./labMissions.js";
 
 export const AWARDS = { play: 20, code: 40, challenge: 30, mastery: 60 };
+export const ARCADE_GROUPS = {
+  structures: ["bst", "hash", "heap", "bfs", "trie", "union"],
+  os: ["dispatch", "paging", "seek", "allocation", "banker", "translation"],
+  dbms: ["joins", "groups", "indexScan", "locks", "recovery", "closure"],
+};
+export const ARCADE_AWARDS = { standard: 20, advanced: 35, expert: 50 };
+export const arcadeLevels = id => ARCADE_GROUPS.structures.includes(id)
+  ? ["standard", "advanced"] : Object.keys(ARCADE_AWARDS);
+export const ARCADE_KEYS = Object.values(ARCADE_GROUPS).flatMap(ids =>
+  ids.flatMap(id => arcadeLevels(id).map(level => id + "." + level)));
+
+// Clients and the server share this list of valid record keys. Arcade
+// difficulties earn independent ratings without becoming mission modes.
+const recordXP = new Map(ARCADE_KEYS.map(key => [key, ARCADE_AWARDS[key.split(".")[1]]]));
+for (const id of Object.keys(SUBJECTS)) {
+  for (const [mode, xp] of Object.entries(AWARDS)) recordXP.set(id + "." + mode, xp);
+}
 
 export function labCalendar(date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
@@ -15,12 +32,11 @@ export function mergeLabProgress(left, right, today = Infinity) {
   const days = new Set();
   for (const data of [left, right]) {
     if (!data) continue;
+    for (const name of recordXP.keys()) {
+      const stars = data.records?.[name];
+      if ([1, 2, 3].includes(stars)) records[name] = Math.max(records[name] || 0, stars);
+    }
     for (const id of Object.keys(SUBJECTS)) {
-      for (const mode of Object.keys(AWARDS)) {
-        const name = id + "." + mode;
-        const stars = data.records?.[name];
-        if ([1, 2, 3].includes(stars)) records[name] = Math.max(records[name] || 0, stars);
-      }
       const entry = data.weekly?.[id];
       if (!Number.isSafeInteger(entry?.week) || entry.week < 0 || entry.week > Math.floor((today + 4) / 7) ||
         !Number.isSafeInteger(entry?.score) || entry.score < 0) continue;
@@ -54,22 +70,23 @@ export function saveLabProgress(profile, data, storage) {
 }
 
 export function awardLab(progress, { id, mode, stars, daily, score }, { day, week }) {
+  if (typeof id !== "string" || typeof mode !== "string") return progress;
   const key = id + "." + mode;
-  if (!Object.hasOwn(SUBJECTS, id)) return progress;
-  if (mode === "duel") {
+  const mission = Object.hasOwn(SUBJECTS, id);
+  if (mission && mode === "duel") {
     if (!Number.isSafeInteger(score) || score < 0) return progress;
     const best = progress.weekly[id];
     if (best?.week === week && best.score <= score) return progress;
     return { ...progress, weekly: { ...progress.weekly, [id]: { week, score } } };
   }
-  if (!Object.hasOwn(AWARDS, mode) || ![1, 2, 3].includes(stars)) return progress;
+  if (!recordXP.has(key) || ![1, 2, 3].includes(stars)) return progress;
   const records = { ...progress.records, [key]: Math.max(stars, progress.records[key] || 0) };
-  const days = daily && !progress.days.includes(day) ? [day, ...progress.days].slice(0, 366) : progress.days;
+  const days = mission && daily && !progress.days.includes(day) ? [day, ...progress.days].slice(0, 366) : progress.days;
   return { ...progress, records, days };
 }
 
 export function labStats({ records, days }, day) {
-  const xp = Object.keys(records).reduce((sum, key) => sum + AWARDS[key.split(".")[1]], 0) + days.length * 10;
+  const xp = Object.keys(records).reduce((sum, key) => sum + (recordXP.get(key) ?? 0), 0) + days.length * 10;
   let streak = 0;
   const latest = days.includes(day) ? day : day - 1;
   while (days.includes(latest - streak)) streak++;
