@@ -1,4 +1,5 @@
 import { CODE_MATRIX_LANGUAGES, CODE_MATRIX_MAX_CODE } from "./codeMatrixWorkspace.js";
+import { normalizeCodeMatrixSnippet } from "./codeMatrixNote.js";
 
 const SUPPORTED_LANGUAGES = new Set(CODE_MATRIX_LANGUAGES.map(({ id }) => id));
 const LANGUAGE_ALIASES = Object.freeze({
@@ -85,7 +86,9 @@ export function buildChatCodeMatrixLaunch({ code, language } = {}) {
 }
 
 export function normalizeCodeMatrixLaunch(value) {
-  if (!value || typeof value !== "object" || !["chat", "placement", "lab"].includes(value.source)) return null;
+  if (!value || typeof value !== "object" || !["chat", "placement", "lab", "note"].includes(value.source)) return null;
+  const snippet = value.source === "note" ? normalizeCodeMatrixSnippet(value) : null;
+  if (value.source === "note" && !snippet) return null;
   const language = SUPPORTED_LANGUAGES.has(value.language) ? value.language : "";
   const title = cleanText(value.title, 180);
   const task = cleanText(value.task, 420);
@@ -95,6 +98,7 @@ export function normalizeCodeMatrixLaunch(value) {
 
   return {
     code,
+    ...(snippet?.webFiles && { webFiles: snippet.webFiles }),
     id: cleanText(value.id, 240) || `${value.source}:${language}:${title}`,
     language,
     notebookId: cleanText(value.notebookId, 120),

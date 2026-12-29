@@ -4,7 +4,7 @@ import { noteItem } from "../utils/studyContent";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Copy, FolderPlus, Maximize2, Minimize2, Pencil, Search, Trash2, Users, X } from "lucide-react";
+import { Check, Copy, FolderPlus, Maximize2, Minimize2, Pencil, Play, Search, Trash2, Users, X } from "lucide-react";
 import NoteCard from "../components/NoteCard";
 import NoteFolders from "../components/NoteFolders";
 import NoteSelectionBar from "../components/NoteSelectionBar";
@@ -17,6 +17,8 @@ import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import { isEditableShortcutTarget } from "../utils/appKeyboardShortcuts";
 import { trimNoteRichText } from "../utils/noteRichText";
+import { buildNoteCodeMatrixLaunch, normalizeCodeMatrixSnippet } from "../utils/codeMatrixNote.js";
+import { CODE_MATRIX_LANGUAGES } from "../utils/codeMatrixWorkspace.js";
 import {
   getNotePlannerState,
   getScheduleDateOptions,
@@ -91,6 +93,7 @@ function NotesPage({
   academicProfileDataId = "",
   completed = [],
   kidsMode = false,
+  onOpenCodeMatrix,
   parentAccessGranted = true,
   userProfile = {},
   schedule = [],
@@ -370,7 +373,12 @@ function NotesPage({
     if (!selectedNoteId || savingDraftRef.current || shareChanged || tooLongToShare) return;
 
     const cleanTopic = editNoteTopic.trim();
-    const cleanDetails = editNoteDetails.trim();
+    const cleanDetails = codeLaunch ? editNoteDetails : editNoteDetails.trim();
+    if (codeLaunch && !normalizeCodeMatrixSnippet({ ...codeLaunch, code: cleanDetails })) {
+      setNotification?.("Enter code up to 50 KB before saving.");
+      noteEditDetailsRef.current?.focus();
+      return;
+    }
     const cleanRich = trimNoteRichText(editNoteDetailsRich);
     if (!cleanTopic && !cleanDetails) {
       setNotification?.("Add a topic or details before saving.");
@@ -423,7 +431,7 @@ function NotesPage({
 
   const copyNoteDetails = async (note) => {
     const legacyTopics = Array.isArray(note.leftTopics) ? note.leftTopics.filter(Boolean) : [];
-    const copyValue = [
+    const copyValue = codeLaunch ? note.details : [
       `Topic: ${note.topic || "Untitled note"}`,
       `Details:\n${note.details?.trim() || "No extra details added."}`,
       legacyTopics.length > 0 ? `Saved topics: ${legacyTopics.join(", ")}` : "",
@@ -600,7 +608,7 @@ function NotesPage({
     const focusFrame = window.requestAnimationFrame(() => noteDetailsCloseRef.current?.focus());
 
     const handleDialogKeyDown = (event) => {
-      if (event.target.closest?.("dialog.study-dialog[open]")) return;
+      if (event.target.closest?.("dialog.study-dialog[open]") || document.querySelector(".code-matrix-window-layer")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         if (savingDraftRef.current || exitFullscreen()) return;
@@ -620,7 +628,7 @@ function NotesPage({
 
       if (event.key !== "Tab" || !noteDetailsModalRef.current) return;
       const focusable = Array.from(noteDetailsModalRef.current.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), [contenteditable="true"], select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [contenteditable="true"], select:not([disabled]), [tabindex]:not([tabindex="-1"])',
       ));
 
       if (focusable.length === 0) {
@@ -732,6 +740,8 @@ function NotesPage({
     [schedule, scheduleStartDate],
   );
   const selectedNote = notes.find((note) => note.id === selectedNoteId) || null;
+  const codeLaunch = useMemo(() => buildNoteCodeMatrixLaunch(selectedNote), [selectedNote]);
+  const codeFile = CODE_MATRIX_LANGUAGES.find(item => item.id === codeLaunch?.language);
   const collaboration = selectedNote?.collaboration;
   const shareChanged = isNoteDialogEditing && editShare && editShare.revision !== collaboration?.revision;
   const selectedPlannerState = selectedNote
@@ -1051,8 +1061,14 @@ function NotesPage({
               aria-labelledby="note-details-content-title"
             >
               <div className="note-details-content-head">
-                <h3 id="note-details-content-title">{isNoteDialogEditing ? "Edit note" : "Details"}</h3>
-                {!isNoteDialogEditing ? (
+                <h3 id="note-details-content-title">{isNoteDialogEditing ? "Edit note" : codeFile?.file || "Details"}</h3>
+                {!isNoteDialogEditing && <div className="note-dialog-actions">
+                  {codeLaunch && !kidsMode && onOpenCodeMatrix && (
+                    <button type="button" className="note-dialog-button is-execute" aria-haspopup="dialog"
+                      title="Execute in CodeMatrix" onClick={() => onOpenCodeMatrix(codeLaunch)}>
+                      <Play aria-hidden="true" size={12} fill="currentColor" />Execute
+                    </button>
+                  )}
                   <button
                     aria-label={copiedNoteId === selectedNote.id ? "Note details copied" : "Copy note details"}
                     className={`note-dialog-button is-copy${copiedNoteId === selectedNote.id ? " is-copied" : ""}`}
@@ -1062,7 +1078,7 @@ function NotesPage({
                   >
                     <Copy aria-hidden="true" size={17} />
                   </button>
-                ) : null}
+                </div>}
               </div>
 
               {isNoteDialogEditing ? (
@@ -1103,10 +1119,14 @@ function NotesPage({
 
                   <div className="note-details-edit-field note-body-field">
                     <div className="note-editor-tools">
-                      <label id="note-edit-label" htmlFor="note-edit-details">Details</label>
-                      <NoteFormattingToolbar editorRef={noteEditDetailsRef} disabled={savingDraft} />
+                      <label id="note-edit-label" htmlFor="note-edit-details">{codeFile?.file || "Details"}</label>
+                      {!codeLaunch && <NoteFormattingToolbar editorRef={noteEditDetailsRef} disabled={savingDraft} />}
                     </div>
-                    <NoteRichTextEditor
+                    {codeLaunch ? (
+                      <textarea id="note-edit-details" ref={noteEditDetailsRef} className="note-rich-text-editor note-code"
+                        disabled={savingDraft} spellCheck={false} value={editNoteDetails}
+                        onChange={event => setEditNoteDetails(event.target.value)} />
+                    ) : <NoteRichTextEditor
                       key={editShare?.revision ?? "private"}
                       id="note-edit-details"
                       ref={noteEditDetailsRef}
@@ -1121,7 +1141,7 @@ function NotesPage({
                         setEditNoteDetailsRich(richText);
                       }}
                       placeholder="Write what confused you, where to revise, or what to ask later"
-                    />
+                    />}
                   </div>
 
                   <p className="note-details-edit-help" id="note-edit-help">
@@ -1132,6 +1152,8 @@ function NotesPage({
                   </p>}
                   {shareError && !shareChanged && <p className="note-share-error" role="alert">{shareError}</p>}
                 </form>
+              ) : codeLaunch ? (
+                <p className="note-code" id="note-details-description">{codeLaunch.code}</p>
               ) : (
                 <p className={selectedNote.details ? "" : "is-empty"} id="note-details-description">
                   <NoteFormattedText
@@ -1140,6 +1162,13 @@ function NotesPage({
                   />
                 </p>
               )}
+              {!isNoteDialogEditing && codeLaunch?.webFiles && CODE_MATRIX_LANGUAGES.map(({ id, file }) =>
+                Object.hasOwn(codeLaunch.webFiles, id) && (
+                  <details className="note-web-file" key={id}>
+                    <summary>{file}</summary>
+                    <pre className="note-code">{codeLaunch.webFiles[id] || "Empty file"}</pre>
+                  </details>
+                ))}
             </section>
 
             {selectedLegacyTopics.length > 0 ? (

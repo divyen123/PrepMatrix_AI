@@ -598,6 +598,33 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   gap: 12px;
 }
 
+.note-details-content-head:has(.is-execute) h3,
+.note-web-file summary {
+  font: 600 0.78rem/1.4 "Cascadia Code", Consolas, monospace;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.note-details-content .note-code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.note-web-file {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.note-web-file summary { cursor: pointer; }
+.note-web-file pre { max-height: 28dvh; overflow: auto; margin: 10px 0 0; }
+
 .note-details-content h3,
 .note-details-saved-topics h3 {
   margin: 0;
@@ -739,6 +766,25 @@ body.has-bg-image.no-glass-cards .note-details-dialog.note-opened-dialog {
   font-size: 0.72rem !important;
   font-weight: 800;
   box-shadow: none !important;
+}
+
+.note-details-dialog .note-dialog-button.is-execute {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 9px !important;
+  gap: 5px;
+  line-height: 1;
+  border-radius: 8px !important;
+  color: var(--text) !important;
+  background: rgba(var(--accent-rgb), 0.12) !important;
+  border: 1px solid rgba(var(--accent-rgb), 0.3) !important;
+}
+
+.note-details-dialog .is-execute svg { color: var(--accent); }
+
+.note-details-dialog .note-dialog-button.is-execute:is(:hover, :focus-visible) {
+  background: rgba(var(--accent-rgb), 0.22) !important;
+  border-color: var(--accent) !important;
 }
 
 .note-details-dialog .note-dialog-button.is-copy {

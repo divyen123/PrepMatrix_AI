@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BookOpen, Bug, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Code2, Download, FileCode2, LoaderCircle, Maximize2, Minimize2, Play, Plus, RotateCcw, Settings2, Square, Terminal, X } from "lucide-react";
 import CodeMatrixEditor from "../components/CodeMatrixEditor";
+import CodeMatrixSaveNote from "../components/CodeMatrixSaveNote";
 import CodeMatrixTerminal from "../components/CodeMatrixTerminal";
 import CodeMatrixAssistant from '../components/CodeMatrixAssistant';
 import CodeMatrixPracticePanel from '../components/CodeMatrixPracticePanel';
@@ -14,6 +15,7 @@ import useCodeMatrixTracking from '../hooks/useCodeMatrixTracking';
 import useCodeMatrixPractice from '../hooks/useCodeMatrixPractice';
 import { getCodeMatrixEligibility, getCodeMatrixSetupSteps } from "../utils/codeMatrixProfile.js";
 import { normalizeCodeMatrixLaunch } from "../utils/codeMatrixLaunch.js";
+import { codeMatrixCompanions } from "../utils/codeMatrixNote.js";
 import { CODE_MATRIX_LANGUAGES, CODE_MATRIX_MAX_CODE, CODE_MATRIX_STARTERS, codeMatrixSetupNavigation, getCodeMatrixDiagnostics } from "../utils/codeMatrixWorkspace.js";
 import { buildCodeMatrixPreview, createCodeMatrixBrowserRun } from "../utils/codeMatrixRuntime.js";
 import { normalizePlacementCodeMatrixHandoff } from "../utils/placementCodeMatrix.js";
@@ -64,12 +66,16 @@ export default function CodeMatrixPage({
   const popupLaunch = useMemo(() => normalizeCodeMatrixLaunch(launch), [launch]);
   const activeLaunch = popupLaunch || routePlacementHandoff;
   const labSession = embedded && activeLaunch?.source === "lab";
+  const noteSession = embedded && activeLaunch?.source === "note";
+  const practiceProfileId = labSession || noteSession ? "" : academicProfileDataId;
+  // Scripts saved from the web tabs need the HTML preview runtime.
+  const launchLanguage = activeLaunch?.webFiles && activeLaunch.language === "javascript" ? "html" : activeLaunch?.language;
   const recordSuccessfulRun = useCodeRunRewards(academicProfileDataId);
   const eligibility = useMemo(() => getCodeMatrixEligibility(userProfile, subjects), [userProfile, subjects]);
   const compilerAvailable = embedded || eligibility.eligible;
   const { workspace, update, ready, syncState, setup, flush, retry } = useCodeMatrixWorkspace(
-    academicProfileDataId,
-    activeLaunch?.language || eligibility.defaultLanguage,
+    noteSession ? null : academicProfileDataId,
+    launchLanguage || eligibility.defaultLanguage,
   );
   const [showSetup, setShowSetup] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
@@ -92,8 +98,7 @@ export default function CodeMatrixPage({
   const [sessionLanguage, setSessionLanguage] = useState("");
   const [sessionDrafts, setSessionDrafts] = useState(null);
   const [practiceLanguage, setPracticeLanguage] = useState(() => {
-    if (labSession) return "";
-    const saved = readCodeMatrixPracticeState(academicProfileDataId);
+    const saved = readCodeMatrixPracticeState(practiceProfileId);
     return saved.selectedQuestionId ? saved.selectedLanguage || '' : '';
   });
   const [questionOffset, setQuestionOffset] = useState(0);
@@ -112,13 +117,14 @@ export default function CodeMatrixPage({
   const sourceRef = useRef(null);
   const resizeCleanupRef = useRef(null);
   const appliedLaunchRef = useRef("");
+  const executedNoteRef = useRef("");
   const mountedRef = useRef(true);
-  const sessionMode = labSession || Boolean(embedded && activeLaunch?.source === "chat" && activeLaunch.code);
+  const sessionMode = labSession || noteSession || Boolean(embedded && activeLaunch?.source === "chat" && activeLaunch.code);
   const compilerLanguage = sessionMode
-    ? sessionLanguage || activeLaunch.language
+    ? sessionLanguage || launchLanguage
     : workspace.language;
   const workspaceLanguage = practiceLanguage || compilerLanguage;
-  const practice = useCodeMatrixPractice(labSession ? "" : academicProfileDataId, workspaceLanguage);
+  const practice = useCodeMatrixPractice(practiceProfileId, workspaceLanguage);
   const { question: practiceQuestion, updateDraft: updatePracticeDraft, markSolved: markPracticeSolved, exitPractice } = practice;
   const practiceActive = Boolean(practice.question);
   const suggestedQuestions = useMemo(() => {
@@ -205,10 +211,10 @@ export default function CodeMatrixPage({
   }, [resetOpen]);
 
   useEffect(() => {
-    if (!ready || !workspaceLoaded) return;
+    if (noteSession || !ready || !workspaceLoaded) return;
     const observed = steps.filter((step) => step.complete).map((step) => step.id);
     if (observed.some((id) => !workspace.completedSteps.includes(id))) update({ completedSteps: observed });
-  }, [ready, steps, update, workspace.completedSteps, workspaceLoaded]);
+  }, [noteSession, ready, steps, update, workspace.completedSteps, workspaceLoaded]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -252,14 +258,14 @@ export default function CodeMatrixPage({
 
   useEffect(() => {
     stop();
-    const saved = readCodeMatrixPracticeState(academicProfileDataId);
+    const saved = readCodeMatrixPracticeState(practiceProfileId);
     setPracticeLanguage(saved.selectedQuestionId ? saved.selectedLanguage || '' : '');
     setShowSolvedQuestions(false);
     setResult(null);
     setResetOpen(false);
     setActiveLine(0);
     setLineRequest(null);
-  }, [academicProfileDataId, stop]);
+  }, [practiceProfileId, stop]);
 
   useEffect(() => {
     if (!ready || !activeLaunch) return;
@@ -267,29 +273,31 @@ export default function CodeMatrixPage({
     if (appliedLaunchRef.current === handoffKey) return;
     appliedLaunchRef.current = handoffKey;
     stop();
-    if (!labSession) exitPractice();
+    if (!labSession && !noteSession) exitPractice();
     setPracticeLanguage('');
     setShowSolvedQuestions(false);
     if (sessionMode) {
-      setSessionLanguage(activeLaunch.language);
+      setSessionLanguage(launchLanguage);
       setSessionDrafts({
         ...workspace.drafts,
         ...(labSession && labDrafts),
+        ...activeLaunch.webFiles,
         [activeLaunch.language]: activeLaunch.code,
       });
     } else if (workspace.language !== activeLaunch.language) {
       update({ language: activeLaunch.language });
     }
     setShowSetup(false);
-    setWebTab(["html", "css"].includes(activeLaunch.language) ? activeLaunch.language : "");
+    const webLaunch = ["html", "css"].includes(launchLanguage);
+    setWebTab(webLaunch ? activeLaunch.language : "");
     setResult(null);
     setPreview(null);
-    setResultTab(["html", "css"].includes(activeLaunch.language) ? "preview" : "output");
+    setResultTab(webLaunch ? "preview" : "output");
     setTraceIndex(0);
     setActiveLine(0);
     setLineRequest(null);
     setNotice("");
-  }, [activeLaunch, busy, embedded, exitPractice, labDrafts, labSession, location.key, ready, sessionMode, stop, update, workspace.drafts, workspace.language]);
+  }, [activeLaunch, busy, embedded, exitPractice, labDrafts, labSession, launchLanguage, location.key, noteSession, ready, sessionMode, stop, update, workspace.drafts, workspace.language]);
 
   const run = useCallback(async (debug = false) => {
     if (busy || runRef.current || !compilerAvailable || !ready) return;
@@ -384,6 +392,15 @@ export default function CodeMatrixPage({
       if (mountedRef.current && sequence === runSequenceRef.current) { setBusy(false); setWaiting(false); setRuntimeMessage(""); runRef.current = null; runAttemptRef.current = null; }
     }
   }, [beginAttempt, busy, code, compilerAvailable, drafts, editorLanguage, finishAttempt, isWeb, markPracticeSolved, pauseActivity, practiceQuestion, ready, recordSuccessfulRun, workspaceLanguage]);
+
+  // Wait for the launch to replace the editor draft. Edits and re-renders
+  // after this point must never trigger another run.
+  useEffect(() => {
+    if (!noteSession || !ready || !workspaceLoaded || !sessionDrafts || executedNoteRef.current === activeLaunch.id) return;
+    if (editorLanguage !== activeLaunch.language || code !== activeLaunch.code) return;
+    executedNoteRef.current = activeLaunch.id;
+    void run();
+  }, [activeLaunch, code, editorLanguage, noteSession, ready, run, sessionDrafts, workspaceLoaded]);
 
   const submitInput = (value) => {
     if (!runRef.current?.submitInput(value)) { setNotice('Input could not be sent. Keep terminal input under 64 KB per run.'); return false; }
@@ -579,11 +596,11 @@ export default function CodeMatrixPage({
     if (event.target.closest?.('.cm-editor, .cmx-terminal-entry')) markActivity();
   };
 
-  if (!ready || !workspaceLoaded) return <section className="cmx-page cmx-loading" role="status"><LoaderCircle className="cmx-spin" /> Opening CodeMatrix…</section>;
+  if (!ready || !workspaceLoaded || (noteSession && !sessionDrafts)) return <section className="cmx-page cmx-loading" role="status"><LoaderCircle className="cmx-spin" /> Opening CodeMatrix…</section>;
   return (
     <>
     {!embedded && insightsOpen && <section className="cmx-page is-insights"><Suspense fallback={<div className="cmx-loading" role="status"><LoaderCircle className="cmx-spin" /> Opening CodeMatrix Insights…</div>}><CodeMatrixInsights academicProfileDataId={academicProfileDataId} onBack={closeInsights} /></Suspense></section>}
-    <section ref={pageRef} hidden={!embedded && insightsOpen} className={`cmx-page${compilerAvailable && !setupVisible && !insightsOpen ? " is-compiler" : ""}${embedded ? " is-embedded" : ""}`}>
+    <section ref={pageRef} data-note-session={noteSession || undefined} hidden={!embedded && insightsOpen} className={`cmx-page${compilerAvailable && !setupVisible && !insightsOpen ? " is-compiler" : ""}${embedded ? " is-embedded" : ""}`}>
       {!embedded && (
         <header className="cmx-header">
           <div className="cmx-heading">
@@ -645,7 +662,7 @@ export default function CodeMatrixPage({
         <>
           <div className="cmx-toolbar">
             <label className="cmx-language"><span>Language</span><select aria-label="Programming language" value={workspaceLanguage} onChange={(event) => changeLanguage(event.target.value)}>{CODE_MATRIX_LANGUAGES.filter((item) => !(practice.panelOpen || practiceActive) || CODE_MATRIX_PRACTICE_LANGUAGES.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            {labSession ? <span className="cmx-lab-label">{activeLaunch.title}</span> :
+            {labSession || noteSession ? <span className="cmx-lab-label">{noteSession ? "Saved code" : activeLaunch.title}</span> :
               <button type="button" className="cmx-practice-trigger" onClick={practice.panelOpen || practiceActive ? returnToCompiler : openPractice}>{practice.panelOpen || practiceActive ? <><ArrowLeft size={14} aria-hidden="true" />Return to compiler</> : 'Try to solve?'}</button>}
             <div className="cmx-actions">
               {(busy || preview) && <button type="button" className="cmx-button" onClick={stop}><Square size={15} />Stop</button>}
@@ -659,7 +676,13 @@ export default function CodeMatrixPage({
             <section className={`cmx-source${sourceFullscreen ? " is-source-fullscreen" : ""}`} ref={sourceRef} aria-label="Source code" onKeyDownCapture={editorActivity} onPointerDownCapture={editorActivity} onWheelCapture={editorActivity} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) pauseActivity(); }}>
               <div className="cmx-panel-bar">
                 {isWeb ? <div className="cmx-file-tabs" role="tablist" aria-label="Web files">{["html", "css", "javascript"].map((id) => <button type="button" role="tab" aria-selected={editorLanguage === id} key={id} onClick={() => { setWebTab(id); setActiveLine(0); setLineRequest(null); }}>{CODE_MATRIX_LANGUAGES.find((item) => item.id === id).file}</button>)}</div> : <span><FileCode2 size={15} />{editorFile}</span>}
-                <div className="cmx-file-actions"><button type="button" aria-label="Download code" title="Download current code file · Ctrl / ⌘ + S" onClick={downloadCode}><Download size={16} /></button><button type="button" aria-label={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} title={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} onClick={() => void toggleSourceFullscreen()}>{sourceFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button><button type="button" aria-label="Reset code to starter" title="Reset code to starter" onClick={() => setResetOpen(true)}><RotateCcw size={15} /></button></div>
+                <div className="cmx-file-actions">
+                  {!embedded && <CodeMatrixSaveNote academicProfileId={academicProfileDataId} language={editorLanguage}
+                    code={code} webFiles={isWeb ? codeMatrixCompanions(editorLanguage, drafts) : undefined} />}
+                  <button type="button" aria-label="Download code" title="Download current code file · Ctrl / ⌘ + S" onClick={downloadCode}><Download size={16} /></button>
+                  <button type="button" aria-label={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} title={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} onClick={() => void toggleSourceFullscreen()}>{sourceFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+                  <button type="button" aria-label="Reset code to starter" title="Reset code to starter" onClick={() => setResetOpen(true)}><RotateCcw size={15} /></button>
+                </div>
               </div>
               {resetOpen && <div className="cmx-reset-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setResetOpen(false); }}>
                 <section className="cmx-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="cmx-reset-title" aria-describedby="cmx-reset-description" onMouseDown={(event) => event.stopPropagation()}>

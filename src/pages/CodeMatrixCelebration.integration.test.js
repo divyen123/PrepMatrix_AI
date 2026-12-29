@@ -81,6 +81,7 @@ before(async () => {
       load(id) {
         if (modules[id.slice(1)]) return modules[id.slice(1)];
         const path = id.replaceAll('\\', '/');
+        if (path.endsWith('/src/utils/toast.jsx')) return 'export const toast = { success() {}, error() {} };';
         if (path.endsWith('/src/components/CodeMatrixEditor.jsx')) return 'export default function CodeMatrixEditor() { return null; }';
         if (path.endsWith('/src/hooks/useCodeMatrixWorkspace.js')) return `
           import { normalizeCodeMatrixWorkspace } from '../utils/codeMatrixWorkspace.js';
@@ -128,16 +129,41 @@ function find(tree, predicate) {
   }
   return null;
 }
-const render = () => hooks.render(() => page({ academicProfileDataId: 'celebration-test-profile', embedded: true }));
-function reset(active = true) {
+const render = (launch) => hooks.render(() => page({ academicProfileDataId: 'celebration-test-profile', embedded: true, launch }));
+function reset(active = true, launch) {
   hooks.unmount();
   Object.assign(state, { active, suiteOutcome: success(), pending: false, complete: null });
   for (const key of ['celebrations', 'rewards', 'solved', 'suites', 'compilerRuns']) state[key].length = 0;
-  return render();
+  return render(launch);
 }
 const editor = (tree) => find(tree, (element) => typeof element.props?.onRun === 'function' && typeof element.props?.onChange === 'function');
 const button = (tree, label) => find(tree, (element) => element.type === 'button'
   && [element.props.children].flat(Infinity).some((child) => typeof child === 'string' && child.trim() === label));
+
+test('only a note launch runs its saved file once, after the editor has loaded it', async () => {
+  for (const source of ['note', 'chat', 'lab', 'placement']) {
+    const launch = { id: source, title: 'Saved code', task: 'Run', language: 'javascript', code: 'console.log(42)', source };
+    reset(false, launch);
+    assert.equal(state.compilerRuns.length, 0);
+    const tree = render(launch);
+    await settle();
+    render(launch);
+    if (source !== 'note') {
+      assert.equal(state.compilerRuns.length, 0);
+      continue;
+    }
+    assert.equal(editor(tree).props.value, launch.code);
+    assert.equal(state.compilerRuns[0].language, launch.language);
+    assert.equal(state.compilerRuns[0].code, launch.code);
+    editor(tree).props.onChange('console.log(7)');
+    const edited = render(launch);
+    assert.equal(state.compilerRuns.length, 1);
+    assert.equal(editor(edited).props.value, 'console.log(7)');
+    editor(edited).props.onRun();
+    await settle();
+    assert.equal(state.compilerRuns[1].code, 'console.log(7)');
+  }
+});
 
 test('a complete correct practice suite celebrates once and retains grading and reward behavior', async () => {
   const tree = reset();

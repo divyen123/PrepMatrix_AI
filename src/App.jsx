@@ -4087,6 +4087,7 @@ function App() {
                           element={
                             <NotesPage
                               academicProfileDataId={activeAcademicProfileDataId}
+                              onOpenCodeMatrix={openCodeMatrixWindow}
                               completed={completed}
                               kidsMode={learnerRoutePolicy.isYoungKidsLearner}
                               parentAccessGranted={kidsParentAccess.unlocked}

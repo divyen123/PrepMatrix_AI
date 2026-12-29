@@ -41,6 +41,11 @@ export default function useCodeMatrixWorkspace(profileId, defaultLanguage) {
   }, [profileId]);
 
   useEffect(() => {
+    // A saved note supplies its own files. Leave the user's workspace untouched.
+    if (profileId === null) {
+      setReady(true);
+      return;
+    }
     let active = true;
     mountedRef.current = true;
     async function load() {

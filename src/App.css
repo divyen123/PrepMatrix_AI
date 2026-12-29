@@ -7847,11 +7847,6 @@ body.dark .sidebar-link.active {
   display: flex;
   gap: 8px;
   padding: 12px 16px;
-  border-top: 1px solid var(--border);
-}
-
-body.dark .sidebar-widgets {
-  border-top-color: var(--sidebar-border);
 }
 
 .sidebar-widgets .floating-analytics-container {
@@ -11739,9 +11734,6 @@ body.has-bg-image .profile-details strong {
 }
 body.has-bg-image .profile-details span {
   color: rgba(240, 240, 245, 0.55);
-}
-body.has-bg-image .sidebar-widgets {
-  border-color: rgba(255, 255, 255, 0.08);
 }
 
 /* Ã¢â€â‚¬Ã¢â€â‚¬ Topbar glassmorphism Ã¢â€â‚¬Ã¢â€â‚¬ */
@@ -18419,7 +18411,7 @@ body .sidebar-chatbot-portal .chat-header .history-toggle-btn:focus-visible {
 }
 
 .study-pet-sprite.size-sidebar {
-  width: 52px;
+  width: 57px;
 }
 
 .study-pet-sprite.state-idle {

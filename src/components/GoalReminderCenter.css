@@ -22,6 +22,16 @@ body.goal-reminder-center-open {
   cursor: pointer;
 }
 
+/* Keep the badge visible without letting the button shine spill onto Exam. */
+.goal-reminder-launcher-button::after {
+  content: none;
+}
+
+.sidebar-widgets .goal-reminder-launcher-button:hover,
+body.dark .sidebar-widgets .goal-reminder-launcher-button:hover {
+  box-shadow: none !important;
+}
+
 .goal-reminder-launcher-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -112,13 +122,14 @@ body.has-bg-image .goal-reminder-backdrop {
   flex-direction: column;
   padding: 14px;
   overflow: hidden;
-  background: var(--surface-strong);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 18px;
 }
 
 .planner-unified-intro-panel {
   grid-row: 1 / -1;
+  overflow-y: auto;
 }
 
 .planner-unified-intro-panel .goal-reminder-close-btn {

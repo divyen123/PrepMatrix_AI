@@ -110,9 +110,21 @@ export async function saveNoteBoard(db, profile, incoming, removedIds) {
     const board = await boards.findOne(profile);
     const stored = board?.notes || [];
     const next = Array.isArray(removedIds) ? mergeNoteBoard(stored, incoming, removedIds) : incoming;
+    // Only the CodeMatrix save route can mark a note as executable. A board
+    // edit can change the visible source text, but cannot grant that marker.
+    const codeNotes = new Map(stored.filter(note => note.source === "code-matrix").map(note => [note.id, note]));
     // A folder can have been removed in another tab since this board loaded.
     const folderIds = new Set(board?.folders?.map(folder => folder.id));
     const notes = await refreshSharedNotes(db, profile, next.map(note => {
+      const saved = codeNotes.get(note.id);
+      if (saved) {
+        note = { ...note, source: saved.source, sourceKey: saved.sourceKey, codeMatrix: saved.codeMatrix };
+      } else if (note.source === "code-matrix") {
+        note = { ...note };
+        delete note.source;
+        delete note.sourceKey;
+        delete note.codeMatrix;
+      }
       if (!note.folderId || folderIds.has(note.folderId)) return note;
       const copy = { ...note };
       delete copy.folderId;

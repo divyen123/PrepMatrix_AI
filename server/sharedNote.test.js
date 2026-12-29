@@ -106,6 +106,21 @@ test("saving an old board cannot remove a newly shared or selected note", async 
   assert.deepEqual(mergeNoteBoard([privateNote], [copy, privateNote], []), [privateNote]);
 });
 
+test("ordinary board writes preserve but cannot create a CodeMatrix note", async () => {
+  const codeNote = { id: "code", source: "code-matrix", sourceKey: "code-matrix:first",
+    codeMatrix: { language: "javascript" }, details: "console.log(1)" };
+  const board = { ...owner, notes: [codeNote, privateNote] };
+  const db = { collection: () => ({
+    findOne: async () => board,
+    updateOne: async () => ({ matchedCount: 1 }),
+  }) };
+  const [edited, ordinary] = await saveNoteBoard(db, owner, [
+    { id: codeNote.id, details: "console.log(2)" }, { ...codeNote, id: privateNote.id },
+  ], []);
+  assert.deepEqual(edited, { ...codeNote, details: "console.log(2)" });
+  assert.deepEqual(ordinary, { id: privateNote.id, details: codeNote.details });
+});
+
 test("saving an old board keeps valid folders and cannot restore a removed folder", async () => {
   const archived = { ...privateNote, archivedAt: "2026-10-01T12:00:00Z", planned: true };
   const filed = { ...privateNote, id: "filed", folderId: "active" };

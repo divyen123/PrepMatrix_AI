@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { noteItem } from "../src/utils/studyContent.js";
+import { buildNoteCodeMatrixLaunch } from "../src/utils/codeMatrixNote.js";
+import { normalizeCodeMatrixLaunch } from "../src/utils/codeMatrixLaunch.js";
 import { savedNoteId, saveSharedNote } from "./sharedNote.js";
 import { studySections } from "./studyShareRoutes.js";
 import {
@@ -179,6 +181,52 @@ function noteRoutes(collection, withProfileWriteFence = async (_db, _req, write)
     return { statusCode: response.statusCode, body: response.body };
   };
 }
+
+test("CodeMatrix saves exact source and language once and runs the current note text", async () => {
+  const collection = new MemoryNotesCollection();
+  const post = noteRoutes(collection);
+  const path = "/api/notes/code-matrix";
+  const code = "\nif True:\n\tprint('hello')\n\n\n" + "#".repeat(9000);
+  const body = { requestId: "my-save", language: "python", code };
+  const response = await post(path, body);
+  assert.equal(response.statusCode, 201);
+  assert.equal((await post(path, body)).body.created, false);
+  const { notes, academicProfileId } = collection.document;
+  assert.equal(academicProfileId, "profile-a");
+  assert.equal(notes.length, 1);
+  const [note] = notes;
+  assert.equal(response.body.noteId, note.id);
+  assert.equal(note.details, code);
+  const launch = normalizeCodeMatrixLaunch(buildNoteCodeMatrixLaunch(note));
+  assert.equal(launch.code, code);
+  assert.equal(launch.language, "python");
+  assert.equal(launch.source, "note");
+  assert.equal(buildNoteCodeMatrixLaunch({ ...note, details: "print(5)" }).code, "print(5)");
+  for (const invalid of [
+    { topic: note.topic, details: code }, { ...note, source: "start-learning" },
+    { ...note, sourceKey: "selection:my-save" }, { ...note, collaboration: { role: "editor" } },
+    { ...note, details: "   " }, { ...note, codeMatrix: { language: "unknown" } },
+  ]) assert.equal(buildNoteCodeMatrixLaunch(invalid), null);
+});
+
+test("CodeMatrix validates every file and retains only the two web companions", async () => {
+  const collection = new MemoryNotesCollection();
+  const post = noteRoutes(collection);
+  const path = "/api/notes/code-matrix";
+  const webFiles = { html: "<h1>Hi</h1>", css: "" };
+  const body = { requestId: "web", language: "javascript", code: "document.title = 'Hi'", webFiles };
+  for (const invalid of [
+    { requestId: "" }, { language: "bad" }, { language: "python" }, { code: " " },
+    { code: "é".repeat(25001) }, { webFiles: {} }, { webFiles: { ...webFiles, css: "c".repeat(50001) } },
+    { language: "html", webFiles: undefined },
+  ]) assert.equal((await post(path, { ...body, ...invalid })).statusCode, 400);
+  assert.equal(collection.document, null);
+  assert.equal((await post(path, { ...body, webFiles: { ...webFiles, javascript: "wrong", python: "ignored" } })).statusCode, 201);
+  const launch = normalizeCodeMatrixLaunch(buildNoteCodeMatrixLaunch(collection.document.notes[0]));
+  assert.equal(launch.code, body.code);
+  assert.deepEqual(launch.webFiles, webFiles);
+  assert.deepEqual(normalizeCodeMatrixLaunch(launch), launch);
+});
 
 test("profile folders work on empty boards, accept selections, and can be removed without deleting notes", async () => {
   const collection = new MemoryNotesCollection();

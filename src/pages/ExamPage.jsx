@@ -725,10 +725,12 @@ function clampCompactTimerPosition(position, timerSize) {
   return clampExamTimerPosition(position, width, height, timerSize);
 }
 
+const TIMER_COMPANION_SELECTOR = ".sidebar-companion-row:not(.sidebar-kids-launchers) .sidebar-study-pet";
+
 function getCompactTimerPosition(timerElement) {
   const shell = document.querySelector(".app-shell-layout");
   const sidebar = document.querySelector(".app-sidebar");
-  const companion = document.querySelector(".sidebar-companion-row:not(.sidebar-kids-launchers) .sidebar-study-pet");
+  const companion = document.querySelector(TIMER_COMPANION_SELECTOR);
   const sidebarVisible = window.innerWidth >= 992 || sidebar?.classList.contains("open");
   const collapsed = shell?.classList.contains("is-sidebar-collapsed");
   const { width, height } = getCompactTimerViewport();
@@ -794,7 +796,7 @@ function OfflineExamTimer({ academicProfileDataId = "", migrateLegacy = false, p
     };
     const shell = document.querySelector(".app-shell-layout");
     const sidebar = document.querySelector(".app-sidebar");
-    const companion = document.querySelector(".sidebar-companion-row:not(.sidebar-kids-launchers) .sidebar-study-pet");
+    const companion = document.querySelector(TIMER_COMPANION_SELECTOR);
     const mutationObserver = new MutationObserver(updatePosition);
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
     if (shell) mutationObserver.observe(shell, { attributes: true, attributeFilter: ["class"] });
@@ -1012,7 +1014,10 @@ function OfflineExamTimer({ academicProfileDataId = "", migrateLegacy = false, p
       onPointerUp={finishDrag}
       ref={dockRef}
       role="group"
-      style={{ left: position.left, top: position.top }}
+      style={{
+        left: `calc(${position.left}px * var(--app-ui-scale-inverse, 1))`,
+        top: `calc(${position.top}px * var(--app-ui-scale-inverse, 1))`,
+      }}
       tabIndex={0}
       title="Drag to move timer; press Home to reset its position"
     >

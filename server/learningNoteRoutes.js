@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { normalizeCodeMatrixSnippet } from "../src/utils/codeMatrixNote.js";
+import { CODE_MATRIX_LANGUAGES } from "../src/utils/codeMatrixWorkspace.js";
 import { normalizeLearningTopicNote } from "../src/utils/learningNoteIntegration.js";
 import {
   academicProfileFilter,
@@ -111,6 +113,39 @@ export function registerLearningNoteRoutes(app, {
   app.post("/api/notes/folders", updateFolder);
   app.patch("/api/notes/folders/:id", updateFolder);
   app.delete("/api/notes/folders/:id", updateFolder);
+
+  app.post("/api/notes/code-matrix", requireAuth(async (req, res) => {
+    const { requestId, ...input } = req.body || {};
+    const snippet = normalizeCodeMatrixSnippet(input);
+    if (!snippet || typeof requestId !== "string" || !/^[\w-]{1,128}$/u.test(requestId)) {
+      return res.status(400).json({ error: "Provide valid CodeMatrix code up to 50 KB per file." });
+    }
+    const { code, ...codeMatrix } = snippet;
+    const file = CODE_MATRIX_LANGUAGES.find(item => item.id === codeMatrix.language);
+    const note = {
+      id: randomUUID(),
+      source: "code-matrix",
+      sourceKey: `code-matrix:${requestId}`,
+      codeMatrix,
+      topic: `CodeMatrix · ${codeMatrix.webFiles ? "Web preview" : file.label}`,
+      details: code,
+      detailsRich: [],
+      leftTopics: [],
+      status: "Open",
+      createdAt: new Date().toISOString(),
+    };
+    try {
+      const db = await getDb();
+      const { created, note: saved } = await withProfileWriteFence(db, req, () =>
+        appendNoteOnce(db.collection("notes"), req.user._id, getRequestAcademicProfileId(req), note));
+      return res.status(created ? 201 : 200).json({ noteId: saved.id, created });
+    } catch (error) {
+      return res.status(error.status || 500).json({
+        error: error.status ? error.message : "Could not save code to Notes. Try again.",
+        ...(error.code && { code: error.code }),
+      });
+    }
+  }));
 
   app.post("/api/notes/selection", requireAuth(async (req, res) => {
     const { text, requestId, folderId } = req.body || {};

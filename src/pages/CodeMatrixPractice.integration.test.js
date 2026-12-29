@@ -70,6 +70,7 @@ test('practice and compiler share the toolbar in the full page and popup', () =>
       assert.equal(markup.includes('<option value="sql"'), !pickerOpen);
       assert.doesNotMatch(markup, /class="cmx-beta"/u);
       assert.equal(markup.includes('Open CodeMatrix Insights'), !embedded);
+      assert.equal(markup.includes('aria-label="Save to Notes"'), !embedded);
     }
   }
 });

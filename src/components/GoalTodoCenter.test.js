@@ -60,7 +60,7 @@ test("the center opens as an accessible right-side drawer with a unified first-e
   assert.match(source, /planner-goals-panel[\s\S]*?goal-reminder-more-btn[\s\S]*?\{closeButton\}[\s\S]*?planner-todo-panel/u);
   assert.match(styles, /\.goal-reminder-bulk-menu\s*\{[\s\S]*?background:\s*var\(--bg\);[\s\S]*?backdrop-filter:\s*none;/u);
   assert.match(styles, /body\.has-bg-image \.goal-reminder-bulk-menu\s*\{[\s\S]*?background:\s*rgb\(var\(--bg-surface-rgb, 18, 27, 45\)\);/u);
-  assert.match(styles, /\.planner-list-panel\s*\{[^}]*background:\s*var\(--surface-strong\);/u);
+  assert.match(styles, /\.planner-list-panel\s*\{[^}]*background:\s*var\(--bg\);/u);
   assert.match(styles, /\.goal-reminder-backdrop\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?inset:\s*0;[\s\S]*?justify-content:\s*flex-end;[\s\S]*?background-color:\s*rgba\(0, 0, 0, 0\.38\);/u);
   assert.match(styles, /backdrop-filter:\s*blur\(10px\);/u);
   assert.match(styles, /-webkit-backdrop-filter:\s*blur\(10px\);/u);
