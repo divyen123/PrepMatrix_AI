@@ -66,7 +66,7 @@ function formatCreditReset(value) {
   }).format(date);
 }
 
-function AboutPage({ academicProfile = {} }) {
+function AboutPage({ academicProfile = {}, homeRoute = "/dashboard" }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [guideOpen, setGuideOpen] = useState(false);
@@ -96,7 +96,10 @@ function AboutPage({ academicProfile = {} }) {
   return (
     <section className="page-stack about-page-route">
       <div className="about-header-nav">
-        <button aria-label="Go back" className="icon-shell-btn back-nav-btn page-back-control" onClick={() => navigate(-1)} title="Go back" type="button">
+        <button aria-label="Go back" className="icon-shell-btn back-nav-btn page-back-control" onClick={() => {
+          if (window.history.state?.idx > 0) navigate(-1);
+          else navigate(homeRoute, { replace: true });
+        }} title="Go back" type="button">
           <ArrowLeft aria-hidden="true" size={18} />
         </button>
         <div className="about-header-copy">

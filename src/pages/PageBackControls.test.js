@@ -22,9 +22,12 @@ test("page-header back controls share the compact icon-only treatment", () => {
 test("page-header back controls keep accessible names and expected destinations", () => {
   assert.match(plannerSource, /aria-label="Back to Planner workspaces"[\s\S]*?title="Back to Planner workspaces"[\s\S]*?to="\/planner"/u);
   assert.match(aboutSource, /aria-label="Go back"[\s\S]*?title="Go back"/u);
-  assert.match(academicProfilesSource, /aria-label="Back to Settings"[\s\S]*?navigate\("\/settings"\)[\s\S]*?title="Back to Settings"/u);
-  assert.match(settingsProfileSource, /aria-label="Back to Settings"[\s\S]*?navigate\("\/settings"\)[\s\S]*?title="Back to Settings"/u);
-  assert.match(examAboutSource, /aria-label="Back to Exam"[\s\S]*?navigate\("\/exam"\)[\s\S]*?title="Back to Exam"/u);
+  for (const source of [academicProfilesSource, settingsProfileSource]) {
+    assert.match(source, /useWorkspaceBack\("\/settings"\)/u);
+    assert.match(source, /aria-label="Back to Settings"[\s\S]*?onClick=\{backToSettings\}[\s\S]*?title="Back to Settings"/u);
+  }
+  assert.match(examAboutSource, /useWorkspaceBack\("\/exam"\)/u);
+  assert.match(examAboutSource, /aria-label="Back to Exam"[\s\S]*?onClick=\{backToExam\}[\s\S]*?title="Back to Exam"/u);
   assert.match(startLearningSource, /aria-label="Back to Start Learning home"[\s\S]*?returnToPreparationChoice[\s\S]*?title="Back to Start Learning home"/u);
 });
 

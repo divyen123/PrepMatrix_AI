@@ -18411,7 +18411,9 @@ body .sidebar-chatbot-portal .chat-header .history-toggle-btn:focus-visible {
 }
 
 .study-pet-sprite.size-sidebar {
-  width: 57px;
+  position: relative;
+  top: -3px;
+  width: 60px;
 }
 
 .study-pet-sprite.state-idle {

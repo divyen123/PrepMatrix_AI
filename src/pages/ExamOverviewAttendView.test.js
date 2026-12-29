@@ -32,9 +32,9 @@ test("presents all Overview destinations as full interactive cards", () => {
   assert.match(overviewSource, /className=\{`exam-feature-card is-attend/u);
   assert.match(overviewSource, /className="exam-feature-card is-paper"/u);
   assert.match(overviewSource, /className="exam-feature-card is-results"/u);
-  assert.match(overviewSource, /onClick=\{\(\) => setSection\("attend"\)\}/u);
-  assert.match(overviewSource, /onClick=\{\(\) => setSection\("paper"\)\}/u);
-  assert.match(overviewSource, /onClick=\{\(\) => setSection\("results"\)\}/u);
+  assert.match(overviewSource, /onClick=\{\(\) => openExamSection\("attend"\)\}/u);
+  assert.match(overviewSource, /onClick=\{\(\) => openExamSection\("paper"\)\}/u);
+  assert.match(overviewSource, /onClick=\{\(\) => openExamSection\("results"\)\}/u);
   assert.doesNotMatch(overviewSource, /className="card exam-feature-card/u);
 });
 
@@ -44,7 +44,7 @@ test("places the accessible compact overview return in the header actions area",
   assert.doesNotMatch(stylesheet, /\.exam-page__tabs/u);
   assert.match(
     pageSource,
-    /const overviewBackControl = section !== "overview" \? \(\s*<button\s+aria-label="Back to Exam overview"\s+className="exam-overview-back"[\s\S]*?onClick=\{\(\) => setSection\("overview"\)\}[\s\S]*?<ChevronLeft aria-hidden="true" size=\{18\} \/>/u,
+    /const overviewBackControl = section !== "overview" \? \(\s*<button\s+aria-label="Back to Exam overview"\s+className="exam-overview-back"[\s\S]*?onClick=\{\(\) => \{ setSection\("overview"\); backToExam\(\); \}\}[\s\S]*?<ChevronLeft aria-hidden="true" size=\{18\} \/>/u,
   );
   assert.match(
     pageSource,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspaceBack } from "../hooks/useWorkspaceHistory";
 import {
   useBeforeUnload,
   useBlocker,
@@ -63,6 +64,7 @@ function rankSearchMatch(fields, query) {
 function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, userProfile, subjects = [], schedule = [], completed = [] }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const backToQuiz = useWorkspaceBack("/quiz?tab=hub");
   const { hasInsufficientCredits } = useAiQuota();
   const [topic, setTopic] = useState("");
   const [subjectName, setSubjectName] = useState("");
@@ -124,6 +126,10 @@ function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, us
   });
   const [battleHomeActive, setBattleHomeActive] = useState(false);
   const updateQuizRoute = (mode, battleId = "") => {
+    if (mode === "hub") {
+      backToQuiz();
+      return;
+    }
     setSoloView("create");
     const next = new URLSearchParams(searchParams);
     if (mode === "battles") next.set("tab", "battles");
@@ -134,7 +140,19 @@ function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, us
       next.delete("join");
       setPendingInviteCode("");
     }
-    setSearchParams(next, { replace: true });
+    if (quizView === "hub") {
+      void (async () => {
+        if (location.search !== "?tab=hub") await navigate("/quiz?tab=hub", { replace: true });
+        await navigate({ pathname: "/quiz", search: `?${next}` }, {
+          state: { workspaceParent: "/quiz?tab=hub" },
+        });
+      })();
+      return;
+    }
+    setSearchParams(next, {
+      replace: true,
+      state: { ...location.state, workspaceParent: "/quiz?tab=hub" },
+    });
   };
 
   useEffect(() => {

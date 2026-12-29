@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import { useWorkspaceBack } from "../hooks/useWorkspaceHistory";
 import {
   Activity,
   ArrowLeft,
@@ -343,6 +344,7 @@ export default function SettingsProfilePage({
   youngKidsMode = false,
 }) {
   const navigate = useNavigate();
+  const backToSettings = useWorkspaceBack("/settings");
   const usageIdentity = useMemo(() => resolveAppUsageIdentity(userProfile), [userProfile]);
   const [usageRecord, setUsageRecord] = useState(() => readAppUsageRecord(usageIdentity));
   const [rangeDays, setRangeDays] = useState(7);
@@ -499,7 +501,7 @@ export default function SettingsProfilePage({
         <button
           aria-label="Back to Settings"
           className="settings-profile-back page-back-control"
-          onClick={() => navigate("/settings")}
+          onClick={backToSettings}
           title="Back to Settings"
           type="button"
         >

@@ -15,6 +15,7 @@ import { createPlannerId, getLocalDateKey, normalizePlannerData } from "../utils
 import { INITIAL_NEARBY_SEARCH, currentNearbySearch, nearbyRetrySeconds, nearbySearchKey, nearbySearchReducer } from "../utils/nearbySearchState";
 import NearbyCircles from "../components/NearbyCircles";
 import NearbyDialog from "../components/NearbyDialog";
+import WorkspaceBackLink from "../components/WorkspaceBackLink";
 import "./NearbyPage.css";
 
 const NEARBY_DESTINATIONS = [
@@ -236,7 +237,7 @@ export default function NearbyPage({ academicProfile = {}, academicProfileDataId
     </header>}
     {nearbyView === "hub" ? <nav className="nearby-hub" aria-label="Nearby workspaces">{NEARBY_DESTINATIONS.map(({ id, label, description, icon, path }) => <Link key={id} className={`nearby-hub-card nearby-hub-card--${id}`} to={path}><span className="nearby-hub-card-icon" aria-hidden="true">{createElement(icon, { size: 24 })}</span><span className="nearby-hub-card-copy"><strong className="nearby-hub-card-title">{label}</strong><span className="nearby-hub-card-description">{description}</span></span><ArrowUpRight className="nearby-hub-card-arrow" size={20} aria-hidden="true" /></Link>)}</nav> : <>
     <div className="nearby-subpage-header">
-      <div className="nearby-subpage-title-row"><Link className="nearby-subpage-back page-back-control" to="/nearby" aria-label="Back to Nearby workspaces"><ArrowLeft size={19} /></Link><h2 className="nearby-subpage-title">{active.label}</h2></div>
+      <div className="nearby-subpage-title-row"><WorkspaceBackLink className="nearby-subpage-back page-back-control" to="/nearby" aria-label="Back to Nearby workspaces"><ArrowLeft size={19} /></WorkspaceBackLink><h2 className="nearby-subpage-title">{active.label}</h2></div>
       <div className="nearby-subpage-tools">
         <div className="nearby-location-controls">
           <form className="nearby-location-form" onSubmit={searchLocation} role="search" aria-busy={locating}>

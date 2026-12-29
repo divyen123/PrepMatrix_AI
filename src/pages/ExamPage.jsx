@@ -3,6 +3,7 @@ import { paperItem } from "../utils/studyContent";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useWorkspaceBack } from "../hooks/useWorkspaceHistory";
 import { AnimatePresence, motion as Motion, useReducedMotion } from "motion/react";
 import { toast } from "../utils/toast";
 import {
@@ -1804,6 +1805,7 @@ function ExamPage({
   const { hasInsufficientCredits } = useAiQuota();
   const { tasks: backgroundTasks } = useBackgroundTasks();
   const navigate = useNavigate();
+  const backToExam = useWorkspaceBack("/exam");
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get("section");
@@ -1833,13 +1835,26 @@ function ExamPage({
   ).trim();
   const paperTaskKey = getBackgroundTaskKey("question-paper", backgroundProfileId);
   const retainedPaperTask = backgroundTasks[paperTaskKey] || null;
+  const previousRequestedSectionRef = useRef(requestedSection);
   const [section, setSection] = useState(() => (
     requestedSection === "attend" && canOpenAttendSetup
       ? "attend"
-      : retainedPaperTask
+      : ["paper", "coach", "results"].includes(requestedSection)
+        ? requestedSection
+        : retainedPaperTask
         ? "paper"
         : "overview"
   ));
+  const openExamSection = (nextSection) => {
+    setSection(nextSection);
+    const params = new URLSearchParams(location.search);
+    params.set("section", nextSection);
+    if (nextSection !== "attend") params.delete("subject");
+    navigate({ pathname: "/exam", search: `?${params}` }, {
+      replace: Boolean(requestedSection),
+      state: { ...location.state, workspaceParent: "/exam" },
+    });
+  };
   const [subjectName, setSubjectName] = useState(() => subjectPrefill?.subjectName || names[0] || "");
   const [scopeText, setScopeText] = useState(() => (
     subjectPrefill?.scopeText ?? getExamPaperScopePrefill(names.slice(0, 1), subjects, schedule)
@@ -1872,6 +1887,13 @@ function ExamPage({
   const mayMigrateLegacyState = typeof window !== "undefined"
     && window.localStorage.getItem(legacyAcademicProfileOwnerStorageKey(userProfile))
       === academicProfileDataId;
+
+  useEffect(() => {
+    if (previousRequestedSectionRef.current === requestedSection) return;
+    previousRequestedSectionRef.current = requestedSection;
+    if (["paper", "coach", "results"].includes(requestedSection)) setSection(requestedSection);
+    else if (!requestedSection) setSection("overview");
+  }, [requestedSection]);
 
   useEffect(() => {
     if (!subjectName && names.length) {
@@ -2119,7 +2141,7 @@ function ExamPage({
     <button
       aria-label="Back to Exam overview"
       className="exam-overview-back"
-      onClick={() => setSection("overview")}
+      onClick={() => { setSection("overview"); backToExam(); }}
       title="Back to Exam overview"
       type="button"
     >
@@ -2137,10 +2159,10 @@ function ExamPage({
         <div className="exam-page__header-actions">
           {section !== "overview" && overviewBackControl}
           {section === "paper" && (
-            <button className="exam-about-btn" onClick={() => setSection("coach")} type="button">Answer coach</button>
+            <button className="exam-about-btn" onClick={() => openExamSection("coach")} type="button">Answer coach</button>
           )}
           {section === "coach" && (
-            <button className="exam-about-btn" onClick={() => setSection("paper")} type="button">Question papers</button>
+            <button className="exam-about-btn" onClick={() => openExamSection("paper")} type="button">Question papers</button>
           )}
           {section === "results" && (
             <button
@@ -2188,7 +2210,7 @@ function ExamPage({
             aria-label={isOnlineExamEligible ? "Open Attend Exam" : `Attend Exam is locked until planner completion reaches ${EXAM_ELIGIBILITY_THRESHOLD}%`}
             className={`exam-feature-card is-attend${isOnlineExamEligible ? "" : " is-locked"}`}
             disabled={!isOnlineExamEligible}
-            onClick={() => setSection("attend")}
+            onClick={() => openExamSection("attend")}
             title={!isOnlineExamEligible ? `Complete ${EXAM_ELIGIBILITY_THRESHOLD}% of your planner to unlock Attend Exam` : undefined}
             type="button"
           >
@@ -2205,7 +2227,7 @@ function ExamPage({
           <button
             aria-label="Open Generate Question Paper"
             className="exam-feature-card is-paper"
-            onClick={() => setSection("paper")}
+            onClick={() => openExamSection("paper")}
             type="button"
           >
             <span aria-hidden="true" className="exam-feature-card__icon"><FilePlus2 size={23} strokeWidth={1.9} /></span>
@@ -2218,7 +2240,7 @@ function ExamPage({
           <button
             aria-label="Open View Results"
             className="exam-feature-card is-results"
-            onClick={() => setSection("results")}
+            onClick={() => openExamSection("results")}
             type="button"
           >
             <span aria-hidden="true" className="exam-feature-card__icon"><Trophy size={23} strokeWidth={1.9} /></span>

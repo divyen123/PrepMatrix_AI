@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useWorkspaceBack } from "../hooks/useWorkspaceHistory";
 import {
   ArrowLeft,
   ArrowRight,
@@ -82,6 +83,7 @@ export default function AcademicProfilesGuidePage({
   workspaceTransitioning = false,
 }) {
   const navigate = useNavigate();
+  const backToSettings = useWorkspaceBack("/settings");
   const slots = useMemo(() => getAcademicProfileSlots(userProfile), [userProfile]);
   const [selectedKind, setSelectedKind] = useState(() => profileKind(slots.activeProfile));
   const [createProfileDialogOpen, setCreateProfileDialogOpen] = useState(false);
@@ -375,7 +377,7 @@ export default function AcademicProfilesGuidePage({
         <button
           aria-label="Back to Settings"
           className="academic-profile-guide-back page-back-control"
-          onClick={() => navigate("/settings")}
+          onClick={backToSettings}
           title="Back to Settings"
           type="button"
         >

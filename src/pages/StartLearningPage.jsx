@@ -35,6 +35,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { jsPDF } from "jspdf";
 import { useLocation, useNavigate } from "react-router-dom";
+import { learningBackDelta, learningItemPath, learningLocationPath, learningRouteParents, learningWorkspacePath } from "../utils/learningNavigation.js";
 import { toast } from "../utils/toast";
 import NotebookLibrary from "../components/NotebookLibrary";
 import NotebookCreateDialog from "../components/NotebookCreateDialog";
@@ -855,8 +856,59 @@ function StartLearningPage({
   const historyBusy = Boolean(historyMutationKey || clearingHistory);
   const saving = historyBusy;
 
+  const goToLearningPath = useCallback((target, { replaceItem = false } = {}) => {
+    const current = learningLocationPath(location);
+    if (current === target) return;
+    const trail = Array.isArray(location.state?.learningTrail) ? location.state.learningTrail : [];
+    const delta = learningBackDelta(trail, target);
+    if (delta) {
+      navigate(-delta);
+      return;
+    }
+    const replace = replaceItem && new URLSearchParams(location.search).has("resume");
+    const targetUrl = new URL(target, "https://prepmatrix.local");
+    const parents = learningRouteParents(targetUrl);
+    const workspaceParent = parents.length === 2 ? parents[1] : "";
+    if (!replace && workspaceParent && current !== workspaceParent) {
+      void (async () => {
+        await navigate(workspaceParent, { state: { learningTrail: [...trail, current] } });
+        await navigate(target, { state: { learningTrail: [...trail, current, workspaceParent] } });
+      })();
+      return;
+    }
+    navigate(target, {
+      replace,
+      state: { learningTrail: replace ? trail : [...trail, current] },
+    });
+  }, [location, navigate]);
+
+  // Give directly opened workspaces the same parent history as the workspace chooser.
+  const initializedLearningRouteRef = useRef("");
   useEffect(() => {
+    const parents = learningRouteParents(location);
+    if (!parents.length || Array.isArray(location.state?.learningTrail)
+      || initializedLearningRouteRef.current === location.key) return;
+    if ((isPlacementPrepHash(location.hash) || new URLSearchParams(location.search).get("view") === "career") && !placementEligible) return;
+    if ((isMedicalTrainingHash(location.hash) || new URLSearchParams(location.search).get("view") === "medical") && !medicalEligible) return;
+    initializedLearningRouteRef.current = location.key;
+    const destination = learningLocationPath(location);
+    void (async () => {
+      await navigate(parents[0], { replace: true, state: { learningTrail: [] } });
+      for (let index = 1; index < parents.length; index += 1) {
+        await navigate(parents[index], { state: { learningTrail: parents.slice(0, index) } });
+      }
+      await navigate(destination, { state: { ...location.state, learningTrail: parents } });
+    })();
+  }, [location, navigate, medicalEligible, placementEligible]);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("resume")) return;
     const hash = String(location.hash || "").toLowerCase();
+    if (!hash) {
+      setIntakeMode(null);
+      setWorkspaceView("intake");
+      return;
+    }
     if (hash === "#notebook-preparation") {
       setIntakeMode("notebook");
       setWorkspaceView("intake");
@@ -1102,7 +1154,7 @@ function StartLearningPage({
   const medicalVisible = Boolean(medicalEligible && medicalAnalysisReady);
 
   const selectNotebook = useCallback((value) => {
-    if (careerAnalyzing || historyBusy || medicalAnalyzing || saving) return;
+    if (careerAnalyzing || historyBusy || medicalAnalyzing || saving) return false;
     const normalized = normalizeNotebook(value);
     setActiveNotebook(normalized);
     setWorkspaceView("notebook");
@@ -1112,7 +1164,7 @@ function StartLearningPage({
     setActiveTab("notes");
     const firstTopic = normalized.chapters.find((chapter) => chapter.topics.length)?.topics[0];
     setSelectedNodeId(firstTopic?.id || "");
-
+    return true;
   }, [careerAnalyzing, historyBusy, medicalAnalyzing, saving]);
 
   const selectPlacementNotebook = (notebookId, historyId = "") => {
@@ -1195,13 +1247,8 @@ function StartLearningPage({
     setAnalysisError("");
     setIntakeMode("notebook");
     setWorkspaceView("intake");
-    const params = new URLSearchParams(location.search);
-    if (params.has("resume")) {
-      for (const key of ["resume", "view", "history", "recall"]) params.delete(key);
-      const search = params.toString();
-      navigate({ pathname: "/learn", search: search ? `?${search}` : "", hash: "#notebook-preparation" }, { replace: true });
-    }
-  }, [analyzing, careerAnalyzing, medicalAnalyzing, saving, location.search, navigate]);
+    goToLearningPath(learningWorkspacePath("notebook"));
+  }, [analyzing, careerAnalyzing, medicalAnalyzing, saving, goToLearningPath]);
 
   const notebookSearchRequestedRef = useRef(false);
   useEffect(() => {
@@ -1227,6 +1274,7 @@ function StartLearningPage({
       else {
         notebookSearchRequestedRef.current = true;
         setWorkspaceView("intake");
+        openNotebookIntake();
       }
     };
     document.addEventListener("keydown", handleKey);
@@ -1257,6 +1305,7 @@ function StartLearningPage({
     setCareerError("");
     setIntakeMode("placement");
     setWorkspaceView("intake");
+    goToLearningPath(learningWorkspacePath("placement"));
   };
 
   const openNewPlacementTopic = useCallback(() => {
@@ -1283,11 +1332,12 @@ function StartLearningPage({
       else {
         placementLibraryRequestedRef.current = shortcut;
         setWorkspaceView("intake");
+        goToLearningPath(learningWorkspacePath("placement"));
       }
     };
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [intakeMode, workspaceView, newPlacementOpen, privacyConsentOpen, careerAnalyzing, historyBusy, savedPlacementNotes.length, openNewPlacementTopic]);
+  }, [intakeMode, workspaceView, newPlacementOpen, privacyConsentOpen, careerAnalyzing, historyBusy, savedPlacementNotes.length, openNewPlacementTopic, goToLearningPath]);
 
   useEffect(() => {
     if (intakeMode !== "placement" || workspaceView !== "intake" || !placementLibraryRequestedRef.current) return undefined;
@@ -1313,27 +1363,35 @@ function StartLearningPage({
     setMedicalError("");
     setIntakeMode("medical");
     setWorkspaceView("intake");
+    goToLearningPath(learningWorkspacePath("medical"));
   };
 
   const returnToPreparationChoice = () => {
     if (analyzing || careerAnalyzing || medicalAnalyzing || saving) return;
     setWorkspaceView("intake");
     setIntakeMode(null);
-    if (isPlacementPrepHash(location.hash) || isMedicalTrainingHash(location.hash) || location.hash === "#notebook-preparation") {
-      navigate("/learn", { replace: true });
-    }
+    goToLearningPath("/learn");
   };
 
   const openSavedPlacementNote = (note) => {
-    if (!note?.notebookId || !selectPlacementNotebook(note.notebookId, note.historyId)) return;
+    if (!note?.notebookId || !selectPlacementNotebook(note.notebookId, note.historyId)) return false;
     setIntakeMode("placement");
     setWorkspaceView("career");
+    return true;
   };
 
   const openSavedMedicalTraining = (note) => {
-    if (!note?.notebookId || !selectMedicalNotebook(note.notebookId, note.historyId, { includeWorkspace: true })) return;
+    if (!note?.notebookId || !selectMedicalNotebook(note.notebookId, note.historyId, { includeWorkspace: true })) return false;
     setIntakeMode("medical");
     setWorkspaceView("medical");
+    return true;
+  };
+
+  const openLearningItem = (workspace, item) => {
+    const opened = workspace === "placement" ? openSavedPlacementNote(item)
+      : workspace === "medical" ? openSavedMedicalTraining(item) : selectNotebook(item);
+    if (!opened) return;
+    goToLearningPath(learningItemPath(workspace, item.notebookId || item.id, item.historyId), { replaceItem: true });
   };
 
   const addCareerTopic = (title, { openIntake = false } = {}) => {
@@ -1618,6 +1676,7 @@ function StartLearningPage({
       ...current.filter((notebook) => notebook.id !== normalized.id),
     ]);
     selectNotebook(normalized);
+    goToLearningPath(learningItemPath("notebook", normalized.id));
     setSources([]);
     setSubjectName("");
     setScopeDrafts({});
@@ -1626,7 +1685,7 @@ function StartLearningPage({
     if (notify) setNotification?.("Your learning notebook is ready.");
     notifyLearningNotebookSaved({ academicProfileId: academicProfileDataId, notebookId: normalized.id });
     return true;
-  }, [academicProfileDataId, selectNotebook, setNotification]);
+  }, [academicProfileDataId, goToLearningPath, selectNotebook, setNotification]);
 
   const presentCareerAnalysis = useCallback((payload, request = {}, { notify = true } = {}) => {
     const requestNotebookId = cleanText(
@@ -1688,6 +1747,7 @@ function StartLearningPage({
     setNewPlacementOpen(false);
     setIntakeMode("placement");
     setWorkspaceView("career");
+    goToLearningPath(learningItemPath("placement", requestNotebookId, draft.id));
     const mutationKey = `placement:${draft.id}`;
     setHistoryMutationKey(mutationKey);
     void patchLearningNotebookSnapshot(snapshot, academicProfileDataId)
@@ -1718,7 +1778,7 @@ function StartLearningPage({
       });
     if (notify) setNotification?.("Your preparation guide is ready and is being added to history.");
     return true;
-  }, [academicProfileDataId, setNotification]);
+  }, [academicProfileDataId, goToLearningPath, setNotification]);
 
   const presentMedicalAnalysis = useCallback((payload, request = {}, { notify = true } = {}) => {
     const requestNotebookId = cleanText(
@@ -1767,6 +1827,7 @@ function StartLearningPage({
     setMedicalAnalyzing(false);
     setIntakeMode("medical");
     setWorkspaceView("medical");
+    goToLearningPath(learningItemPath("medical", requestNotebookId, draft.id));
     const mutationKey = `medical:${draft.id}`;
     setHistoryMutationKey(mutationKey);
     void patchLearningNotebookSnapshot(snapshot, academicProfileDataId)
@@ -1797,7 +1858,7 @@ function StartLearningPage({
       });
     if (notify) setNotification?.("Your Medical training is ready and is being added to history.");
     return true;
-  }, [academicProfileDataId, setNotification]);
+  }, [academicProfileDataId, goToLearningPath, setNotification]);
 
   const runNotebookAnalysis = async ({
     topicNames,
@@ -3388,13 +3449,13 @@ function StartLearningPage({
 
       {intakeMode === "notebook" && workspaceView === "intake" ? (
         <NotebookLibrary notebooks={notebookHistory} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
-          onOpen={selectNotebook} onRename={renameNotebook} onPin={toggleNotebookPin} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
+          onOpen={(item) => openLearningItem("notebook", item)} onRename={renameNotebook} onPin={toggleNotebookPin} onNew={() => setNewNotebookOpen(true)} onBack={returnToPreparationChoice}
           onDelete={(notebook) => deleteNotebook(notebook.id)} onDeleteAll={clearCurrentHistory} busy={historyBusy || Boolean(deletingId) || analyzing}
           completionForNotebook={getNotebookCompletionSummary} shortcutsEnabled={!newNotebookOpen && !privacyConsentOpen} />
       ) : intakeMode === "placement" && workspaceView === "intake" ? (
         <div id="placement-prep">
           <PlacementLibrary preparations={savedPlacementNotes} academicProfileDataId={academicProfileDataId} loading={notebooksLoading} error={notebooksError} onRetry={loadNotebooks}
-            onOpen={openSavedPlacementNote} onNew={openNewPlacementTopic} onBack={returnToPreparationChoice}
+            onOpen={(item) => openLearningItem("placement", item)} onNew={openNewPlacementTopic} onBack={returnToPreparationChoice}
             onDelete={(note) => deletePreparationHistoryItem(note, "placement")} onDeleteAll={clearCurrentHistory}
             onPin={note => togglePreparationCardPin(note, "placement")} onRename={(note, name) => renamePreparation(note, "placement", name)}
             busy={historyBusy || Boolean(deletingId) || careerAnalyzing} shortcutsEnabled={!newPlacementOpen && !privacyConsentOpen} />
@@ -3632,7 +3693,7 @@ function StartLearningPage({
                       aria-current={activeNotebook?.id === notebook.id && workspaceView === "notebook" ? "page" : undefined}
                       className="learning-notebook-select"
                       disabled={careerAnalyzing || saving}
-                      onClick={() => selectNotebook(notebook)}
+                      onClick={() => openLearningItem("notebook", notebook)}
                       type="button"
                     >
                       <span><BookOpenCheck size={16} /></span>
@@ -3665,7 +3726,7 @@ function StartLearningPage({
                         aria-current={isActive ? "page" : undefined}
                         className="learning-notebook-select"
                         disabled={medicalAnalyzing || saving}
-                        onClick={() => openSavedMedicalTraining(note)}
+                        onClick={() => openLearningItem("medical", note)}
                         type="button"
                       >
                         <span><Stethoscope aria-hidden="true" size={16} /></span>

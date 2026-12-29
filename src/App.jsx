@@ -36,6 +36,7 @@ import VoiceAssistant from "./components/VoiceAssistant";
 import VoiceAssistantOverlay from "./components/VoiceAssistantOverlay";
 import { AiCreditIndicator } from "./components/AiQuotaProvider";
 import useVoiceAssistant from "./hooks/useVoiceAssistant";
+import { useWorkspaceHistory } from "./hooks/useWorkspaceHistory";
 import useAppUsageTracker from "./hooks/useAppUsageTracker";
 import { requestAppUsageFlush } from "./utils/appUsageSync";
 import { acquireDocumentScrollLock } from "./utils/documentScrollLock";
@@ -637,6 +638,7 @@ function App() {
   const [appLocked, setAppLocked] = useState(
     () => localStorage.getItem(APP_LOCK_STORAGE_KEY) === "true",
   );
+  useWorkspaceHistory(Boolean(userProfile && !authLoading && !appLocked));
   const [appLockBusy, setAppLockBusy] = useState(false);
   const [appLockError, setAppLockError] = useState("");
   const lockRestoreWakeModeRef = useRef(false);
@@ -4286,7 +4288,7 @@ function App() {
                             schedule={schedule} scheduleStartDate={scheduleStartDate} onImportSchedule={importSharedSchedule}
                             saveBookmark={saveMaterialBookmark}/>
                         }/>}
-                        <Route element={<AboutPage academicProfile={learnerRoutePolicy.academicProfile} />} path="/about" />
+                        <Route element={<AboutPage academicProfile={learnerRoutePolicy.academicProfile} homeRoute={learnerRoutePolicy.homeRoute} />} path="/about" />
                           </>
                         )}
                         <Route element={<Navigate replace to={learnerRoutePolicy.homeRoute} />} path="*" />

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import WorkspaceBackLink from "../components/WorkspaceBackLink";
 import { ArrowLeft, ArrowRight, BookOpen, Bug, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Code2, Download, FileCode2, LoaderCircle, Maximize2, Minimize2, Play, Plus, RotateCcw, Settings2, Square, Terminal, X } from "lucide-react";
 import CodeMatrixEditor from "../components/CodeMatrixEditor";
 import CodeMatrixSaveNote from "../components/CodeMatrixSaveNote";
@@ -59,6 +60,7 @@ export default function CodeMatrixPage({
   workspaceLoaded = true,
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const routePlacementHandoff = useMemo(
     () => normalizePlacementCodeMatrixHandoff(location.state?.placementCodeMatrix),
     [location.state],
@@ -78,7 +80,7 @@ export default function CodeMatrixPage({
     launchLanguage || eligibility.defaultLanguage,
   );
   const [showSetup, setShowSetup] = useState(false);
-  const [insightsOpen, setInsightsOpen] = useState(false);
+  const insightsOpen = !embedded && new URLSearchParams(location.search).get("panel") === "insights";
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -590,10 +592,15 @@ export default function CodeMatrixPage({
   const openInsights = () => {
     pauseActivity();
     void flushInsights();
-    setInsightsOpen(true);
+    const params = new URLSearchParams(location.search);
+    params.set("panel", "insights");
+    navigate({ pathname: location.pathname, search: `?${params}`, hash: location.hash }, {
+      state: { ...location.state, workspaceParent: "/learn/code-matrix" },
+    });
   };
   const closeInsights = () => {
-    setInsightsOpen(false);
+    if (location.state?.workspaceParent === "/learn/code-matrix") navigate(-1);
+    else navigate("/learn/code-matrix", { replace: true });
     requestAnimationFrame(() => insightsButtonRef.current?.focus());
   };
   const editorActivity = (event) => {
@@ -608,13 +615,13 @@ export default function CodeMatrixPage({
       {!embedded && (
         <header className="cmx-header">
           <div className="cmx-heading">
-            <Link
+            <WorkspaceBackLink
               aria-label={routePlacementHandoff ? "Back to placement preparation" : "Back to Start Learning"}
               className="cmx-back"
               to={routePlacementHandoff?.returnTo || "/learn"}
             >
               <ArrowLeft size={20} />
-            </Link>
+            </WorkspaceBackLink>
             <div><h1><Code2 size={29} aria-hidden="true" />CodeMatrix</h1></div>
           </div>
           <div className="cmx-header-actions">

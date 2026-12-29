@@ -1,4 +1,5 @@
 import StudyShare from "../components/StudyShare";
+import WorkspaceBackLink from "../components/WorkspaceBackLink";
 import SelectionNoteButton from "../components/SelectionNoteButton";
 import { scheduleItem } from "../utils/studyContent";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -329,14 +330,14 @@ function PlannerPage({
           <header className={`planner-subpage-header${plannerView === "schedule" && schedule.length === 0 ? " is-unplanned" : ""}`}>
             <div className="section-intro">
               <div className="planner-subpage-title-row">
-                <Link
+                <WorkspaceBackLink
                   aria-label="Back to Planner workspaces"
                   className="planner-subpage-back page-back-control"
                   title="Back to Planner workspaces"
                   to="/planner"
                 >
                   <ArrowLeft aria-hidden="true" size={19} />
-                </Link>
+                </WorkspaceBackLink>
                 <h2>{kidsMode && plannerView === "schedule"
                 ? "See today's learning path and mark each win"
                 : subpageCopy.title}</h2>

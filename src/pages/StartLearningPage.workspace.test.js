@@ -17,7 +17,7 @@ const dialogSource = readFileSync(new URL("../components/NotebookCreateDialog.js
 test("keeps placement intake in a card library and opens saved guides directly", () => {
   assert.ok(pageSource.includes('intakeMode === "placement" && workspaceView === "intake" ? ('));
   assert.ok(pageSource.includes('<PlacementLibrary preparations={savedPlacementNotes}'));
-  assert.ok(pageSource.includes('onOpen={openSavedPlacementNote}'));
+  assert.ok(pageSource.includes('onOpen={(item) => openLearningItem("placement", item)}'));
   assert.ok(placementLibrarySource.includes('Your preparations'));
   assert.ok(placementLibrarySource.includes('onOpen?.(preparation)'));
   assert.ok(pageSource.includes('setWorkspaceView("career")'));

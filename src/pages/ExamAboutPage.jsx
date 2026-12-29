@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useWorkspaceBack } from "../hooks/useWorkspaceHistory";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,7 +28,7 @@ import {
 import "./ExamAboutPage.css";
 
 function ExamAboutPage() {
-  const navigate = useNavigate();
+  const backToExam = useWorkspaceBack("/exam");
 
   return (
     <section className="page-stack exam-guide-page">
@@ -37,7 +37,7 @@ function ExamAboutPage() {
           <button
             aria-label="Back to Exam"
             className="exam-guide-back page-back-control"
-            onClick={() => navigate("/exam")}
+            onClick={backToExam}
             title="Back to Exam"
             type="button"
           >
@@ -48,7 +48,7 @@ function ExamAboutPage() {
           <div>
             <h2>Know the rules before you start.</h2>
             <p>Take a secure online exam with an optional on-device focus monitor, build printable AI papers, review delayed results, earn certificates, and practice with an offline timer.</p>
-            <button className="exam-guide-primary" onClick={() => navigate("/exam")} type="button">
+            <button className="exam-guide-primary" onClick={backToExam} type="button">
               Open Exam workspace <ArrowRight size={16} />
             </button>
           </div>
