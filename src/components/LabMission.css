@@ -10,7 +10,7 @@ body .placement-labs .mission-flat .pl-btn[data-state=dim] { opacity: .64; borde
 body .placement-labs .mission-flat .pl-btn[aria-pressed=true] { outline: 2px solid var(--pl-teal); }
 .mission-undo, .mission-feedback, .mission-goal, .mission-goal > div, .mission-chips, .mission-controls,
 .mission-controls > strong, .mission-type, .mission-type span, .mission-log > div, .mission-log li,
-.mission-results > div, .mission-results h4, .lab-mentor > div:first-child, .duel-switch {
+.mission-results > div, .mission-results h4, .lab-mentor > div:first-child {
   display: flex; align-items: center; gap: 8px;
 }
 .mission-feedback {
@@ -47,7 +47,7 @@ body .placement-labs .mission-bench[data-coaching=true] .pl-stage .scene-part[ar
 .mission-chips b[data-state=done] { background: #10363b; border-color: #285858; color: #75f1d8; }
 .mission-undo { margin-left: auto; }
 .mission-controls > strong { color: var(--pl-teal); }
-.mission-panel, .duel-cover {
+.mission-panel {
   background: #101b2e; min-width: 0; overflow: auto; border-radius: 15px; border: 1px solid var(--pl-border);
   scrollbar-width: thin; display: flex; flex-direction: column;
 }
@@ -99,7 +99,7 @@ body .placement-labs .mission-check input {
 body .placement-labs .mission-info h3 {
   font-size: clamp(1.35rem,2vw,1.8rem); line-height: 1.18; letter-spacing: -.035em; margin: 17px 0 9px; color: #f7faff; text-align: left;
 }
-body .placement-labs .mission-panel p, body .placement-labs .duel-card p {
+body .placement-labs .mission-panel p {
   font-size: .88rem; color: #c3d2e8; line-height: 1.55; margin: 0; text-align: left;
 }
 body .placement-labs .mission-panel p[role=alert] { color: #ffb7ac; }
@@ -163,7 +163,7 @@ body .placement-labs .mission-predict button.pl-btn[data-wrong=true] {
   .mission-panel > .mission-log, .mission-panel > .lab-mentor { padding-block: 14px; }
   .mission-log > div:last-of-type { margin: 11px 0 7px; }
 }
-.mission-panel small, .duel-card small { display: block; font-size: .745rem; line-height: 1.55; color: #a6b8d4; }
+.mission-panel small { display: block; font-size: .745rem; line-height: 1.55; color: #a6b8d4; }
 .lab-mentor { margin-top: auto; background: #0e182a; }
 .lab-mentor > div:first-child { flex-wrap: wrap; margin-bottom: 9px; }
 .lab-mentor .lucide-lightbulb { color: #ffd181; }
@@ -171,7 +171,7 @@ body .placement-labs .mission-predict button.pl-btn[data-wrong=true] {
 body .placement-labs .lab-mentor p { margin: 10px 0 0; font-size: .825rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .lab-spin { animation: lab-turn 1.4s linear infinite; }
 @keyframes lab-turn { to { transform: rotate(360deg); } }
-.lesson-tip, .duel-turn { font-size: .84rem; color: var(--pl-muted); }
+.lesson-tip { font-size: .84rem; color: var(--pl-muted); }
 body .placement-labs .lesson-tip p { margin-top: 8px; }
 .mission-question, .mission-results { display: grid; gap: 13px; }
 .mission-question { align-items: start; }
@@ -183,10 +183,7 @@ body .placement-labs .mission-question button.pl-btn {
 body .placement-labs .mission-results h4 { margin: 0; font-size: 1.15rem; color: #f1fff9; letter-spacing: -.02em; }
 .mission-results h4 span { margin-left: auto; font-size: .85rem; color: var(--pl-teal); }
 .mission-stars svg { color: #5b728d; }
-.mission-stars svg[data-earned=true], .duel-card > svg { color: #ffd47c; }
-.duel-cover { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 5%,#1b3651,#0a1324); }
-.duel-card { max-width: 420px; background: none; color: #dce5f4; padding: 24px; }
-.duel-switch { justify-content: space-between; flex-wrap: wrap; }
+.mission-stars svg[data-earned=true] { color: #ffd47c; }
 @media (prefers-reduced-motion:no-preference) {
   .mission-chips b[data-state=done], .mission-stars svg[data-earned=true], .mission-results { animation: lab-rise .35s ease-out both; }
   .mission-stars svg:nth-child(2) { animation-delay: .1s; }
@@ -220,7 +217,6 @@ body .placement-labs .mission-results h4 { margin: 0; font-size: 1.15rem; color:
   .mission-goal span { font-size: .72rem; }
   .mission-goal samp { font-size: .78rem; }
   .mission-chips b { padding: 6px 5px; font-size: .75rem; min-width: 26px; }
-  .duel-cover { flex: none; }
   .mission-layout .mission-results, .mission-layout .mission-question { order: -1; }
   .mission-undo { gap: 1px; }
 }

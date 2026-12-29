@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronRight, CircleCheck, Code2, Compass, Flame, Gamepad2, ListChecks, RotateCcw, Shuffle, Star, Swords, Undo2, Trophy, Users, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, CircleCheck, Code2, Compass, Flame, Gamepad2, ListChecks, RotateCcw, Shuffle, Star, Swords, Undo2, Trophy, Zap } from "lucide-react";
 import { applyMove, makeMission, solved, traversal } from "../utils/labMissions.js";
 import { guidedTurn, recoveryPoint } from "../utils/labGuidance.js";
 import { labScenarios, stageQuestion } from "../utils/labScenarios.js";
@@ -13,11 +13,11 @@ const names = { play: "Free play", challenge: "Daily challenge", explore: "Guide
 const icons = { play: Gamepad2, challenge: Swords, explore: ListChecks };
 const empty = () => ({ history: [], error: "", faults: 0, hints: 0, selected: null, stars: 0 });
 
-function Info({ m, mode, completed, duel, scenario, stage, children }) {
-  const Icon = duel ? Users : icons[mode];
+function Info({ m, mode, completed, scenario, stage, children }) {
+  const Icon = icons[mode];
   return <header className="mission-info">
-    <div className="mission-type"><Icon size={16}/>{scenario ? scenario.title : duel ? "Weekly duel" : names[mode]}
-      {mode !== "explore" && !duel && <span>{completed ? <><CircleCheck size={14}/>Cleared</> : <><Zap size={14}/>{AWARDS[mode]} XP</>}</span>}
+    <div className="mission-type"><Icon size={16}/>{scenario ? scenario.title : names[mode]}
+      {mode !== "explore" && <span>{completed ? <><CircleCheck size={14}/>Cleared</> : <><Zap size={14}/>{AWARDS[mode]} XP</>}</span>}
     </div>
     <h3>{stage?.[1] || m.game}</h3>
     <p>{stage && stage[2] + " "}{m.task}</p>
@@ -145,29 +145,10 @@ function Results({ m, stars, again, advance, mode, earned, practice, review }) {
   </div>;
 }
 
-function Duel({ first, score, ready, start, exit, best }) {
-  const result = score === first ? "Draw" : score < first ? "Player 2 wins" : "Player 1 wins";
-  return <div className="mission-results duel-card">
-    <Trophy size={28}/>
-    <h4>{score != null ? result : first != null ? "Pass to player 2" : "Weekly duel"}</h4>
-    <p>Two players share this device. Solve the same board in turns. Fewest moves plus corrections wins. No hints.</p>
-    {best != null && <small>Best this week · {best}</small>}
-    {first != null && <strong>Player 1 · {first}{score != null ? "   /   Player 2 · " + score : ""}</strong>}
-    {ready && <div><button className="pl-btn pl-run" onClick={start}>Start player {first != null ? 2 : 1}<ArrowRight size={14}/></button>
-      <button className="pl-btn" onClick={exit}>Exit duel</button></div>}
-    {score != null && <div><button className="pl-btn pl-run" onClick={exit}>Back to daily challenge</button></div>}
-  </div>;
-}
-
 function Round({ m, mode, progress, calendar, record, advance, board, round, saveRound, onReviewMoves,
   scenario, openScenario, stageScores, nextStage, restartScenario }) {
-  const [duelGame, setDuelGame] = useState(empty);
-  const [duel, setDuel] = useState(null);
-  const game = duel ? duelGame : round?.game ?? empty();
-  const weekly = useMemo(() => duel && makeMission(m.id, calendar.week, true), [m.id, calendar.week, duel]);
-  if (weekly) m = weekly;
+  const game = round?.game ?? empty();
   function setGame(next) {
-    if (duel) return setDuelGame(next);
     saveRound(previous => ({ ...previous, game: typeof next === "function" ? next(previous?.game ?? empty()) : next }));
   }
   const { selected, error, history, faults, stars, hints } = game;
@@ -178,8 +159,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
   const guided = mode === "explore";
   const locked = !complete && strict && (m.id === "networks" ? state.cost >= m.limit : moves >= m.budget);
   const cleared = progress.records[m.id + "." + mode];
-  const best = progress.weekly[m.id];
-  const daily = mode === "challenge" && !duel;
+  const daily = mode === "challenge";
   const free = mode === "play";
   const index = scenario?.stages.findIndex(([id]) => id === m.id);
   const stage = scenario?.stages[index];
@@ -202,18 +182,6 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
     if (result.error) return select(null, result.error);
     const updated = { ...game, history: [...history, { ...result, action }], error: "", selected: null };
     if (solved(m, result.state) && !guided) {
-      if (duel) {
-        const score = moves + 1 + faults;
-        if (duel.first == null) {
-          setDuel({ first: score, ready: true });
-          setGame(empty());
-        } else {
-          setDuel({ first: duel.first, score });
-          setGame(updated);
-          record({ id: m.id, mode: "duel", score: Math.min(duel.first, score) });
-        }
-        return;
-      }
       if (!scenario) return finish(updated);
     }
     setGame(updated);
@@ -225,11 +193,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
     rewind(moves - 1);
   }
   function reset() {
-    setGame({ ...empty(), faults: duel ? faults + moves : 0 });
-  }
-  function toggleDuel(next) {
-    setDuelGame(empty());
-    setDuel(next);
+    setGame(empty());
   }
   function practice() {
     changeLevel(m.hard || stars === 3, true);
@@ -257,8 +221,6 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
     selected != null ? "Select the destination for " + state.values[selected] + "." :
     history.at(-1)?.message;
   return <div className="pl-content mission-layout">
-    {duel?.ready ? <section className="duel-cover"><Duel {...duel} start={() => setDuel({ ...duel, ready: false })}
-      exit={() => toggleDuel(null)} best={best?.week === calendar.week ? best.score : null}/></section> :
     <LabMissionStage {...board} {...{ m, state, complete, moves, selected, select, locked, message, cue }}
       act={guided ? undefined : act} undo={undo} reset={reset}
       recovery={recovery != null && <button className="pl-btn" onClick={() => rewind(recovery)}>
@@ -270,10 +232,10 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
         <span>Step {moves} of {m.budget}</span>
         <button className="pl-btn" disabled={!moves} onClick={undo}>Back</button>
         <button className="pl-btn pl-quiet" aria-label="Restart lesson" onClick={reset}><RotateCcw size={15}/></button>
-      </div> : duel?.score != null ? <div className="mission-controls"><Check size={16}/>Duel finished</div> : null}
-    </LabMissionStage>}
+      </div> : null}
+    </LabMissionStage>
     <aside className="mission-panel">
-      <Info {...{ m, mode, duel, scenario, stage }} completed={cleared}>
+      <Info {...{ m, mode, scenario, stage }} completed={cleared}>
         {free && !complete && <PracticeTools {...{ hard: m.hard, changeLevel, coaching, toggleGuide }}/>}
         {daily && (scenario ? <div className="mission-chapter">
           <span>Stage {index + 1} of {scenario.stages.length}</span>
@@ -285,16 +247,13 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
             {path.title}<small>{path.stages.length} stages</small><ChevronRight size={14}/></button>)}</div>
         </div>)}
       </Info>
-      {duel?.score != null ?
-        <Duel {...duel} exit={() => toggleDuel(null)} best={best?.week === calendar.week ? best.score : null}/> :
-        scenario && stars ? <ScenarioResults {...{ scenario, stageScores, index, nextStage, restartScenario, openScenario, m }} earned={game.earned}/> :
+      {scenario && stars ? <ScenarioResults {...{ scenario, stageScores, index, nextStage, restartScenario, openScenario, m }} earned={game.earned}/> :
         stars ? <Results {...{ m, stars, mode, advance, practice, review }} earned={game.earned} again={reset}/> :
         scenario && complete ? <ScenarioCheck {...{ m, game, finish }} update={setGame}/> :
-        !duel?.ready && <>
-          {duel && <div className="duel-turn">Player {duel.first == null ? 1 : 2} · {faults} corrections</div>}
+        <>
           {cue && <Prediction key={"predict-" + m.seed + "-" + moves} cue={cue} index={moves + m.seed}/>}
           <Log {...{ m, state, history, strict }} rewind={free ? rewind : null}/>
-          {!guided && !duel && <div className="mission-checks">
+          {!guided && <div className="mission-checks">
             <strong>Star goals</strong>
             {[[{ stack: "Ship every crate", queue: "Deliver every bag", linked: "Restore the chain", sorting: "Sort every bar",
               networks: "Reach D", cpu: "Complete all jobs", search: "Find the target" }[m.id], "open"],
@@ -304,7 +263,7 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
           </div>}
           {guided ? <div className="lesson-tip"><strong>{complete ? "Takeaway" : "How it works"}</strong>
             <p>{complete ? m.lesson : m.hint}</p></div> :
-            !duel && <LabMentor key={"mentor-" + m.seed + "-" + moves} m={m} state={state} problem={error} onHint={() => setGame(g => ({ ...g, hints: g.hints + 1 }))}/>}
+            <LabMentor key={"mentor-" + m.seed + "-" + moves} m={m} state={state} problem={error} onHint={() => setGame(g => ({ ...g, hints: g.hints + 1 }))}/>}
         </>}
       {scenario && !stars && <section className="mission-itinerary">
         <strong>{scenario.title}</strong>
@@ -314,9 +273,8 @@ function Round({ m, mode, progress, calendar, record, advance, board, round, sav
         </div>)}
         <small>Complete each board and its calculation. Stars and XP count toward the daily challenge for that topic.</small>
       </section>}
-      {!scenario && mode === "challenge" && !duel?.ready && duel?.score == null && <footer className="duel-switch">
-        <small>{duel ? "Same device · Two players" : progress.days.includes(calendar.day) ? "Daily bonus collected" : "Daily bonus · +10 XP"}</small>
-        <button className="pl-btn" onClick={() => toggleDuel(duel ? null : { ready: true })}><Users size={15}/>{duel ? "Exit duel" : "Weekly duel"}</button>
+      {!scenario && mode === "challenge" && <footer>
+        <small>{progress.days.includes(calendar.day) ? "Daily bonus collected" : "Daily bonus · +10 XP"}</small>
       </footer>}
     </aside>
   </div>;

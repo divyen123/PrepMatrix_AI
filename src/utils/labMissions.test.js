@@ -158,12 +158,11 @@ test("progress is profile scoped, daily bonuses are unique, and repeated attempt
   assert.deepEqual(readLabProgress("student-a", denied), initial);
 });
 
-test("weekly two-player scores keep the lower result without unlocking single-player rewards", () => {
+test("retired duels cannot award progress or change historical scores", () => {
   const date = labCalendar(new Date(2026, 11, 28));
-  let progress = readLabProgress("");
-  for (const score of [12, 9, 11]) progress = awardLab(progress, { id: "cpu", mode: "duel", score }, date);
+  const progress = { ...readLabProgress(""), weekly: { cpu: { week: date.week, score: 9 } } };
+  assert.equal(awardLab(progress, { id: "cpu", mode: "duel", score: 5, stars: 3, daily: true }, date), progress);
+  assert.equal(awardLab(progress, { id: "cpu", mode: "duel", score: 15 }, { ...date, week: date.week + 1 }), progress);
   assert.equal(progress.weekly.cpu.score, 9);
   assert.equal(labStats(progress, date.day).xp, 0);
-  const next = awardLab(progress, { id: "cpu", mode: "duel", score: 15 }, { week: date.week + 1 });
-  assert.equal(next.weekly.cpu.score, 15);
 });

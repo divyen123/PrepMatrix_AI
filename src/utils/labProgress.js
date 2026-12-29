@@ -69,14 +69,8 @@ export function saveLabProgress(profile, data, storage) {
   } catch { return false; }
 }
 
-export function awardLab(progress, { id, mode, stars, daily, score }, { day, week }) {
+export function awardLab(progress, { id, mode, stars, daily }, { day }) {
   if (typeof id !== "string" || !Object.hasOwn(SUBJECTS, id) || typeof mode !== "string") return progress;
-  if (mode === "duel") {
-    if (!Number.isSafeInteger(score) || score < 0) return progress;
-    const best = progress.weekly[id];
-    if (best?.week === week && best.score <= score) return progress;
-    return { ...progress, weekly: { ...progress.weekly, [id]: { week, score } } };
-  }
   if (!Object.hasOwn(AWARDS, mode) || ![1, 2, 3].includes(stars)) return progress;
   const key = id + "." + mode;
   const records = { ...progress.records, [key]: Math.max(stars, progress.records[key] || 0) };
