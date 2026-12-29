@@ -197,6 +197,7 @@ test("CodeMatrix saves exact source and language once and runs the current note 
   const [note] = notes;
   assert.equal(response.body.noteId, note.id);
   assert.equal(note.details, code);
+  assert.equal(note.folderId, undefined);
   const launch = normalizeCodeMatrixLaunch(buildNoteCodeMatrixLaunch(note));
   assert.equal(launch.code, code);
   assert.equal(launch.language, "python");
@@ -207,6 +208,31 @@ test("CodeMatrix saves exact source and language once and runs the current note 
     { ...note, sourceKey: "selection:my-save" }, { ...note, collaboration: { role: "editor" } },
     { ...note, details: "   " }, { ...note, codeMatrix: { language: "unknown" } },
   ]) assert.equal(buildNoteCodeMatrixLaunch(invalid), null);
+});
+
+test("CodeMatrix saves only to a current folder in this profile and keeps the note executable", async () => {
+  const collection = new MemoryNotesCollection();
+  const call = noteRoutes(collection);
+  const path = "/api/notes/code-matrix";
+  const { body: { folders: [folder] } } = await call("/api/notes/folders", { name: "Algorithms" });
+  const body = { requestId: "snippet", language: "javascript", code: "console.log(42)", folderId: folder.id };
+  assert.equal((await call(path, body, "profile-b")).statusCode, 404);
+  assert.equal((await call(path, { ...body, folderId: "removed" })).statusCode, 404);
+  assert.equal(collection.document.notes.length, 0);
+
+  const saved = await call(path, body);
+  assert.equal(saved.statusCode, 201);
+  assert.equal((await call(path, body)).body.created, false);
+  assert.equal(collection.document.notes.length, 1);
+  const [note] = collection.document.notes;
+  assert.equal(note.folderId, folder.id);
+  assert.equal(buildNoteCodeMatrixLaunch(note).code, body.code);
+
+  await call("/api/notes/folders/:id", null, "profile-a", "DELETE", folder.id);
+  const retry = { ...body, requestId: "next" };
+  assert.equal((await call(path, retry)).statusCode, 404);
+  assert.equal((await call(path, { ...retry, folderId: "" })).statusCode, 201);
+  assert.equal(collection.document.notes[0].folderId, undefined);
 });
 
 test("CodeMatrix validates every file and retains only the two web companions", async () => {

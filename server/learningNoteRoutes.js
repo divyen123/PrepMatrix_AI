@@ -87,7 +87,7 @@ export function registerLearningNoteRoutes(app, {
   withProfileWriteFence = withAcademicProfileWriteFence,
   requireAuth,
 }) {
-  // The selection toolbar only needs folder names, even on large boards.
+  // Destination pickers only need folder names, even on large boards.
   app.get("/api/notes/folders", requireAuth(async (req, res) => {
     const db = await getDb();
     res.json({ folders: await readFolders(db.collection("notes"), academicProfileFilter(req)) });
@@ -114,8 +114,24 @@ export function registerLearningNoteRoutes(app, {
   app.patch("/api/notes/folders/:id", updateFolder);
   app.delete("/api/notes/folders/:id", updateFolder);
 
+  async function saveInFolder(req, note, folderId) {
+    const profile = academicProfileFilter(req);
+    const db = await getDb();
+    return withProfileWriteFence(db, req, async () => {
+      const collection = db.collection("notes");
+      // A folder may have been deleted in another tab since the picker opened.
+      if (folderId != null && folderId !== "") {
+        if (typeof folderId !== "string" || !(await readFolders(collection, profile)).some(f => f.id === folderId)) {
+          throw Object.assign(new Error("This folder is no longer available. Choose another destination."), { status: 404 });
+        }
+        note.folderId = folderId;
+      }
+      return appendNoteOnce(collection, profile.userId, profile.academicProfileId, note);
+    });
+  }
+
   app.post("/api/notes/code-matrix", requireAuth(async (req, res) => {
-    const { requestId, ...input } = req.body || {};
+    const { requestId, folderId, ...input } = req.body || {};
     const snippet = normalizeCodeMatrixSnippet(input);
     if (!snippet || typeof requestId !== "string" || !/^[\w-]{1,128}$/u.test(requestId)) {
       return res.status(400).json({ error: "Provide valid CodeMatrix code up to 50 KB per file." });
@@ -135,9 +151,7 @@ export function registerLearningNoteRoutes(app, {
       createdAt: new Date().toISOString(),
     };
     try {
-      const db = await getDb();
-      const { created, note: saved } = await withProfileWriteFence(db, req, () =>
-        appendNoteOnce(db.collection("notes"), req.user._id, getRequestAcademicProfileId(req), note));
+      const { created, note: saved } = await saveInFolder(req, note, folderId);
       return res.status(created ? 201 : 200).json({ noteId: saved.id, created });
     } catch (error) {
       return res.status(error.status || 500).json({
@@ -160,8 +174,6 @@ export function registerLearningNoteRoutes(app, {
     }
 
     try {
-      const academicProfileId = getRequestAcademicProfileId(req);
-      const db = await getDb();
       const selection = {
         id: randomUUID(),
         topic: selectionTitle(text),
@@ -171,15 +183,8 @@ export function registerLearningNoteRoutes(app, {
         status: "Open",
         createdAt: new Date().toISOString(),
         sourceKey: `selection:${requestId}`,
-        ...(folderId && { folderId }),
       };
-      const { created, note } = await withProfileWriteFence(db, req, async () => {
-        const collection = db.collection("notes");
-        if (folderId && !(await readFolders(collection, academicProfileFilter(req))).some(f => f.id === folderId)) {
-          throw Object.assign(new Error("This folder is no longer available. Choose another destination."), { status: 404 });
-        }
-        return appendNoteOnce(collection, req.user._id, academicProfileId, selection);
-      });
+      const { created, note } = await saveInFolder(req, selection, folderId);
       return res.status(created ? 201 : 200).json({ noteId: note.id, created });
     } catch (error) {
       return res.status(Number(error?.status) || 500).json({

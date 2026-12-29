@@ -248,8 +248,8 @@ body .cmx-page .cmx-practice-trigger::before, body .cmx-page .cmx-practice-trigg
   padding-block: 8px;
 }
 .cmx-file-actions { display: flex; flex-shrink: 0; gap: 4px; }
-body .cmx-file-actions button, body .cmx-reset button, body .cmx-trace-controls button { display: inline-grid; place-items: center; min-height: 28px; min-width: 28px; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--cmx-control-text); box-shadow: none; }
-body .cmx-file-actions button:hover { color: var(--cmx-control-text-hover); background: var(--cmx-control-hover); }
+body .cmx-file-actions > button, body .cmx-reset button, body .cmx-trace-controls button { display: inline-grid; place-items: center; min-height: 28px; min-width: 28px; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--cmx-control-text); box-shadow: none; }
+body .cmx-file-actions > button:hover { color: var(--cmx-control-text-hover); background: var(--cmx-control-hover); }
 body .cmx-file-actions .cmx-save-note {
   display: inline-flex;
   align-items: center;
@@ -270,6 +270,61 @@ body .cmx-file-actions .cmx-save-note {
 @container (365px < width <= 470px) {
   .cmx-file-tabs + .cmx-file-actions .cmx-save-note span { display: none; }
 }
+.cmx-save-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(336px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  color: var(--cmx-text);
+  background: var(--cmx-dialog-surface);
+  border: 1px solid var(--cmx-dialog-border);
+  border-radius: 15px;
+  box-shadow: var(--cmx-dialog-shadow);
+  overscroll-behavior: contain;
+}
+.cmx-save-dialog::backdrop { background: rgb(3 9 23 / 48%); backdrop-filter: blur(4px); }
+.cmx-save-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; }
+.cmx-save-dialog header, .cmx-save-dialog footer { display: flex; align-items: center; gap: 8px; }
+.cmx-save-dialog header { justify-content: space-between; }
+.cmx-save-dialog h2 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
+.cmx-save-dialog header span { color: var(--cmx-label); font-size: 12px; }
+.cmx-save-folders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  max-height: min(202px, 42dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.cmx-save-folders label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cmx-save-folders label:hover { background: var(--cmx-control-hover); }
+.cmx-save-folders label:has(:checked) {
+  background: var(--cmx-selected-surface);
+  color: var(--cmx-focus);
+  border-color: var(--cmx-selected-border);
+  font-weight: 650;
+}
+.cmx-save-folders label:has(:focus-visible) { outline: 2px solid var(--cmx-focus); outline-offset: -2px; }
+.cmx-save-folders input[type="radio"] { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+.cmx-save-folders span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmx-save-dialog p { margin: 0; color: var(--cmx-label); font-size: 12px; line-height: 1.5; }
+.cmx-save-dialog [role="alert"] { color: var(--cmx-error); }
+.cmx-save-dialog footer { justify-content: flex-end; }
+.cmx-save-folder-error { display: flex; align-items: center; gap: 8px; }
+.cmx-save-folder-error p { flex: 1; }
+body .cmx-page .cmx-save-dialog .cmx-button { min-height: 34px; min-width: 74px; padding: 6px 12px; border-radius: 9px; }
 .cmx-editor { flex: 1; min-height: 0; overflow: hidden; }
 .cmx-editor-footer { flex-shrink: 0; display: flex; justify-content: space-between; gap: 10px; padding: 9px 15px; border-top: 1px solid var(--cmx-divider); color: var(--cmx-subtle); font-size: 10px; }
 body .cmx-page .cmx-file-tabs button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; height: 30px; min-height: 30px; margin: 0; padding: 0 10px; color: var(--cmx-control-text); background: var(--cmx-control-surface); border: 1px solid var(--cmx-control-border); border-radius: 8px; font-size: 11px; line-height: 1; box-shadow: none; transform: none; }
@@ -338,7 +393,7 @@ body .cmx-page .cmx-terminal-hint button { min-height: 26px; padding: 3px 8px; b
 .cmx-reset-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .cmx-reset-actions .cmx-button { min-height: 34px; padding: 8px 12px; font-size: 11px; }
 /* Keep compiler controls legible above the app-wide glass button overrides. */
-body .cmx-page :is(.cmx-file-actions button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button) {
+body .cmx-page :is(.cmx-file-actions > button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button) {
   color: var(--cmx-control-text) !important;
   background: var(--cmx-control-surface) !important;
   border-color: var(--cmx-control-border) !important;
@@ -348,7 +403,7 @@ body .cmx-page :is(.cmx-file-actions button, .cmx-reset-close, .cmx-trace-contro
   transform: none !important;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease !important;
 }
-body .cmx-page :is(.cmx-file-actions button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):hover:not(:disabled) {
+body .cmx-page :is(.cmx-file-actions > button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):hover:not(:disabled) {
   color: var(--cmx-control-text-hover) !important;
   background: var(--cmx-control-hover) !important;
   border-color: var(--cmx-selected-border) !important;
@@ -361,14 +416,14 @@ body .cmx-page .cmx-file-tabs button[aria-selected=true] {
 body .cmx-page .cmx-file-tabs button[aria-selected=true]:hover {
   background: var(--cmx-tab-hover) !important;
 }
-body .cmx-page :is(.cmx-file-actions button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):focus-visible {
+body .cmx-page :is(.cmx-file-actions > button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):focus-visible {
   outline: 2px solid var(--cmx-focus) !important;
   outline-offset: 2px;
 }
-body .cmx-page :is(.cmx-file-actions button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button)::after {
+body .cmx-page :is(.cmx-file-actions > button, .cmx-reset-close, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button)::after {
   display: none;
 }
-body .cmx-page :is(.cmx-file-actions button, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):disabled {
+body .cmx-page :is(.cmx-file-actions > button, .cmx-trace-controls button, .cmx-terminal-hint button, .cmx-file-tabs button):disabled {
   opacity: .45;
   cursor: not-allowed;
 }

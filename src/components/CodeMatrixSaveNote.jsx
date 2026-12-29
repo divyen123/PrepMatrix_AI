@@ -1,38 +1,143 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LoaderCircle, NotebookPen } from "lucide-react";
+import { Check, Folder, Inbox, LoaderCircle, NotebookPen } from "lucide-react";
 import api from "../utils/apiClient";
+import { CODE_MATRIX_LANGUAGES } from "../utils/codeMatrixWorkspace.js";
+import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import { toast } from "../utils/toast";
 
 export default function CodeMatrixSaveNote({ academicProfileId, language, code, webFiles }) {
   const navigate = useNavigate();
+  const dialogRef = useRef(null);
+  const triggerRef = useRef(null);
+  const [draft, setDraft] = useState(null);
+  const [folders, setFolders] = useState(null);
+  const [folderLoadFailed, setFolderLoadFailed] = useState(false);
+  const [folderAttempt, setFolderAttempt] = useState(0);
+  const [folderId, setFolderId] = useState("");
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  async function save() {
-    if (saving || !code.trim()) return;
+  function openPicker() {
+    setFolderId("");
+    setFolders(null);
+    setFolderLoadFailed(false);
+    setError("");
+    setDraft({ requestId: crypto.randomUUID(), language, code, webFiles });
+  }
+
+  useLayoutEffect(() => {
+    if (!draft) return;
+    const dialog = dialogRef.current;
+    const trigger = triggerRef.current;
+    const unlock = acquireDocumentScrollLock();
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      unlock();
+      // The dialog may be removed before the browser restores focus.
+      window.requestAnimationFrame(() => {
+        if (!dialog.open && trigger?.isConnected) trigger.focus();
+      });
+    };
+  }, [draft]);
+
+  useEffect(() => {
+    if (!draft) return;
+    let active = true;
+    api.get("/api/notes/folders", { academicProfileId }).then(({ folders }) => {
+      if (active) setFolders(folders || []);
+    }).catch(() => {
+      if (!active) return;
+      setFolders([]);
+      setFolderLoadFailed(true);
+    });
+    return () => { active = false; };
+  }, [academicProfileId, draft, folderAttempt]);
+
+  function retryFolders() {
+    setFolders(null);
+    setFolderLoadFailed(false);
+    setFolderAttempt(attempt => attempt + 1);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (saving || !draft || !folders) return;
     setSaving(true);
+    setError("");
     try {
       const { noteId } = await api.post("/api/notes/code-matrix", {
-        requestId: crypto.randomUUID(), language, code, webFiles,
+        ...draft, ...(folderId && { folderId }),
       }, { academicProfileId });
       if (!noteId) throw new Error("Could not confirm the save. Try again.");
-      toast.success("Code saved to Notes", {
+      setDraft(null);
+      const destination = folders.find(folder => folder.id === folderId);
+      toast.success(destination ? `Code saved to ${destination.name}` : "Code saved to Notes", {
         actionLabel: "Open",
         onAction: () => navigate(`/notes?note=${encodeURIComponent(noteId)}`),
       });
     } catch (error) {
-      toast.error(error.message || "Could not save code to Notes. Try again.");
+      if (folderId && error.status === 404) {
+        setFolders(current => current.filter(folder => folder.id !== folderId));
+        setFolderId("");
+      }
+      setError(!error.status || error.status >= 500 || error.message === "Request failed."
+        ? "Couldn’t reach Notes. Check your connection and try saving again."
+        : error.message || "Could not save code to Notes. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
+  const close = () => { if (!saving) setDraft(null); };
   return (
-    <button type="button" className="cmx-save-note" aria-label="Save to Notes"
-      title={webFiles ? "Save all three web files to Notes" : "Save to Notes"}
-      disabled={saving || !code.trim()} aria-busy={saving} onClick={save}>
-      {saving ? <LoaderCircle className="cmx-spin" size={15} /> : <NotebookPen size={15} />}
-      <span>Save to Notes</span>
-    </button>
+    <>
+      <button ref={triggerRef} type="button" className="cmx-save-note" aria-label="Save to Notes" aria-haspopup="dialog"
+        title={webFiles ? "Save all three web files to Notes" : "Save to Notes"}
+        disabled={!code.trim()} onClick={openPicker}>
+        <NotebookPen size={15} />
+        <span>Save to Notes</span>
+      </button>
+      {draft && (
+        <dialog ref={dialogRef} className="cmx-save-dialog" aria-labelledby="cmx-save-title"
+          onCancel={event => { event.preventDefault(); close(); }}
+          onClick={event => { if (event.target === event.currentTarget) close(); }}>
+          <form onSubmit={save}>
+            <header>
+              <h2 id="cmx-save-title">Save to Notes</h2>
+              <span>{draft.webFiles ? "3 web files" : CODE_MATRIX_LANGUAGES.find(item => item.id === draft.language)?.file}</span>
+            </header>
+            <div className="cmx-save-folders" role="radiogroup" aria-label="Folder">
+              {[{ id: "", name: "Unfiled" }, ...(folders || [])].map(folder => {
+                const Icon = folder.id ? Folder : Inbox;
+                return (
+                  <label key={folder.id} title={folder.name}>
+                    <input type="radio" name="folderId" value={folder.id} checked={folder.id === folderId}
+                      disabled={saving} onChange={() => { setFolderId(folder.id); setError(""); }} />
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{folder.name}</span>
+                    {folder.id === folderId && <Check size={15} aria-hidden="true" />}
+                  </label>
+                );
+              })}
+              {!folders && <p role="status">Loading folders…</p>}
+            </div>
+            {folderLoadFailed && <div className="cmx-save-folder-error" role="alert">
+              <p>Couldn’t load folders. You can still save unfiled.</p>
+              <button type="button" className="cmx-button" onClick={retryFolders} disabled={saving}>Retry folders</button>
+            </div>}
+            {error && <p role="alert">{error}</p>}
+            <footer>
+              <button type="button" className="cmx-button" disabled={saving} onClick={close}>Cancel</button>
+              <button type="submit" className="cmx-button cmx-primary" disabled={!folders || saving}>
+                {saving && <LoaderCircle className="cmx-spin" size={14} />}
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </footer>
+          </form>
+        </dialog>
+      )}
+    </>
   );
 }

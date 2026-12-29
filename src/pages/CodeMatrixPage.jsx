@@ -561,6 +561,10 @@ export default function CodeMatrixPage({
       if (!shortcut || !ready || !workspaceLoaded || !compilerAvailable || setupVisible || insightsOpen || (shortcut === 'run' && resetOpen)) return;
 
       const target = event.target;
+      if (target.closest?.(".cmx-save-dialog")) {
+        event.preventDefault();
+        return;
+      }
       if (embedded) {
         if (!document.querySelector('.code-matrix-window')?.contains(target)) return;
       } else if (document.querySelector('.code-matrix-window')
