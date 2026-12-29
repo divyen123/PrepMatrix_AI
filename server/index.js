@@ -99,6 +99,7 @@ import {
   registerLearningNotebookRoutes,
 } from "./learningNotebookRoutes.js";
 import { registerLearningNoteRoutes } from "./learningNoteRoutes.js";
+import { registerDeploymentHealth } from "./deploymentHealth.js";
 import { registerLearningMemoryRoutes } from "./learningMemoryRoutes.js";
 import { registerCodeMatrixRoutes, ensureCodeMatrixIndexes, CODE_MATRIX_WORKSPACES_COLLECTION, CODE_MATRIX_SUBMISSIONS_COLLECTION, CODE_MATRIX_RATE_LIMITS_COLLECTION } from "./codeMatrixRoutes.js";
 import { registerCodeMatrixReviewRoutes } from './codeMatrixReviewRoutes.js';
@@ -1135,6 +1136,7 @@ app.use("/api/ai/settings", express.json({ limit: "4kb" }), (error, _req, res, n
   return res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid AI settings request." });
 });
 app.use(express.json({ limit: "25mb" }));
+registerDeploymentHealth(app);
 aiSettings.register(app, requireAuth, requireNotificationMutationSecurity);
 
 app.get("/api/database/status", async (_req, res) => {

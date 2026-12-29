@@ -5,6 +5,14 @@ PrepMatrix AI is a modern, premium, and feature-rich study planning and cognitiv
 Live Frontend: [https://prep-matrix-ai.vercel.app](https://prep-matrix-ai.vercel.app)  
 Live Backend: [https://prepmatrix-ai.onrender.com](https://prepmatrix-ai.onrender.com)
 
+## Render deployment
+
+The backend is a Render Node web service. The root `render.yaml` defines deployment from `main`, automatic deploys on commits, the build and start commands, and `/api/health`. The health response includes the deployed Render Git commit. The **Verify Render deployment** GitHub Actions workflow checks that each pushed commit becomes live.
+
+For an existing service, apply the configuration once in Render. In the service's **Settings**, confirm the linked GitHub repository is `divyen123/PrepMatrix_AI`, the branch is `main`, and **Auto-Deploy** is set to **On Commit**. Use `npm ci --include=dev && npm run build` as the build command and `npm run server` as the start command. Set the health check path to `/api/health` and keep the existing environment variables, especially `MONGODB_URI` and `FRONTEND_URL`. If using a Blueprint, review the existing service name and settings before syncing `render.yaml` to avoid creating a second service.
+
+If GitHub's Render integration cannot trigger deploys, the verification workflow can also trigger them using the `RENDER_DEPLOY_HOOK_URL` GitHub Actions repository secret. Copy the existing service's **Settings → Deploy Hook** URL into that secret. Keep the URL private. Disable native auto-deploys when using this hook to avoid duplicate builds, and avoid syncing the Blueprint's auto-deploy setting in that mode. The hook deploys the latest linked branch. The workflow reports failure if the expected commit does not become live.
+
 ---
 
 ## 📅 Features

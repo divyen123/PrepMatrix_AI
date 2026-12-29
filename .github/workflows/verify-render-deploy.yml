@@ -1,0 +1,58 @@
+name: Verify Render deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: verify-render-production
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Trigger configured Render deploy hook
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${DEPLOY_HOOK_URL:-}" ]]; then
+            echo "No deploy hook configured; waiting for Render's native auto-deploy."
+            exit 0
+          fi
+          if [[ "$DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
+            echo "::error::RENDER_DEPLOY_HOOK_URL must be a Render deploy hook URL."
+            exit 1
+          fi
+          # Omit ref so Render deploys the latest linked branch without disabling auto-deploy.
+          if ! curl --silent --fail --max-time 60 --request POST --output /dev/null "$DEPLOY_HOOK_URL"; then
+            echo "::error::Render rejected the deploy hook or could not be reached."
+            exit 1
+          fi
+          echo "Render accepted the deploy request."
+      - name: Wait for the pushed commit on Render
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          HEALTH_URL: https://prepmatrix-ai.onrender.com/api/health
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            body="$(curl --silent --show-error --max-time 15 "$HEALTH_URL" || true)"
+            deployed="$(printf '%s' "$body" | jq -r '.commit // empty' 2>/dev/null || true)"
+            if [[ "$deployed" == "$EXPECTED_COMMIT" ]]; then
+              echo "Render is serving commit $EXPECTED_COMMIT."
+              exit 0
+            fi
+            echo "Waiting for Render deployment (attempt $attempt/30)."
+            sleep 20
+          done
+          echo "::error::Render did not report the expected commit. Check the service's linked branch, auto-deploy setting, and deploy logs."
+          exit 1

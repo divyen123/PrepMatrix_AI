@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: prepmatrix-ai
+    runtime: node
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
