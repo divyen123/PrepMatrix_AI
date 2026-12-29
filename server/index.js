@@ -103,6 +103,7 @@ import { registerLearningMemoryRoutes } from "./learningMemoryRoutes.js";
 import { registerCodeMatrixRoutes, ensureCodeMatrixIndexes, CODE_MATRIX_WORKSPACES_COLLECTION, CODE_MATRIX_SUBMISSIONS_COLLECTION, CODE_MATRIX_RATE_LIMITS_COLLECTION } from "./codeMatrixRoutes.js";
 import { registerCodeMatrixReviewRoutes } from './codeMatrixReviewRoutes.js';
 import { registerCodeMatrixInsightsRoutes } from './codeMatrixInsightsRoutes.js';
+import { cleanupLabData, ensureLabIndexes, registerInteractiveLabRoutes } from "./interactiveLabRoutes.js";
 import { ensureCodeMatrixInsightsIndexes, CODE_MATRIX_INSIGHTS_ATTEMPTS, CODE_MATRIX_INSIGHTS_ACTIVITY } from './codeMatrixInsights.js';
 import registerAppUsageRoutes, {
   APP_USAGE_COUNTERS_COLLECTION,
@@ -182,6 +183,7 @@ dotenv.config();
 setQuizBattleAcademicProfileCleanup(async (db, context) => {
   await cleanupQuizBattleAcademicProfileData(db, context);
   await cleanupNearbyProfileData(db, context);
+  await cleanupLabData(db, context);
 });
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -329,6 +331,7 @@ async function getDb() {
       await Promise.all([
         ensureCodeMatrixIndexes(db),
         ensureCodeMatrixInsightsIndexes(db),
+        ensureLabIndexes(db),
         db.collection(MOMENTUM_EVENTS_COLLECTION).createIndex({ userId: 1, academicProfileId: 1, recordedAt: -1 }),
         db.collection("users").createIndex({ usernameKey: 1 }, { unique: true }),
         db.collection("users").createIndex({ emailKey: 1 }, { unique: true, partialFilterExpression: { emailKey: { $type: "string" } } }),
@@ -1314,6 +1317,7 @@ app.delete("/api/auth/account", requireAuth(async (req, res) => {
     try {
       await cleanupQuizBattleUserData(db, userId);
       await cleanupNearbyProfileData(db, { userId });
+      await cleanupLabData(db, { userId });
 
       await Promise.all([
         db.collection("workspaces").deleteMany({ userId }),
@@ -1998,6 +2002,12 @@ registerLearningMemoryRoutes(app, {
 registerCodeMatrixRoutes(app, { getDb, requireAuth, withProfileWriteFence: withAcademicProfileWriteFence });
 registerCodeMatrixReviewRoutes(app, { getDb, requireAuth, aiQuota, mutationSecurity: requireNotificationMutationSecurity });
 registerCodeMatrixInsightsRoutes(app, { getDb, requireAuth, mutationSecurity: requireNotificationMutationSecurity });
+registerInteractiveLabRoutes(app, {
+  getDb,
+  requireAuth,
+  requireDuelAuth: handler => requireParentGuidedFeature("online lab duels", handler),
+  mutationSecurity: requireNotificationMutationSecurity,
+});
 registerMomentumRoutes(app, { getDb, requireAuth, mutationSecurity: requireNotificationMutationSecurity });
 registerNearbyRoutes(app, { getDb, requireAuth, mutationSecurity: requireNotificationMutationSecurity });
 

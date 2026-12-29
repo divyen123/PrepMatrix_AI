@@ -24,7 +24,7 @@ function LabsDialog({ onClose, academicProfileDataId }) {
       <Suspense fallback={<div className="pl-loading" role="status">Opening interactive labs…
         <button type="button" aria-label="Close labs" onClick={onClose}><X size={18} /></button>
       </div>}>
-        <PlacementLabs onClose={onClose} academicProfileDataId={academicProfileDataId} />
+        <PlacementLabs key={academicProfileDataId} onClose={onClose} academicProfileDataId={academicProfileDataId} />
       </Suspense>
     </dialog>, document.body,
   );

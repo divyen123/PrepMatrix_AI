@@ -43,7 +43,7 @@ function ReadingGuide({ frames, frame, onSeek, sentinel }) {
   </div>;
 }
 
-export default function PlacementLabScene({ labId, frame, frames, capacity, selected, onSelect, onSeek, resetKey, onUnavailable, speed, language }) {
+export default function PlacementLabScene({ labId, frame, frames, capacity, selected, onSelect, onSeek, resetKey, onUnavailable, speed, language, world, onDrop }) {
   const host = useRef(null);
   const scene = useRef(null);
   const handlers = useRef({});
@@ -67,13 +67,13 @@ export default function PlacementLabScene({ labId, frame, frames, capacity, sele
   }, []);
 
   useLayoutEffect(() => {
-    scene.current?.update({ labId, frame, capacity, selected, resetKey, speed, sentinel });
-  }, [labId, frame, capacity, selected, resetKey, speed, sentinel]);
+    scene.current?.update({ labId, frame, capacity, selected, resetKey, speed, sentinel, world, onDrop });
+  }, [labId, frame, capacity, selected, resetKey, speed, sentinel, world, onDrop]);
 
   return (
     <div className="placement-lab-view">
       <div ref={host} className="placement-lab-scene" role="group"
-        aria-label="Interactive 3D model. Select a part to inspect it. Drag to rotate and scroll to zoom."/>
+        aria-label="Interactive 3D model. Select a part, drag the background to rotate or scroll to zoom."/>
       {frames && onSeek && <ReadingGuide frames={frames} frame={frame} onSeek={onSeek} sentinel={sentinel}/>}
     </div>
   );

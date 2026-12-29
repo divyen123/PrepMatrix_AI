@@ -1,14 +1,18 @@
+import { cargo, carriage, conveyor, gantry, rail, suitcase } from "./labWorld.js";
+
 // Dimensions are in model space. Each part has an inspectable id and a
 // separate animation key so an element can change index without teleporting.
 const fills = {
-  block: 0x4263ce,
-  active: 0x079c99,
+  block: 0x476cde,
+  active: 0x00b5a0,
+  dim: 0x344763,
   comparing: 0xda8323,
   sorted: 0x189458,
   platform: 0x273957,
 };
 
 export function stateAt(frame, index) {
+  if (frame.dim?.includes(index)) return "dim";
   if (frame.comparing?.includes(index)) return "comparing";
   if (frame.sorted?.includes(index)) return "sorted";
   return frame.active?.includes(index) ? "active" : "block";
@@ -68,11 +72,16 @@ function stack(draw, frame, capacity) {
   }
   for (let i = 0; i < capacity; i++) {
     const y = (i + .5) * pitch;
-    draw.label(floor, i, [-1.77, y, .86], "index", i < count ? `item:${i}` : `slot:${i}`, .21);
-    if (i >= count) continue;
+    draw.label(floor, i, [draw.world ? -2.79 : -1.77, y, .86], "index", i < count ? `item:${i}` : `slot:${i}`, .21);
+    if (i >= count) {
+      const slot = draw.part("slot:" + i, 0, y);
+      draw.box(slot, [2.6, .68, 1.51], [0, 0, 0], 0x74bdd8, .052, { opacity: .035 });
+      continue;
+    }
     const element = draw.item(i, 0, y);
     const active = frame.active.includes(i);
     draw.block(element, [2.57, .666, 1.56], [0, 0, 0], fills[stateAt(frame, i)]);
+    if (draw.world) cargo(draw, element, active);
     display(draw, element, [0, 0, .78], 1.27, .51, active);
     draw.box(element, [2.28, .042, 1.32], [0, .334, 0], active ? 0x08777e : 0x2c458f, .021);
     for (let j = 0; j < 4; j++) {
@@ -82,7 +91,8 @@ function stack(draw, frame, capacity) {
     draw.label(element, frame.values[i], [0, 0, .82], "value", element.id, .34);
   }
   const top = (Math.max(1, count) - .5) * pitch;
-  pointer(draw, "top", 2.62, top, 1.45, top, .2);
+  pointer(draw, "top", draw.world ? 3.18 : 2.62, top, 1.45, top, .2);
+  if (draw.world) return gantry(draw, floor, pitch * count, height);
   return { center: [.28, height / 2 - .21], span: [6.0, height + 1.24], yaw: .42, pitch: .32 };
 }
 
@@ -113,6 +123,7 @@ function queue(draw, frame, capacity) {
     const element = draw.item(i, x, .79);
     const active = frame.active.includes(i);
     draw.block(element, [1.12, 1.22, 1.31], [0, 0, 0], fills[stateAt(frame, i)]);
+    if (draw.world) suitcase(draw, element);
     draw.box(element, [1.135, .12, 1.325], [0, .368, 0], active ? 0x075759 : 0x1e326c, .05);
     draw.box(element, [1.03, .073, 1.22], [0, -.625, 0], 0x182749, .033);
     display(draw, element, [0, -.1, .655], .91, .67, active);
@@ -122,10 +133,10 @@ function queue(draw, frame, capacity) {
   const near = count <= 2;
   const rear = count ? count - 1 : capacity - 1;
   const offset = count === 1 ? 1.16 : count === 2 ? .46 : 0;
-  const tip = count ? 1.48 : .16;
+  const tip = count ? (draw.world ? 1.69 : 1.48) : .16;
   pointer(draw, "front", center(0) - offset, tip + 1.12, center(0) - offset * .29, tip);
   pointer(draw, "rear", center(rear) + offset, tip + 1.12, center(rear) + offset * .29, tip);
-  return { center: [near ? -.44 : 0, .94], span: [span + (near ? 2.5 : 1.22), 4.85], yaw: .28, pitch: .34 };
+  return { center: [near ? -.44 : 0, 1.04], span: [span + (near ? 2.5 : 1.22), 5.12], yaw: .28, pitch: .34 };
 }
 
 function linked(draw, frame, width, sentinel) {
@@ -142,17 +153,23 @@ function linked(draw, frame, width, sentinel) {
   };
   const floor = platform(draw, span - .35, 1.62);
   if (wrap) draw.box(floor, [span - .47, .17, 1.45], [0, 2.39, 0], fills.platform, .075);
+  if (draw.world) {
+    rail(draw, floor, span - .56, .04);
+    if (wrap) rail(draw, floor, span - .56, 2.49);
+  }
   for (let i = 0; i < count; i++) {
     const [x, y] = where(i);
-    const [nextX, nextY] = where(i + 1);
+    const next = frame.next ? frame.next[i] ?? count : i + 1;
+    const [nextX, nextY] = where(next);
     const direction = i < columns ? 1 : -1;
     const down = y !== nextY;
     const element = draw.item(i, x, y);
     const id = `link:${i}`;
     const link = draw.part(id, x, y, 0, "next:" + frame.ids[i]);
     const active = frame.active.includes(i);
-    const accent = frame.links?.includes(i) ? amber : i < frame.visited ? mint : 0x85d8ff;
+    const accent = frame.dim?.includes(i) ? 0x6b7fa5 : frame.links?.includes(i) ? amber : frame.next || i < frame.visited ? mint : 0x85d8ff;
     draw.block(element, [1.84, 1.17, 1.13], [0, 0, 0], !active && i < frame.visited ? 0x236274 : fills[stateAt(frame, i)]);
+    if (draw.world) carriage(draw, element, active);
     draw.box(element, [1.66, .13, 1.06], [0, -.622, 0], 0x16223b, .052);
     display(draw, element, [-direction * .3, 0, .565], 1.02, .84, active);
     draw.label(element, frame.values[i], [-direction * .3, 0, .61], "value", element.id, .45);
@@ -160,7 +177,13 @@ function linked(draw, frame, width, sentinel) {
     draw.dot(link, [.58 * direction, 0, .606], accent, .136);
     draw.box(link, [.28, .033, .02], [.58 * direction, .294, .612], accent, .01, light);
     draw.box(link, [.28, .033, .02], [.58 * direction, -.294, .612], accent, .01, light);
-    const tip = i === count - 1 ? .75 : .99;
+    if (next !== i + 1) {
+      // Route a bypass above its row. An unconnected outlet has no cable.
+      if (next !== count) draw.cable(link, nextX - x, nextY - y, accent, direction);
+      draw.label(link, "", [.58 * direction, 0, .606], "arrow", id, .65);
+      continue;
+    }
+    const tip = next === count ? .75 : .99;
     const end = down ? [0, nextY - y + .64, .8] : [nextX - x - direction * tip, 0, 0];
     const start = down ? [0, -.58, .8] : [direction * .92, 0, 0];
     draw.arrow(link, start, end, accent);
@@ -187,16 +210,59 @@ function linked(draw, frame, width, sentinel) {
   return { center: [0, wrap ? 2.25 : 1], span: [Math.max(5, span + .48), wrap ? 6.86 : 4.87], yaw: .20, pitch: .27 };
 }
 
+// Jobs sit in independent sockets. Unlike a FIFO queue there is no front job.
+function processor(draw, frame, capacity) {
+  const floor = platform(draw, 9.7, 3.12);
+  draw.box(floor, [9.48, .085, 2.93], [0, .04, 0], 0x105055, .04);
+  for (let i = 0; i < capacity; i++) {
+    const x = (i - (capacity - 1) / 2) * 1.51;
+    draw.box(floor, [1.38, .15, 1.45], [x, .14, .22], 0x111e30, .05);
+    if (draw.world) {
+      for (let j = -2; j <= 2; j++) {
+        draw.box(floor, [.066, .036, 2.67], [x + j * .2, .095, 0], 0x4ca6a0, .016);
+        draw.box(floor, [.102, .077, .29], [x + j * .2, .204, .97], amber, .023);
+        draw.box(floor, [.105, .14, .105], [x + j * .2, .14, -1.17], 0x8fbcdb, .02);
+      }
+      draw.box(floor, [.95, .17, .36], [x, .16, -.85], 0x1e293c, .054);
+      draw.box(floor, [.53, .033, .08], [x, .251, -.85], frame.values[i] ? 0x68c3ff : mint, .015, light);
+    }
+    if (!frame.values[i]) continue;
+    const chip = draw.item(i, x, .79);
+    draw.block(chip, [1.26, 1.05, 1.19], [0, 0, .22], 0x3764ba);
+    display(draw, chip, [0, 0, .82], 1.06, .8, false);
+    draw.label(chip, frame.values[i], [0, 0, .88], "value", chip.id, .47);
+    if (draw.world) {
+      for (let j = -2; j <= 2; j++) draw.box(chip, [.132, .26, 1.05], [j * .232, .61, .22], 0x92b2d4, .037);
+    }
+  }
+  const cpu = draw.part("CPU", 0, 2.68);
+  draw.block(cpu, [2.15, 1.24, 1.67], [0, 0, 0], 0x008f88);
+  if (draw.world) {
+    for (let i = -3; i <= 3; i++) {
+      draw.box(cpu, [2.53, .11, .102], [0, -.33, i * .2], amber, .035);
+    }
+  }
+  draw.label(cpu, frame.output.at(-1) ? frame.output.at(-1) + " ms" : "CPU", [0, 0, .85], "pin", "CPU", .25);
+  return { center: [0, 1.32], span: [10.84, 5.86], yaw: .24, pitch: .41 };
+}
+
 function sorting(draw, frame) {
   const { values } = frame;
   const span = values.length * 1.09;
   const floor = platform(draw, span + .33, 1.56);
+  if (draw.world) conveyor(draw, floor, span + .33);
   const max = Math.max(...values, 1);
   values.forEach((value, i) => {
     const height = Math.max(.08, 3.55 * value / max);
     const x = (i - (values.length - 1) / 2) * 1.09;
     const element = draw.item(i, x, 0);
     draw.block(element, [.885, height, 1.06], [0, height / 2 + .04, 0], fills[stateAt(frame, i)]);
+    if (draw.world) {
+      draw.box(element, [.82, .049, 1], [0, height + .045, 0], 0xa1cafa, .023);
+      for (let tick = .37; tick < height; tick += .4) {
+        draw.box(element, [.17, .026, .022], [-.252, tick, .531], 0xaccdfa, .009, light);
+      }
+    }
     draw.label(element, value, [0, height + .49, 0], "bar", element.id, .34);
     draw.label(floor, i, [x, -.23, .79], "index", element.id, .20);
   });
@@ -207,5 +273,6 @@ export function drawLabModel(draw, labId, frame, capacity, width, sentinel = "No
   if (labId === "stack") return stack(draw, frame, capacity);
   if (labId === "queue") return queue(draw, frame, capacity);
   if (labId === "linked") return linked(draw, frame, width, sentinel);
+  if (labId === "cpu") return processor(draw, frame, capacity);
   return sorting(draw, frame);
 }

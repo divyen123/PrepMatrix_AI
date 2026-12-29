@@ -4,7 +4,30 @@
   display: flex;
   flex-direction: column;
   container-type: inline-size;
-  background: radial-gradient(ellipse at 50% 40%, #1d3355 0%, #101b33 52%, #0a1224 100%);
+  background: radial-gradient(ellipse at 52% 49%, #21385b 0%, #12233f 38%, transparent 76%),
+    radial-gradient(ellipse at 42% 72%, #153a47, #0a1224 72%);
+}
+
+.scene-tether {
+  position: absolute;
+  pointer-events: none;
+  height: 3px;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #62ffe68a, #61ffe8);
+  border-radius: 3px;
+  box-shadow: 0 0 12px #1decca;
+  z-index: 1;
+}
+.scene-tether::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  top: -6px;
+  right: -6px;
+  background: #109788;
+  border: 2px solid #dafffa;
+  border-radius: 50%;
 }
 
 .placement-lab-scene {

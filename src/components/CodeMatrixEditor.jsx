@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { basicSetup, EditorView } from "codemirror";
 import { Annotation, Compartment, EditorState } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { Decoration, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { setDiagnostics } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -36,10 +36,11 @@ const lightTheme = EditorView.theme({
   "&.cm-focused .cm-matchingBracket": { background: "#d4e9e4", outline: "1px solid #8bb9ad" },
 }, { dark: false });
 
-export default function CodeMatrixEditor({ value, language, onChange, onRun, onLimit, diagnostics = [], activeLine = 0, lineRequest = null }) {
+export default function CodeMatrixEditor({ value, language, onChange, onRun, onLimit, diagnostics = [], activeLine = 0, lineRequest = null, forceDark = false, replayLine = 0 }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const languageRef = useRef(new Compartment());
+  const replayRef = useRef(new Compartment());
   const changeRef = useRef(onChange);
   const runRef = useRef(onRun);
   const limitRef = useRef(onLimit);
@@ -47,13 +48,13 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
 
   useEffect(() => {
     const appearance = new Compartment();
-    let dark = document.body.classList.contains("dark");
+    let dark = forceDark || document.body.classList.contains("dark");
     const view = new EditorView({
       parent: hostRef.current,
       state: EditorState.create({
         extensions: [
           basicSetup, appearance.of([dark ? oneDark : lightTheme, editorTheme]),
-          languageRef.current.of([]),
+          languageRef.current.of([]), replayRef.current.of([]),
           EditorState.changeFilter.of((transaction) => {
             if (!transaction.docChanged || transaction.annotation(externalUpdate)) return true;
             if (new TextEncoder().encode(transaction.newDoc.toString()).length <= CODE_MATRIX_MAX_CODE) return true;
@@ -73,14 +74,14 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
     viewRef.current = view;
     // Follow the effective app theme without recreating the editor or its undo history.
     const observer = new MutationObserver(() => {
-      const nextDark = document.body.classList.contains("dark");
+      const nextDark = forceDark || document.body.classList.contains("dark");
       if (nextDark === dark) return;
       dark = nextDark;
       view.dispatch({ effects: appearance.reconfigure([dark ? oneDark : lightTheme, editorTheme]) });
     });
     observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
     return () => { observer.disconnect(); viewRef.current = null; view.destroy(); };
-  }, []);
+  }, [forceDark]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -99,6 +100,15 @@ export default function CodeMatrixEditor({ value, language, onChange, onRun, onL
     });
     view.dispatch(setDiagnostics(view.state, markers));
   }, [diagnostics, value]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !forceDark) return;
+    const line = replayLine > 0 && replayLine <= view.state.doc.lines ? view.state.doc.line(replayLine) : null;
+    const mark = Decoration.line({ class: "lab-command-line" });
+    const effects = [replayRef.current.reconfigure(line ? EditorView.decorations.of(Decoration.set([mark.range(line.from)])) : [])];
+    if (line) effects.push(EditorView.scrollIntoView(line.from, { y: "nearest" }));
+    view.dispatch({ effects });
+  }, [replayLine, forceDark]);
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activeLine || activeLine > view.state.doc.lines) return;

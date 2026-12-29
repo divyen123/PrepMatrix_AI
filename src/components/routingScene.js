@@ -47,6 +47,44 @@ function wire(id) {
   return { group, beam, sleeve, broken };
 }
 
+// A city underneath the mission network. Instances share a single cube
+// geometry and material, including the illuminated windows and street lines.
+function city() {
+  const blocks = [];
+  const add = (position, size, color) => blocks.push({ position, size, color });
+  add([0, -.61, 0], [10.5, .29, 8.28], 0x172842);
+  for (let i = -4; i <= 4; i++) {
+    add([i, -.46, 0], [.029, .025, 8], 0x314c6a);
+    if (i > -4 && i < 4) add([0, -.46, i], [10.24, .025, .029], 0x314c6a);
+  }
+  for (const sign of [-1, 1]) {
+    add([sign * 5.12, -.449, 0], [.032, .022, 8], 0x4c8b9c);
+    add([0, -.449, sign * 4.01], [10.24, .022, .032], 0x4c8b9c);
+    for (const side of [-1, 1]) {
+      for (const [cx, cz, stories] of [[4.54, 2.53, 4], [3.55, 3.47, 2], [4.54, 3.47, 3], [3.55, 2.53, 2], [2.52, 3.47, 1]]) {
+        const x = sign * cx, z = side * cz;
+        const h = stories * .226;
+        add([x, -.44 + h / 2, z], [.65, h, .65], 0x32496b);
+        add([x, -.435 + h, z], [.72, .05, .72], 0x506a86);
+        add([x + .04, -.38 + h, z], [.38, .12, .4], 0x2c4764);
+        for (let i = 0; i < stories; i++) {
+          add([x, -.31 + i * .226, z], [.67, .06, .67], i === 1 ? 0xae884e : 0x4f819f);
+        }
+      }
+    }
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), blocks.length);
+  const transform = new THREE.Object3D();
+  blocks.forEach(({ position, size, color }, i) => {
+    transform.position.fromArray(position);
+    transform.scale.fromArray(size);
+    transform.updateMatrix();
+    mesh.setMatrixAt(i, transform.matrix);
+    mesh.setColorAt(i, new THREE.Color(color));
+  });
+  return mesh;
+}
+
 export function createRoutingScene(host, inspect, unavailable) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   const canvas = renderer.domElement;
@@ -94,7 +132,7 @@ export function createRoutingScene(host, inspect, unavailable) {
   const axisX = new THREE.Vector3(), axisY = new THREE.Vector3();
   const projection = new THREE.Vector3();
   let width = 1, height = 1, animation = 0;
-  let frame, selected, hovered, start;
+  let frame, selected, hovered, start, district;
 
   function render() {
     animation = 0;
@@ -221,6 +259,14 @@ export function createRoutingScene(host, inspect, unavailable) {
   return {
     reset,
     sample,
+    setWorld(visible) {
+      if (!district && visible) {
+        district = city();
+        scene.add(district);
+      }
+      if (district) district.visible = visible;
+      draw();
+    },
     update(nextFrame, nextSelected) {
       frame = nextFrame;
       selected = nextSelected;
@@ -228,6 +274,7 @@ export function createRoutingScene(host, inspect, unavailable) {
     },
     dispose() {
       events.abort();
+      district?.dispose();
       observer.disconnect();
       controls.dispose();
       cancelAnimationFrame(animation);

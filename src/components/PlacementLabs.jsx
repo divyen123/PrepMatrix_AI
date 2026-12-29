@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Box, ChartNoAxesColumn, Check, Code2, Copy, Crosshair, Info,
+  Binary, Box, Cpu, ChartNoAxesColumn, Check, Code2, Copy, Info,
   Layers3, Link2, ListStart, Maximize2, Minimize2, MousePointer2, Network, Play, Shuffle, X,
 } from "lucide-react";
 import { buildTrace, LABS } from "../utils/placementLab.js";
@@ -8,13 +8,32 @@ import { javascriptExample } from "../utils/labExamples.js";
 import CodeMatrixWindow from "./CodeMatrixWindow";
 import { dataIssue, inspectPart, trackPart } from "../utils/placementInspector.js";
 import { stateAt } from "./placementLabModel.js";
+import { SUBJECTS } from "../utils/labMissions.js";
+import { labCalendar } from "../utils/labProgress.js";
+import useLabProgress from "../hooks/useLabProgress.js";
+import LabModes from "./LabModes";
+import LabViewTools from "./LabViewTools";
 import LabTransport from "./LabTransport";
 
+const LabMission = lazy(() => import("./LabMission"));
+const LabOnline = lazy(() => import("./LabOnline"));
 const NetworkLab = lazy(() => import("./NetworkLab"));
 const CodeMatrixPage = lazy(() => import("../pages/CodeMatrixPage"));
 const Scene = lazy(() => import("./PlacementLabScene"));
-const icons = { stack: Layers3, queue: ListStart, linked: Link2, sorting: ChartNoAxesColumn };
+const icons = { stack: Layers3, queue: ListStart, linked: Link2, sorting: ChartNoAxesColumn, networks: Network, search: Binary, cpu: Cpu };
 const descriptions = { stack: "Last in, first out", queue: "First in, first out", linked: "One link per node", sorting: "Ascending order" };
+
+const gestures = {
+  stack: "Drag the top block out to pop",
+  queue: "Drag the front item out to dequeue",
+  linked: "Drag a node onto another to reorder",
+  sorting: "Drag one bar onto another to swap",
+};
+
+function address(frame, id, linked) {
+  const index = Number(id.split(":")[1]);
+  return "0x" + (4096 + (linked ? Number(frame.ids[index]) * 16 : index * 4)).toString(16).toUpperCase();
+}
 
 function prepare(labId, operation, values, input) {
   const data = labId === "sorting" ? input.array.split(",").map(Number) : values;
@@ -165,7 +184,14 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [language, setLanguage] = useState("python");
   const [launch, setLaunch] = useState(null);
   const shell = useRef(null);
-  const [networks, setNetworks] = useState(false);
+  const [mode, setMode] = useState("explore");
+  const [subject, setSubject] = useState("stack");
+  const [calendar, setCalendar] = useState(() => labCalendar());
+  const [rounds, setRounds] = useState({});
+  const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
+  const [roomTopic, setRoomTopic] = useState("");
+  const activeTopic = roomTopic || subject;
+  const [drafts, setDrafts] = useState({});
   const [networkSession, setNetworkSession] = useState({ id: "routed", message: "Hello", step: 0 });
   const [labId, setLabId] = useState("stack");
   const [sessions, setSessions] = useState(() => ({ stack: initialSession("stack") }));
@@ -173,6 +199,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [speed, setSpeed] = useState(1);
   const [resetKey, setResetKey] = useState(0);
   const [flat, setFlat] = useState(false);
+  const [world, setWorld] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const session = sessions[labId];
   const { input, operation, trace, step, selected } = session;
@@ -197,15 +224,30 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   function update(next) {
     setSessions(current => ({ ...current, [labId]: next }));
   }
-  function switchLab(id) {
-    if ((networks ? "networks" : labId) === id) return;
+  function navigate(nextMode, id) {
+    if (mode === nextMode && activeTopic === id) return;
+    if (nextMode !== "online") setRoomTopic("");
+    setCalendar(labCalendar());
     shell.current.scrollTop = 0;
     setPlaying(false);
-    setNetworks(id === "networks");
-    if (id === "networks") return;
+    setMode(nextMode);
+    setSubject(id);
+    if (!LABS[id]) return;
     setSessions(current => current[id] ? current : { ...current, [id]: initialSession(id) });
     setLabId(id);
     setResetKey(key => key + 1);
+  }
+  function advance() {
+    const ids = Object.keys(SUBJECTS);
+    if (mode === "mastery") return navigate("explore", ids[(ids.indexOf(subject) + 1) % ids.length]);
+    navigate({ explore: "play", play: "code", code: "challenge", challenge: "mastery" }[mode], subject);
+  }
+  function record(result) {
+    storeResult(result, calendar);
+  }
+  const roundKey = subject + "." + mode + (mode === "challenge" || mode === "mastery" ? "." + calendar.day : "");
+  function saveRound(update) {
+    setRounds(current => ({ ...current, [roundKey]: update(current[roundKey]) }));
   }
   function change(op, fields) {
     setPlaying(false);
@@ -216,6 +258,25 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   function selectPart(id) {
     setPlaying(false);
     update({ ...session, selected: id });
+  }
+  function movePart(from, to) {
+    const index = Number(from.split(":")[1]);
+    const target = Number(to?.split(":")[1]);
+    const values = frame.values.slice();
+    if (labId === "stack" || labId === "queue") {
+      const add = from.startsWith("slot:");
+      if (!add && (index !== (labId === "stack" ? values.length - 1 : 0) || from === to)) return selectPart(from);
+      const op = lab.operations[add ? 0 : 1];
+      if (dataIssue(labId, op, input)) return change(op, input);
+      const next = prepare(labId, op, values, input);
+      setPlaying(false);
+      return update(atStep(next, next.trace.frames.length - 1));
+    }
+    if (!to?.startsWith("item:") || index === target) return selectPart(from);
+    if (labId === "sorting") [values[index], values[target]] = [values[target], values[index]];
+    else values.splice(target, 0, values.splice(index, 1)[0]);
+    setPlaying(false);
+    update(prepare(labId, operation, values, { ...input, array: values.join(", ") }));
   }
   function seek(next) {
     setPlaying(false);
@@ -246,14 +307,12 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
       <header className="pl-header">
         <h2><Box size={22} /> Interactive labs</h2>
         <nav aria-label="Choose a lab">
-          {Object.entries(LABS).map(([id, info]) => {
+          {Object.entries(SUBJECTS).map(([id, info]) => {
             const Icon = icons[id];
-            return <button type="button" key={id} className="pl-btn" aria-pressed={!networks && labId === id}
-              onClick={() => switchLab(id)}><Icon size={16} />{info.title}</button>;
+            return <button type="button" key={id} className="pl-btn" aria-pressed={activeTopic === id}
+              disabled={!!roomTopic && roomTopic !== id}
+              onClick={() => navigate(mode, id)}><Icon size={16} />{info.title}</button>;
           })}
-          <button type="button" className="pl-btn" aria-pressed={networks} onClick={() => switchLab("networks")}>
-            <Network size={16}/>Networks
-          </button>
         </nav>
         <div>
           <button type="button" className="pl-btn pl-quiet pl-expand" onClick={() => setExpanded(!expanded)}
@@ -265,7 +324,19 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
           </button>
         </div>
       </header>
-      {networks ? (
+      <LabModes {...{ mode, progress, navigate, status, retry }} subject={activeTopic} today={calendar.day}/>
+      {mode === "online" ? (
+        <Suspense fallback={<div className="pl-loading" role="status">Opening the match lobby…</div>}>
+          <LabOnline profile={academicProfileDataId} subject={subject} setRoomTopic={setRoomTopic}
+            board={{ world, setWorld, language }}/>
+        </Suspense>
+      ) : mode !== "explore" || (subject !== "networks" && !LABS[subject]) ? (
+        <Suspense fallback={<div className="pl-loading" role="status">Preparing the lab…</div>}>
+          <LabMission key={roundKey} {...{ mode, subject, calendar, record, advance, progress, drafts, setDrafts, setLanguage }}
+            round={rounds[roundKey]} saveRound={saveRound}
+            board={{ world, setWorld, language }}/>
+        </Suspense>
+      ) : subject === "networks" ? (
         <Suspense fallback={<div className="pl-loading">Preparing the network…</div>}>
           <NetworkLab session={networkSession} setSession={setNetworkSession} speed={speed} setSpeed={setSpeed}/>
         </Suspense>
@@ -276,24 +347,21 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
             <div className="pl-model-bar">
               <div><strong>{lab.title}</strong><span>{descriptions[labId]}</span></div>
               <div>
-                <span>{frame.stats ? quantity(frame.stats.comparisons, "comparison") + " · " + quantity(frame.stats.swaps, "swap")
-                  : frame.values.length + " / " + lab.capacity + (labId === "linked" ? " nodes" : " slots")}</span>
-                {!flat && <button type="button" className="pl-btn pl-quiet" onClick={() => setResetKey(k => k + 1)}
-                  aria-label="Reset camera" title="Reset camera"><Crosshair size={17} /></button>}
+                <LabViewTools {...{ world, setWorld, flat }} reset={() => setResetKey(k => k + 1)}/>
               </div>
             </div>
             <div className="pl-stage">
               {flat ? <Diagram labId={labId} frame={frame} selected={selected} onSelect={selectPart} language={language}/> :
                 <Suspense fallback={<div className="pl-loading">Preparing 3D model…</div>}>
                   <Scene labId={labId} frame={frame} capacity={lab.capacity} onSelect={selectPart}
-                    speed={speed} frames={trace.frames} onSeek={seek} language={language}
+                    speed={speed} frames={trace.frames} world={world} onDrop={playing ? undefined : movePart} onSeek={seek} language={language}
                     selected={selected} resetKey={resetKey} onUnavailable={() => setFlat(true)} />
                 </Suspense>}
             </div>
             <div className="pl-model-foot">
-              <span><i />Active</span>
-              {frame.stats && <><span><i />Comparing</span><span><i />Sorted</span></>}
-              {!flat && <span className="pl-hint"><MousePointer2 size={13} /> Drag to rotate · Scroll to zoom</span>}
+              <span><i />{frame.stats ? quantity(frame.stats.comparisons, "comparison") + " · " + quantity(frame.stats.swaps, "swap")
+                : frame.values.length + " / " + lab.capacity + (labId === "linked" ? " nodes" : " slots")}</span>
+              {!flat && <span className="lab-gesture"><MousePointer2 size={13}/>{playing ? "Drag background to rotate" : gestures[labId]}</span>}
             </div>
           </div>
           <OperationControls labId={labId} session={session} change={change} issue={issue}/>
@@ -312,6 +380,8 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
               {selected && <button type="button" className="pl-btn pl-quiet" onClick={() => selectPart(null)} aria-label="Clear selection"><X size={15}/></button>}
             </h4>
             <p>{explain(inspected.description)}</p>
+            {!world && /^(item|link):/.test(selected) &&
+              <small className="lab-address">Simulated address · {address(frame, selected, labId === "linked")}</small>}
             {selected && <code>{language === "python" ? inspected.code : javascriptInspection(inspected.code)}</code>}
           </section>
         </aside>

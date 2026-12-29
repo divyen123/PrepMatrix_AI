@@ -16,6 +16,8 @@ export const PROFILE_SCOPED_OWNED_COLLECTIONS = Object.freeze([
   "codeMatrixSubmissions",
   "codeMatrixInsightAttempts",
   "codeMatrixInsightActivity",
+  "interactiveLabProgress",
+  "interactiveLabLimits",
   "examAttempts",
   "scheduledReminderDeliveries",
   "questionPapers",

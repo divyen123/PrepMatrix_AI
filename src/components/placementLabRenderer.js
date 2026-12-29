@@ -61,7 +61,7 @@ function resources() {
   } };
 }
 
-function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, previous, animate) {
+function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, world }, previous, animate) {
   const { paint, geometry, rounded } = assets;
   const parts = new Map();
   const labels = [];
@@ -91,6 +91,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
       else cell.start.y += labId === "stack" ? 1.45 : 1;
     }
     if (labId === "sorting" && cell.start.x !== x) cell.arc = Math.sign(x - cell.start.x);
+    if (labId === "queue" && cell.start.x < x - 1) cell.arc = 2;
     return cell;
   }
 
@@ -158,6 +159,17 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
     }
   }
 
+  function cable(owner, x, y, color, direction) {
+    const start = new THREE.Vector3(.58 * direction, .05, .76);
+    const tip = new THREE.Vector3(x, y + .82, 0);
+    const lift = y < 0 ? -1 : Math.max(0, y) + 1.9;
+    const path = new THREE.CubicBezierCurve3(start, new THREE.Vector3(.7 * direction, lift, 1.6),
+      new THREE.Vector3(x, lift, y < 0 ? 1.5 : .4), tip);
+    const shape = geometry(["cable", x, y, direction].join(), () => new THREE.TubeGeometry(path, 32, .04, 8));
+    mesh(owner, shape, paint(color, { lit: false }), [0, 0, 0]);
+    arrow(owner, [x, y + 1.05, 0], [x, y + .7, 0], color);
+  }
+
   function label(owner, text, at, kind, id, size) {
     const button = document.createElement("button");
     const index = id.split(":")[1];
@@ -174,7 +186,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
     labels.push({ button, owner, at: new THREE.Vector3(...at), kind, id, size });
   }
 
-  const view = drawLabModel({ item, box, block, dot, roller, arrow, label, part }, labId, frame, capacity, host.clientWidth, sentinel);
+  const view = drawLabModel({ item, box, block, dot, roller, arrow, cable, label, part, world }, labId, frame, capacity, host.clientWidth, sentinel);
   // A copy travels from the original value to the readout. Project the source
   // every frame so rotating or zooming during the read keeps it attached.
   let copy;
@@ -234,7 +246,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
       button.style.top = y + "px";
       button.style.setProperty("--part-size", font + "px");
       button.style.setProperty("--part-tilt", angle + "rad");
-      button.style.opacity = owner.group.scale.x;
+      button.style.opacity = owner.group.scale.x * (frame.dim?.includes(Number(owner.id.split(":")[1])) ? .46 : 1);
       if (copy && button === source.button) {
         const t = THREE.MathUtils.smoothstep(progress, .07, .96);
         copy.style.left = x + (goal[0] - x) * t + "px";
@@ -251,7 +263,10 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
       if (departing) {
         const { group, start } = departing;
         group.position.copy(start);
-        if (labId === "queue") group.position.x -= 1.6 * eased;
+        if (labId === "cpu") {
+          group.position.lerp(parts.get("CPU").end, eased);
+          group.position.z = 1.36 * Math.sin(Math.PI * eased);
+        } else if (labId === "queue") group.position.x -= 1.6 * eased;
         else group.position.y += 1.6 * eased;
         group.scale.setScalar(1 - eased);
         if (progress >= 1) {
@@ -266,6 +281,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel }, p
         if (arc) {
           const lift = Math.sin(Math.PI * eased);
           group.position.z = arc * lift * 1.05;
+          if (arc === 2) group.position.y += lift * 1.2;
           if (arc < 0) group.position.y += lift * .51;
         }
       });
@@ -390,13 +406,15 @@ export function createLabScene(host, select, unavailable) {
 
   function update(next, resized = false) {
     const fresh = data?.labId !== next.labId;
-    const reset = fresh || data.resetKey !== next.resetKey;
-    if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity || data.sentinel !== next.sentinel) {
+    const reset = fresh || data.resetKey !== next.resetKey || next.world !== data.world;
+    if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity || data.sentinel !== next.sentinel || next.world !== data.world) {
+      const focus = host.contains(document.activeElement) && document.activeElement.dataset.part;
       const animate = !reset && !resized && !reduced.matches &&
         (data.frame.cursor !== next.frame.cursor || next.frame.readIndex != null ||
           data.frame.values.length !== next.frame.values.length || next.frame.values.some((v, i) => data.frame.values[i] !== v));
       model?.dispose();
       model = buildModel(host, scene, assets, next, model, animate);
+      if (focus) model.labels.find(entry => entry.id === focus && entry.button.tabIndex === 0)?.button.focus({ preventScroll: true });
       studio.fit(model.width);
       duration = (next.frame.readIndex != null ? 1220 : next.labId === "sorting" ? 400 : 770) / (next.speed || 1);
       start = animate ? performance.now() : 0;
@@ -436,8 +454,20 @@ export function createLabScene(host, select, unavailable) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   }
 
+  // Capture keeps a drag alive outside the canvas. Raycast at release because
+  // the captured pointer's event.target is the host, even over a DOM label.
+  function destination(event) {
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    return host.contains(hit) ? hit?.dataset.part || pick(event) : null;
+  }
+
+  const tether = document.createElement("span");
+  tether.className = "scene-tether";
+  tether.setAttribute("aria-hidden", "true");
+
   host.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !model) return;
+    tether.remove();
     host.setPointerCapture(event.pointerId);
     touches.set(event.pointerId, event);
     drag = { yaw, pitch, zoom, x: event.clientX, y: event.clientY, id: pick(event), moved: false };
@@ -468,6 +498,20 @@ export function createLabScene(host, select, unavailable) {
       drag.moved = true;
       host.setAttribute("data-dragging", "");
       highlight(null);
+      if (data.onDrop && /^(item|link|slot):/.test(drag.id)) {
+        drag.move = data.onDrop;
+        const bounds = host.getBoundingClientRect();
+        tether.style.left = (drag.x - bounds.left) * width / bounds.width + "px";
+        tether.style.top = (drag.y - bounds.top) * height / bounds.height + "px";
+        host.append(tether);
+      }
+    }
+    if (drag.move) {
+      tether.style.width = Math.hypot(dx, dy) * width / host.getBoundingClientRect().width + "px";
+      tether.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)";
+      const id = destination(event);
+      if (id !== hovered) highlight(id);
+      return;
     }
     // Keep the front faces in sight so labels never reverse.
     const limit = data.labId === "stack" ? 1.0 : .72;
@@ -478,7 +522,9 @@ export function createLabScene(host, select, unavailable) {
 
   function finish(event) {
     touches.delete(event.pointerId);
+    tether.remove();
     host.removeAttribute("data-dragging");
+    if (event.type === "pointerup" && drag?.move) drag.move(drag.id, destination(event));
     if (event.type === "pointerup" && drag?.id && !drag.moved) select(drag.id);
     drag = null;
   }
@@ -507,6 +553,7 @@ export function createLabScene(host, select, unavailable) {
       listeners.abort();
       observer.disconnect();
       cancelAnimationFrame(request);
+      tether.remove();
       model?.dispose();
       studio.dispose();
       assets.dispose();
