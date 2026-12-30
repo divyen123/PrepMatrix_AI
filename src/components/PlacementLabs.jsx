@@ -197,6 +197,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [scenarioId, setScenarioId] = useState("");
   const [methods, setMethods] = useState(defaults);
   const hasMethods = !!algorithms[subject] && !scenarioId && ["explore", "play", "challenge"].includes(mode);
+  const showMethodBoard = hasMethods && (mode !== "explore" || lesson === "walk");
   const algorithm = hasMethods && methods[subject];
   const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
   const [extraSample, setExtraSample] = useState(null);
@@ -243,13 +244,13 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     setPlaying(false);
     setLesson(page);
   }
-  function navigate(nextMode, id, nextScenario = "") {
+  function navigate(nextMode, id, { scenario: nextScenario = "", page = "overview" } = {}) {
     if (mode === nextMode && selectedTopic === id && scenarioId === nextScenario) return;
     setExtraSample(null);
     setScenarioId(nextScenario);
     setReview(null);
     if (!nextScenario) setCalendar(labCalendar());
-    showLesson("overview");
+    showLesson(page);
     setMode(nextMode);
     setSubject(id);
     if (!LABS[id]) return;
@@ -267,7 +268,6 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   }
   function selectMethod(key, topic = subject) {
     setMethods(current => ({ ...current, [topic]: key }));
-    showLesson("overview");
   }
   function openProgressItem(nextMode, id, method = "") {
     if (algorithms[id]) selectMethod(method, id);
@@ -307,7 +307,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     if (!path) return navigate("challenge", subject);
     const { stages } = labScenarios[path];
     const next = stages.find(([topic]) => !rounds[missionKey(topic, path)]?.game?.stars);
-    navigate("challenge", (next || stages.at(-1))[0], path);
+    navigate("challenge", (next || stages.at(-1))[0], { scenario: path });
   }
   function restartScenario() {
     setRounds(current => {
@@ -315,7 +315,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
       for (const [topic] of scenario.stages) delete next[missionKey(topic, scenarioId)];
       return next;
     });
-    navigate("challenge", scenario.stages[0][0], scenarioId);
+    navigate("challenge", scenario.stages[0][0], { scenario: scenarioId });
   }
   function saveRound(update) {
     setRounds(current => ({ ...current, [roundKey]: update(current[roundKey]) }));
@@ -395,20 +395,22 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
         </div>
       </header>
       <LabModes {...{ mode, subject, progress, navigate, status, retry, algorithm, openProgressItem }} today={calendar.day}/>
-      {hasMethods && !algorithm && <div className="lab-classic">
-        <AlgorithmSelect {...{ subject, mode, algorithm, selectMethod }}/>
-      </div>}
-      {mode === "explore" && !algorithm && <nav className="ltg-nav" aria-label="Explore topic">
+      {mode === "explore" && <nav className="ltg-nav" aria-label="Explore topic">
         {[["overview", "Overview"], ["walk", "Walkthrough"], ...(simulator ? [["simulator", "Simulator"]] : [])].map(([page, label]) =>
           <button className="pl-btn pl-quiet" key={page} aria-pressed={lesson === page} onClick={() => showLesson(page)}>{label}</button>)}
       </nav>}
-      {algorithm ? (
+      {showMethodBoard && !algorithm && <div className="lab-classic">
+        <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>
+      </div>}
+      {mode === "explore" && lesson === "overview" ? (
+        <LabTopicGuide key={subject} subject={subject} algorithm={algorithm} onStart={showLesson} simulator={simulator}>
+          {hasMethods && <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>}
+        </LabTopicGuide>
+      ) : showMethodBoard && algorithm ? (
         <Suspense fallback={<div className="pl-loading">Preparing the 3D board…</div>}>
           <LabAlgorithm key={roundKey} {...{ mode, subject, algorithm, selectMethod, progress, calendar, record,
             language, saveRound, navigate }} world={algorithmWorld} setWorld={setAlgorithmWorld} round={rounds[roundKey]}/>
         </Suspense>
-      ) : mode === "explore" && lesson === "overview" ? (
-        <LabTopicGuide key={subject} subject={subject} onStart={showLesson} simulator={simulator}/>
       ) : mode === "visualize" ? (
         <Suspense fallback={<div className="pl-loading" role="status">Opening the 3D visualizer…</div>}>
           <LabVisualizer key={sample + language} sample={sample} setSample={selectExample}

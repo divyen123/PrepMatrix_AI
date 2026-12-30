@@ -1,0 +1,150 @@
+export const sortingGuides = {
+  bubble: {
+    heading: "Compare neighbors",
+    concept: "Bubble sort compares neighboring values and swaps them if the larger one is on the left. Each trip across the row puts the largest remaining value in its final spot.",
+    example: "On a narrow conveyor, only neighboring crates can trade places. A heavy crate can move several places in one pass.",
+    title: "One pass along the belt",
+    steps: [
+      "Compare 34 and 12. The heavier crate is on the left, so swap them.",
+      "Now 34 sits beside 27. Swap them to move 34 one place farther right.",
+      "Compare 34 with 8. One more swap takes 34 to the end.",
+      "The heaviest crate is in place. The next pass only needs to check the first three crates.",
+    ],
+    frames: [
+      { values: [34, 12, 27, 8], active: [0], accent: [1], label: "Compare 34 and 12" },
+      { values: [12, 34, 27, 8], active: [1], accent: [2], label: "Compare 34 and 27" },
+      { values: [12, 27, 34, 8], active: [2], accent: [3], label: "Compare 34 and 8" },
+      { values: [12, 27, 8, 34], active: [3], label: "34 is in place" },
+    ],
+    quiz: ["Which weight reaches its final position after the first pass?", ["8", "34"], 1,
+      "Each swap moves 34 one place to the right. The next pass can skip it."],
+  },
+  selection: {
+    heading: "Pick the smallest value",
+    concept: "Selection sort fills one position at a time. Find the smallest value in the unsorted part, then swap it into the first open position. Repeat until only one value remains.",
+    example: "To shelve books by number, find the lowest number left on the cart and put that book in the next space.",
+    title: "Shelve four books",
+    steps: [
+      "Scan all four books. The lowest number is 11, so swap it with 29 in the first slot.",
+      "Skip 11. Of the three books left, 18 is the smallest. It already occupies the next slot.",
+      "Compare 32 and 29. Swap them so the smaller number goes first.",
+      "Only 32 remains. It must be the largest, so the shelf is complete.",
+    ],
+    frames: [
+      { values: [29, 18, 32, 11], active: [3], accent: [0], label: "Move 11 to the first slot" },
+      { values: [11, 18, 32, 29], active: [1], dim: [0], label: "Keep 18 in place" },
+      { values: [11, 18, 32, 29], active: [3], accent: [2], dim: [0, 1], label: "Swap 29 and 32" },
+      { values: [11, 18, 29, 32], active: [0, 1, 2, 3], label: "Shelf in order" },
+    ],
+    quiz: ["After placing 11, which books do you check next?", ["All four", "18, 32 and 29"], 1,
+      "The first slot already holds the smallest book. Search only the three remaining slots."],
+  },
+  insertion: {
+    heading: "Grow an ordered row",
+    concept: "Insertion sort starts with one value in order. Take the next value, shift larger values one place to the right, then put the new value in the gap.",
+    example: "When a new score arrives, you can slide it into a sorted list of scores while keeping the others in order.",
+    title: "Add scores one at a time",
+    steps: [
+      "Start with 27. The next score is 12, so shift 27 right and put 12 first.",
+      "The ordered row ends at 27. The new score of 33 is larger, so leave it where it is.",
+      "Insert 18 between 12 and 27. Shift 33 right first, then 27, to open the gap.",
+      "All four scores are in order. The score of 12 stayed in place during the last insertion.",
+    ],
+    frames: [
+      { values: [27, 12, 33, 18], active: [0], accent: [1], dim: [2, 3], label: "Insert 12" },
+      { values: [12, 27, 33, 18], active: [0, 1], accent: [2], dim: [3], label: "Insert 33" },
+      { values: [12, 27, 33, 18], active: [0, 1, 2], accent: [3], label: "Insert 18" },
+      { values: [12, 18, 27, 33], active: [0, 1, 2, 3], label: "Four scores in order" },
+    ],
+    quiz: ["Which scores shift right to make room for 18?", ["27 and 33", "12 and 27"], 0,
+      "Only scores above 18 need to move. The score of 12 stays on the left."],
+  },
+  merge: {
+    heading: "Combine ordered groups",
+    concept: "Merge sort starts with groups of one value. To join two sorted groups, compare their front values and take the smaller one. Repeat with larger groups until the whole list is sorted.",
+    example: "Two cameras record photos in time order. Compare the earliest photo left on each camera to build one album in time order.",
+    title: "Merge two photo rolls",
+    steps: [
+      "One camera took photos at 14 and 32 seconds, the other at 9 and 24. Compare 14 with 9 and take 9.",
+      "The second camera now offers 24. The first still offers 14, so take 14 next.",
+      "The front photos are now 32 and 24. Take 24 to finish the second roll.",
+      "Only 32 remains on the first roll. Add it to finish the album.",
+    ],
+    frames: [
+      { values: [14, 32, 9, 24], active: [0], accent: [2], label: "Compare 14 and 9" },
+      { values: [9, 14, 32, 24], active: [1], accent: [3], dim: [0], label: "Compare 14 and 24" },
+      { values: [9, 14, 32, 24], active: [2], accent: [3], dim: [0, 1], label: "Compare 32 and 24" },
+      { values: [9, 14, 24, 32], active: [0, 1, 2, 3], label: "One album in time order" },
+    ],
+    quiz: ["Which two photos compete for the second spot?", ["14 and 24", "32 and 24"], 0,
+      "Taking 9 reveals 24 on the second camera. The first camera still has 14 at the front."],
+  },
+  quick: {
+    heading: "Split around a pivot",
+    concept: "Quick sort chooses a reference value called the pivot. This lab uses the last bar. Move smaller bars to the left, put the pivot just after them, then sort each side separately.",
+    example: "A warehouse can group parcels around one sample weight. Workers can then sort the lighter and heavier groups independently.",
+    title: "Split parcels around 24",
+    steps: [
+      "Use the last parcel, 24, as the pivot. The first parcel, 29, is heavier. Leave it for now.",
+      "The next parcel weighs 16. It is lighter than 24, so swap it with 29 to start the left group.",
+      "The last parcel to check weighs 35. It is heavier, so only 16 belongs to the left of the pivot.",
+      "Swap 24 with 29 to put the pivot in place. The right group still needs sorting.",
+    ],
+    frames: [
+      { values: [29, 16, 35, 24], active: [0], accent: [3], label: "Compare 29 to pivot 24" },
+      { values: [29, 16, 35, 24], active: [1], accent: [3], label: "Compare 16 to pivot 24" },
+      { values: [16, 29, 35, 24], active: [2], accent: [3], label: "Compare 35 to pivot 24" },
+      { values: [16, 24, 35, 29], active: [2, 3], accent: [1], label: "Next group · 35 and 29" },
+    ],
+    quiz: ["Once 24 is in place, which group still needs sorting?", ["16 and 24", "35 and 29"], 1,
+      "The pivot stays fixed. The single parcel on its left is already sorted, and the two on its right are reversed."],
+  },
+};
+
+const archive = [8, 14, 22, 29, 37, 43, 56, 64, 71];
+const tickets = [24, 57, 18, 43, 11, 29];
+
+export const searchGuides = {
+  binary: {
+    heading: "Halve the search range",
+    concept: "Binary search checks the middle of a sorted list. If the value is too small, keep the right half. If it’s too large, keep the left. Halving the range takes O(log n) checks in the worst case.",
+    example: "An archive keeps files in number order. You can rule out many files at once by checking the number in the middle.",
+    title: "Find file 43",
+    target: 43,
+    steps: [
+      "Positions start at index 0. The middle of indices 0 through 8 is index 4, which holds 37.",
+      "Since 37 is below 43, keep indices 5 through 8. Choose the lower of the two middle indices, 6.",
+      "Index 6 holds 56, above 43. Discard index 6 and everything to its right. Only index 5 remains.",
+      "Index 5 holds 43. We found the sixth file after checking just three values.",
+    ],
+    frames: [
+      { values: archive, active: [4], label: "Search indices 0–8" },
+      { values: archive, active: [6], dim: [0, 1, 2, 3, 4], label: "Search indices 5–8" },
+      { values: archive, active: [5], dim: [0, 1, 2, 3, 4, 6, 7, 8], label: "Check index 5" },
+      { values: archive, active: [5], dim: [0, 1, 2, 3, 4, 6, 7, 8], label: "Found 43 at index 5" },
+    ],
+    quiz: ["Which index is the lower midpoint of indices 5 through 8?", ["7", "6"], 1,
+      "The midpoint is (5 + 8) ÷ 2 = 6.5. Round down to index 6."],
+  },
+  linear: {
+    heading: "Check one item at a time",
+    concept: "Linear search works even when the list is unsorted. Check each item from left to right and stop at the first match. If the target is absent, you check all n items, taking O(n) time.",
+    example: "A help desk lists tickets in arrival order. To find a ticket by number, read down the list until you see that number.",
+    title: "Find ticket 43",
+    target: 43,
+    steps: [
+      "The first position is index 0. Ticket 24 does not match 43, so move one place right.",
+      "Ticket 57 is above 43. The list is unsorted, so a smaller number could still appear later.",
+      "Index 2 holds ticket 18. Keep going one place at a time.",
+      "Index 3 holds ticket 43. Stop after four checks. The last two tickets can stay unread.",
+    ],
+    frames: [
+      { values: tickets, active: [0], label: "Check 1 · Index 0" },
+      { values: tickets, active: [1], dim: [0], label: "Check 2 · Index 1" },
+      { values: tickets, active: [2], dim: [0, 1], label: "Check 3 · Index 2" },
+      { values: tickets, active: [3], dim: [0, 1, 2, 4, 5], label: "Found 43 at index 3" },
+    ],
+    quiz: ["Ticket 57 is larger than 43. What should you do next?", ["Check ticket 18", "Mark 43 absent"], 0,
+      "Tickets are unsorted. A larger number gives no clue about the numbers that follow it."],
+  },
+};

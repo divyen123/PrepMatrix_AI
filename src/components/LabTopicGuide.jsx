@@ -1,84 +1,11 @@
 import { useId, useState } from "react";
 import { ArrowRight, BookOpen, Box, Check, ChevronLeft, ChevronRight, Lightbulb, Route } from "lucide-react";
 import { SUBJECTS } from "../utils/labMissions.js";
+import { topicGuides } from "../utils/labTopicGuides.js";
 import "./LabTopicGuide.css";
 
-const topics = {
-  stack: {
-    heading: "Last in, first out",
-    concept: "A stack has one working end, called the top. Push adds an item there, pop removes it and peek reads it. Each operation takes constant time on a stack with space available.",
-    example: "A warehouse crane can lift only the top pallet. To reach a buried order, it needs somewhere to put the pallets above it.",
-    title: "Loading a freight tower",
-    steps: ["Pallet 12 goes in first. It sits at the bottom.", "Push 29. It covers 12 and becomes the new top.",
-      "Push 7. The crane can now reach only pallet 7.", "Pop 7. Pallet 29 is back on top and 12 is still underneath."],
-    quiz: ["After loading 12, 29 and 7, which two pallets must move before you can reach 12?", ["29, then 7", "7, then 29"], 1,
-      "Every new pallet covers the previous top. Lift the two most recent arrivals in reverse order."],
-  },
-  queue: {
-    heading: "First in, first out",
-    concept: "A queue accepts new items at its rear and serves the oldest item at its front. Enqueue adds an item, dequeue removes it, and a rotation sends the front item to the rear.",
-    example: "A baggage belt delivers the oldest bag first. If its flight is delayed, the operator can send it around again while other bags leave.",
-    title: "Baggage transfer",
-    steps: ["Bag 18 arrived first. Bag 43 joined behind it.", "Enqueue 27 at the rear. The front stays at 18.",
-      "Flight 18 is delayed. Dequeue its bag and enqueue it again at the rear.", "Deliver 43. Bag 27 is now first in line."],
-    quiz: ["The belt holds 18, 43 and 27. Which bag is first after one rotation?", ["43", "27"], 0,
-      "Only 18 moves to the rear. The other two keep their relative order."],
-  },
-  linked: {
-    heading: "Follow the next pointer",
-    concept: "Each node holds data and a link to its successor. Start at the head. A linear list ends at null. A circular list points back to the head, so stop when you return to the start.",
-    example: "A metro line can add a stop by changing two pointers. Set the new stop’s exit first to keep the rest of the route connected.",
-    title: "Building a circular metro",
-    steps: ["The line runs from 12 to 24 to 51, then ends at null. Stop 39 is detached.",
-      "Set 39.next to 51. This prepares the new stop’s exit.", "Change 24.next to 39. Now every stop is reachable.",
-      "Set 51.next to 12 to close the ring. Four hops from the head complete one lap."],
-    quiz: ["Which pointer turns the repaired line into a circle?", ["51 → 12", "51 → 24"], 0,
-      "The last node must point to the head. Returning to 24 would leave 12 outside the cycle."],
-  },
-  sorting: {
-    heading: "Reorder by a rule",
-    concept: "Sorting puts values in order. Bubble compares neighbors, selection finds the minimum and insertion grows a sorted prefix. Merge combines runs. Quick sort partitions around a pivot.",
-    example: "A conveyor can exchange neighboring loads only. One pass of bubble sort moves the heaviest crate to the end.",
-    title: "One bubble sort pass",
-    steps: ["Compare 34 and 12. The heavier crate is on the left.", "Swap them, then compare 34 and 27.",
-      "Swap again. The last comparison is between 34 and 8.", "After three swaps, 34 is in its final position. The first three still need sorting."],
-    quiz: ["Which weight reaches its final position after this first pass?", ["8", "34"], 1,
-      "Each adjacent comparison pushes the larger value right. The maximum reaches the final slot."],
-  },
-  networks: {
-    heading: "Find the cheapest path",
-    concept: "Routers are nodes in a graph. The cables between them are edges. A path costs the sum of its live edges. Dijkstra’s algorithm repeatedly selects the unsettled router with the lowest known cost.",
-    example: "A city dispatch center must reach a hospital during an outage. A longer route can be faster when each of its cables costs less.",
-    title: "Dispatch A to hospital D",
-    steps: ["Start at A with cost 0. The dashed A–D link is down.", "From A, B costs 2 and C costs 6. Settle B first.",
-      "Going through B improves C to 2 + 1 = 3. Going straight from B to D would cost 7.", "Use A → B → C → D. The total is 2 + 1 + 2 = 5."],
-    quiz: ["How much does A → B → C → D save compared with A → B → D?", ["2 units", "3 units"], 0,
-      "The two paths cost 5 and 7. Subtract the smaller cost from the larger one."],
-  },
-  search: {
-    heading: "Scan or halve the range",
-    concept: "Linear search checks one item at a time in any list, up to O(n) steps. Binary search needs sorted values. Each miss removes half the remaining range, taking O(log n) steps.",
-    example: "Key 43 is sixth in this archive. Linear search checks six records. Binary search finds it in three probes.",
-    title: "Looking up record 43",
-    steps: ["Start with indices 0 through 8. Their midpoint is 4.", "Index 4 holds 37, below 43. Keep indices 5 through 8.",
-      "Index 6 holds 56, above 43. Only index 5 remains.", "Index 5 holds 43. We found it in three probes."],
-    quiz: ["Which index is the lower midpoint of indices 5 through 8?", ["7", "6"], 1,
-      "Add 5 and 8, divide by two and round 6.5 down to 6."],
-  },
-  cpu: {
-    heading: "Choose the next job",
-    concept: "The CPU picks a ready job. FCFS uses arrival order. SJF chooses the shortest burst. Round robin gives each job a time slice, then sends unfinished jobs to the back.",
-    example: "Three jobs arrive together. Shortest job first reduces average waiting time when burst lengths are known. Later arrivals can join only after their release time.",
-    title: "Shortest job first",
-    steps: ["J1 needs 8 ms, J2 needs 3 ms and J3 needs 5 ms. All arrive at time zero.", "Run J2 first. It starts immediately and finishes at 3 ms.",
-      "Run J3 next. It waited 3 ms and finishes at 8 ms.", "J1 starts at 8 ms. Total waiting time is 0 + 3 + 8 = 11 ms."],
-    quiz: ["How long does J1 wait before it starts?", ["8 ms", "16 ms"], 0,
-      "J1 waits for J2 and J3. Its waiting time ends when its own burst begins."],
-  },
-};
-
 const teal = "#70efd9", blue = "#93baff", amber = "#ffd184", muted = "#819abb";
-function Diagram({ subject, step }) {
+function Diagram({ subject, data, step }) {
   const uid = useId();
   const label = (x, y, text, color = muted, size = 14) =>
     <text x={x} y={y} fill={color} fontSize={size} fontWeight="650" textAnchor="middle" dominantBaseline="central">{text}</text>;
@@ -136,72 +63,105 @@ function Diagram({ subject, step }) {
       {Object.entries(nodes).map(([id,[x,y]],i) => <g key={id}>{box(x,y,55,45,id,i <= step ? teal : blue)}</g>)}
     </>;
   } else if (subject === "cpu") {
+    const { jobs, slices } = data;
+    const [start, duration] = slices.at(-1);
+    const scale = 400 / (start + duration);
+    const current = slices[step - 1]?.[2];
     graphic = <>
-      {[8,3,5].map((burst,i) => <g key={i}>{box(100+i*140,66,115,50,"J"+(i+1)+" · "+burst,[3,1,2][i] <= step ? teal : blue)}</g>)}
-      {label(240, 19, "Burst time in ms")}
-      <rect x="40" y="139" width="400" height="46" rx="8" fill="#0a1426" stroke="#516988"/>
-      {[[0,3,2],[3,5,3],[8,8,1]].slice(0,step).map(([t,d,j],i) => <g key={j}>
-        {box(40+25*(t+d/2),162,25*d-4,44,"J"+j,i===step-1 ? teal : blue)}
+      {label(240, 17, "CPU time needed")}
+      {jobs.map(({ burst, release, priority, deadline }, i) => {
+        const x = 240 + (i - (jobs.length - 1) / 2) * 152;
+        const rank = priority ? "P" + priority : deadline ? "Due " + deadline + " ms" : "";
+        return <g key={i}>
+          {box(x, 55, 138, 43, "J" + (i+1) + " · " + burst + " ms", current === i+1 ? teal : blue)}
+          {label(x, 99, "Arrives " + release + " ms", blue, 16)}
+          {rank && label(x, 120, rank, amber, 16)}
+        </g>;
+      })}
+      <rect x="40" y="144" width="400" height="46" rx="8" fill="#0a1426" stroke="#516988"/>
+      {!step && label(240, 167, "CPU timeline")}
+      {slices.slice(0, step).map(([time, length, id], i) => <g key={time}>
+        {box(40 + scale * (time + length / 2), 167, scale * length - 4, 44, "J" + id, i === step-1 ? teal : blue)}
+        {label(40 + scale * (time + length), 217, time + length + " ms", blue, 16)}
       </g>)}
-      {[0,3,8,16].map(t => <g key={t}>{label(40+t*25,211,t+" ms")}</g>)}
+      {label(40, 217, "0 ms", blue, 16)}
     </>;
   } else {
     const search = subject === "search";
-    const row = search ? [8,14,22,29,37,43,56,64,71] : [[34,12,27,8],[12,34,27,8],[12,27,34,8],[12,27,8,34]][step];
-    graphic = <>{row.map((v,i) => {
-      const x = search ? 40+i*50 : 81+i*106;
-      const height = search ? 43 : v*4;
-      const active = search ? [4,4,6,5][step] === i : step === i;
-      const excluded = search && (step > 0 && i < 5 || step > 1 && i > 5);
-      return <g key={i} opacity={excluded && !active ? .3 : 1}>
-        {box(x, search ? 115 : 186 - height/2, search ? 44 : 78, height, v, active ? teal : !search && i === step+1 ? amber : blue)}
-        {label(x,search ? 164 : 216,i)}
-        {active && arrow("M"+x+" "+(search ? 53 : 146-height)+" v28")}
-      </g>;
-    })}{search && label(240,204,["0 … 8","5 … 8","5 … 5","Found at index 5"][step],teal,16)}</>;
+    const { values, active, accent, dim, label: caption } = data.frames[step];
+    const spacing = 450 / values.length;
+    graphic = <>
+      {search && label(240, 26, "Target · " + data.target, amber, 18)}
+      {values.map((value, i) => {
+        const x = 15 + (i + .5) * spacing;
+        const height = search ? 44 : value * 4;
+        const highlighted = active.includes(i);
+        const color = highlighted ? teal : accent?.includes(i) ? amber : blue;
+        return <g key={i} opacity={dim?.includes(i) ? .4 : 1}>
+          {box(x, search ? 115 : 186 - height/2, Math.min(78, spacing - 6), height, value, color)}
+          {search && label(x, 162, "[" + i + "]", color, 15)}
+          {search && highlighted && arrow("M" + x + " 53 v30")}
+        </g>;
+      })}
+      {label(240, 218, caption, teal, 17)}
+    </>;
   }
-  return <svg className="ltg-figure" viewBox="0 0 480 242" role="img" aria-label={topics[subject].steps[step]}>
+  return <svg className="ltg-figure" viewBox="0 0 480 242" role="img" aria-label={data.steps[step]}>
     <defs><marker id={uid} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill={teal}/></marker></defs>
     <g key={step} className="ltg-frame">{graphic}</g>
   </svg>;
 }
 
-export default function LabTopicGuide({ subject, onStart, simulator }) {
-  const data = topics[subject];
-  const [step, setStep] = useState(0);
+function QuickCheck({ quiz }) {
   const [answer, setAnswer] = useState(null);
-  const [question, choices, correct, why] = data.quiz;
+  const [question, choices, correct, why] = quiz;
+  return <div className="ltg-quiz">
+    <strong><Lightbulb size={16}/>Quick check</strong><p>{question}</p>
+    <div>{choices.map((choice,i) => <button key={choice} className="pl-btn" aria-pressed={answer === i}
+      data-wrong={answer === i && i !== correct} onClick={() => setAnswer(i)}>
+      {answer === i && i === correct && <Check size={15}/>}{choice}</button>)}</div>
+    <small role="status">{answer != null && (answer === correct ? "Correct. " + why : "Try again. Step through the diagram for a clue.")}</small>
+  </div>;
+}
+
+function WorkedExample({ subject, data }) {
+  const [step, setStep] = useState(0);
+  const count = data.steps.length;
+  return <div className="ltg-example">
+    <div><strong>{data.title}</strong><samp>{step + 1} / {count}</samp></div>
+    <Diagram {...{ subject, data, step }}/>
+    <p aria-live="polite">{data.steps[step]}</p>
+    <div className="ltg-player">
+      <button className="pl-btn" aria-label="Previous example step" disabled={!step} onClick={() => setStep(step-1)}><ChevronLeft size={17}/></button>
+      {data.steps.map((_,i) => <button className="pl-btn" key={i} aria-label={"Example step " + (i+1)} aria-pressed={step === i}
+        onClick={() => setStep(i)}>{i+1}</button>)}
+      <button className="pl-btn" aria-label="Next example step" disabled={step === count-1} onClick={() => setStep(step+1)}><ChevronRight size={17}/></button>
+    </div>
+  </div>;
+}
+
+export default function LabTopicGuide({ subject, algorithm, onStart, simulator, children }) {
+  const topic = topicGuides[subject];
+  const data = topic.methods ? topic.methods[algorithm || topic.classic] : topic;
   return <section className="ltg-page" aria-label={SUBJECTS[subject].title + " overview"}>
     <div className="ltg-card">
       <div className="ltg-copy">
         <div className="ltg-kicker"><BookOpen size={16}/>{SUBJECTS[subject].title} · Overview</div>
+        {topic.intro && <p className="ltg-intro">{topic.intro}</p>}
+        {children}
         <h3>{data.heading}</h3>
         <p>{data.concept}</p>
         <h4>Where you’ll use it</h4><p>{data.example}</p>
-        <div className="ltg-quiz">
-          <strong><Lightbulb size={16}/>Quick check</strong><p>{question}</p>
-          <div>{choices.map((choice,i) => <button key={choice} className="pl-btn" aria-pressed={answer === i}
-            data-wrong={answer === i && i !== correct} onClick={() => setAnswer(i)}>
-            {answer === i && i === correct && <Check size={15}/>}{choice}</button>)}</div>
-          <small role="status">{answer != null && (answer === correct ? "Correct. " + why : "Try again. Step through the diagram for a clue.")}</small>
-        </div>
+        <QuickCheck key={algorithm} quiz={data.quiz}/>
       </div>
-      <div className="ltg-example">
-        <div><strong>{data.title}</strong><samp>0{step+1} / 04</samp></div>
-        <Diagram {...{ subject, step }}/>
-        <p aria-live="polite">{data.steps[step]}</p>
-        <div className="ltg-player">
-          <button className="pl-btn" aria-label="Previous example step" disabled={!step} onClick={() => setStep(step-1)}><ChevronLeft size={17}/></button>
-          {data.steps.map((_,i) => <button className="pl-btn" key={i} aria-label={"Example step " + (i+1)} aria-pressed={step === i}
-            onClick={() => setStep(i)}>{i+1}</button>)}
-          <button className="pl-btn" aria-label="Next example step" disabled={step===3} onClick={() => setStep(step+1)}><ChevronRight size={17}/></button>
-        </div>
+      <div className="ltg-practice">
+        <WorkedExample key={algorithm} subject={subject} data={data}/>
+        <footer>
+          {simulator && <button className="pl-btn" onClick={() => onStart("simulator")}><Box size={16}/>Open simulator</button>}
+          <button className="pl-btn pl-run" onClick={() => onStart("walk")}><Route size={16}/>Guided walkthrough<ArrowRight size={15}/></button>
+        </footer>
       </div>
-      <footer>
-        {simulator && <button className="pl-btn" onClick={() => onStart("simulator")}><Box size={16}/>Open simulator</button>}
-        <button className="pl-btn pl-run" onClick={() => onStart("walk")}><Route size={16}/>Guided walkthrough<ArrowRight size={15}/></button>
-      </footer>
     </div>
   </section>;
 }

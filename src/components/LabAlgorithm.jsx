@@ -172,7 +172,7 @@ export default function LabAlgorithm({ subject, algorithm, mode, round, saveRoun
   return <div className="algo-layout">
     <section className="algo-board" ref={board} data-board-expanded={expanded || undefined} aria-label={method.label + " board"}>
       <div className="algo-toolbar">
-        <AlgorithmSelect {...{ subject, mode, algorithm, selectMethod }}/>
+        <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>
         <div className="algo-view">
           <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={world ? () => setCamera(c => c + 1) : null}/>
           <button type="button" ref={button} className="pl-btn pl-quiet" onClick={toggle} aria-pressed={expanded}
@@ -269,7 +269,8 @@ export default function LabAlgorithm({ subject, algorithm, mode, round, saveRoun
             fill={status.stars[tier] >= i ? "currentColor" : "none"}/>)}</b></div>
           <small>One star each for finishing, no mistakes and no hints.</small>
           {strict && <small>{comboLimit} correct moves in a row restore one heart.</small>}</>}
-        <button className="pl-btn pl-run" onClick={() => navigate(strict ? "explore" : guided ? "play" : "challenge",subject)}>
+        <button className="pl-btn pl-run" onClick={() => strict
+          ? navigate("explore", subject, { page: "walk" }) : navigate(guided ? "play" : "challenge", subject)}>
           {strict ? "Watch walkthrough" : guided ? "Try it yourself" : "Start challenge"}<ArrowRight size={15}/></button>
       </section>
     </aside>

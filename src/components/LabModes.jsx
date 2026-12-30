@@ -11,14 +11,14 @@ const modes = {
   visualize: ["Visualizer", Boxes], challenge: ["Challenge", Swords],
 };
 
-export function AlgorithmSelect({ subject, mode, algorithm, selectMethod }) {
+export function AlgorithmSelect({ subject, algorithm, selectMethod }) {
   const name = subject === "cpu" ? "CPU scheduling" : SUBJECTS[subject].title + " algorithm";
   return <label className="lab-method">
     <select aria-label={name} value={algorithm} onChange={e => selectMethod(e.target.value)}>
       <optgroup label={name}>
         {Object.entries(algorithms[subject]).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
       </optgroup>
-      <option value="">{mode === "explore" ? "Overview & walkthrough" : "Classic missions"}</option>
+      <option value="">Classic missions</option>
     </select>
     <ChevronDown size={16}/>
   </label>;
