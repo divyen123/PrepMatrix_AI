@@ -1,25 +1,28 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Crosshair, MousePointer2, RotateCcw, Undo2 } from "lucide-react";
 import { boardFrame, sequence, traversal } from "../utils/labMissions.js";
+import { laneItems } from "../utils/labAssignments.js";
+import { linkId } from "../utils/routingLab.js";
+import LabBoardDiagram from "./LabBoardDiagram";
 import { createRoutingScene } from "./routingScene.js";
-import { stateAt } from "./placementLabModel.js";
+import { recordColumns, stateAt } from "./placementLabModel.js";
 import PlacementLabScene from "./PlacementLabScene";
 import LabViewTools from "./LabViewTools";
 import "./RoutingLab.css";
 
-function Route({ state, onSelect, reset, unavailable, world, focus }) {
+function Route({ state, topology, onSelect, reset, unavailable, world, focus }) {
   const host = useRef(null);
   const scene = useRef(null);
   const handlers = useRef({});
   useLayoutEffect(() => { handlers.current = { onSelect, unavailable }; });
   useLayoutEffect(() => {
     try {
-      scene.current = createRoutingScene(host.current, id => handlers.current.onSelect?.(id), () => handlers.current.unavailable());
+      scene.current = createRoutingScene(host.current, id => handlers.current.onSelect?.(id), () => handlers.current.unavailable(), topology);
     } catch {
       handlers.current.unavailable();
     }
-    return () => scene.current?.dispose();
-  }, []);
+    return () => { scene.current?.dispose(); scene.current = null; };
+  }, [topology]);
   useLayoutEffect(() => scene.current?.reset(), [reset]);
   useLayoutEffect(() => scene.current?.setWorld(world), [world]);
   useLayoutEffect(() => {
@@ -52,7 +55,7 @@ function FlatBoard({ m, frame, onSelect, selected }) {
   return <div className="pl-diagram mission-flat">
     <span>Interactive diagram</span>
     {route ? <>
-      <div>{["A", "B", "C", "D"].map(id => <button key={id} className="pl-btn" onClick={() => onSelect?.(id)}
+      <div>{frame.nodes.map(id => <button key={id} className="pl-btn" onClick={() => onSelect?.(id)}
         aria-pressed={selected ? selected === id : frame.path.includes(id)}>{id}</button>)}</div>
       <div>{Object.entries(frame.links).map(([id, link]) => <span key={id}>{id} · {link.up ? link.cost : "Off"}</span>)}</div>
     </> : <div className={m.model}>
@@ -72,9 +75,10 @@ function Goal({ m, state, complete }) {
   let title = "Delivery order", items = goal, done = i => i < output.length, current = output.length;
   if (id === "linked") {
     const walk = traversal(state);
-    title = "From head";
-    items = [...walk.path, walk.cycle ? "Loop" : "null"];
-    done = () => complete;
+    title = m.size ? "Target route" : "From head";
+    items = m.size ? [...goal, m.circular ? "↺ " + goal[0] : "null"] : [...walk.path, walk.cycle ? "Loop" : "null"];
+    done = i => complete || (m.size && i < goal.length &&
+      (values[state.next[values.indexOf(goal[i])]] ?? null) === (goal[i+1] ?? (m.circular ? goal[0] : null)));
     current = -1;
   }
   if (id === "sorting") {
@@ -84,7 +88,7 @@ function Goal({ m, state, complete }) {
   }
   if (id === "cpu") {
     title = "CPU timeline";
-    items = [...output, ...values.map(() => "–")];
+    items = [...output.map(id => m.jobs ? "J" + id : id), ...values.map(() => "–")];
   }
   if (id === "networks") {
     title = "Packet path";
@@ -94,18 +98,65 @@ function Goal({ m, state, complete }) {
   }
   if (id === "search") {
     title = "Target";
-    done = () => complete;
-    current = 0;
+    if (state.results) {
+      current = state.results.length;
+      items = goal.map((key, i) => i < current ? key + " → " + (state.results[i] == null ? "absent" : "[" + state.results[i] + "]") : key);
+      done = i => i < current;
+    } else {
+      done = () => complete;
+      current = 0;
+    }
   }
   return <div className="mission-goal">
     <div><span>{title}</span><div className="mission-chips">
       {items.map((v, i) => <b data-state={done(i) ? "done" : current === i ? "current" : undefined} key={i}>{v}</b>)}
     </div></div>
-    {id === "stack" && <div><span>Incoming</span><samp>{sequence(state.arrivals) || "Empty"}</samp></div>}
-    {id === "networks" && <div><span>Cost</span><samp>{state.cost} / {m.limit}</samp></div>}
-    {id === "cpu" && <div><span>Elapsed</span><samp>{output.reduce((a, b) => a + b, 0)} ms</samp></div>}
-    {id === "search" && <div><span>Indices</span><samp>{state.low} … {state.high}</samp></div>}
+    {state.arrivals?.length > 0 && <div><span>Incoming</span><samp>{sequence(state.arrivals)}</samp></div>}
+    {id === "networks" && <div>
+      {state.leg < goal.length && <><span>Next stop</span><samp>{sequence(goal.slice(state.leg))}</samp></>}
+      <span>Cost</span><samp>{state.cost} / {m.limit}</samp></div>}
+    {id === "cpu" && <div><span>Clock</span><samp>{state.clock ?? output.reduce((a, b) => a + b, 0)} ms</samp>
+      {m.jobs && <span>t = arrival{m.variant === 2 ? " · d = deadline" : m.variant === 1 ? " · P = priority" : ""}</span>}</div>}
+    {id === "search" && !complete && <div><span>Indices</span><samp>{state.low} … {state.high}</samp>
+      {state.candidate != null && <samp>Saved [{state.candidate}]</samp>}</div>}
   </div>;
+}
+
+function AssignmentControls({ m, state, act, cue }) {
+  const stack = m.id === "stack";
+  function choice(action, text, disabled = false) {
+    const [name, a] = action;
+    const highlight = cue?.command === name && (name === "hop" ? cue.focus === a : a == null || cue.lane === a);
+    return <button key={name + a} className="pl-btn" data-cue={highlight || undefined} disabled={disabled}
+      onClick={() => act(action)}>{text}</button>;
+  }
+  if (state.split != null) return <div className="mission-lane-actions">
+    {[0, 1].map(lane => {
+      const list = laneItems(state, lane);
+      const value = list.at(stack ? -1 : 0);
+      const label = lane ? "B" : "A";
+      return <div key={lane}>
+        {choice([stack ? "ship" : "serve", lane], (stack ? "Ship " : "Serve ") + label + " · " + (value ?? "–"), !list.length)}
+        {stack ? choice(["transfer", lane], lane ? "B → A" : "A → B", !list.length) :
+          m.variant === 1 ? !lane && choice(["divert"], "A → B", !list.length) :
+          choice(["rotateBelt", lane], "Rotate " + label, list.length < 2)}
+      </div>;
+    })}
+  </div>;
+  if (state.results) return state.probe == null ? <span>Choose the lower midpoint</span> : <>
+    {choice(["left"], "← Keep left")}
+    {m.variant === 0 && choice(["match"], "Match")}
+    {choice(["right"], "Keep right →")}
+  </>;
+  if (state.nodes) return <div className="mission-hops">
+    <span>From {state.active}</span>
+    {state.nodes.map(node => {
+      const edge = state.links[linkId(node, state.active)];
+      return edge?.up && !state.path.slice(state.legStart).includes(node) &&
+        choice(["hop", node], node + " · +" + edge.cost);
+    })}
+  </div>;
+  return null;
 }
 
 function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, cue }) {
@@ -117,12 +168,14 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
     queue: [["take", "Deliver", values[0]], ["rotate", "Rotate", values[0] == null ? undefined : "↻"]],
   }[id];
   return <div className="mission-controls">
-    {complete ? <strong><Check size={17}/>Objective reached</strong> : locked ? <span>Move limit reached</span> : buttons ?
+    {complete ? <strong><Check size={17}/>Objective reached</strong> : locked ? <span>Limit reached</span> :
+      state.split != null || state.results || state.layout ? <AssignmentControls {...{ m, state, act, cue }}/> : buttons ?
       buttons.map(([name, label, item], i) => <button key={name} className={"pl-btn" + ((cue ? cue.command === name : i === 0) ? " pl-run" : "")}
         data-cue={cue?.command === name || undefined}
         disabled={item == null} onClick={() => act([name])}>{label} {item}</button>)
       : <span>{value != null ? (id === "linked" ? "Connect " : "Swap ") + value + " with…" :
-        { sorting: "Select two bars", linked: "Select a source car", networks: "Choose the next hop", cpu: "Select a job", search: "Choose the midpoint" }[id]}</span>}
+        { sorting: m.adjacent ? "Select neighboring bars" : "Select two bars", linked: "Select a source node", networks: "Choose the next hop", cpu: "Select a job", search: "Choose the midpoint" }[id]}</span>}
+    {id === "linked" && selected != null && !locked && !complete && <button className="pl-btn" onClick={() => act(["connect",value,null])}>Set null</button>}
     <div className="mission-undo">
       <button className="pl-btn" onClick={undo} disabled={!moves} title="Undo move" aria-label="Undo move"><Undo2 size={16}/>Undo</button>
       <button className="pl-btn pl-quiet" onClick={reset} title="Restart mission" aria-label="Restart mission"><RotateCcw size={16}/></button>
@@ -138,6 +191,7 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
   const frame = useMemo(() => boardFrame(m, state), [m, state]);
   const { values } = frame;
   const canAct = act && !complete && !locked;
+  const diagram = m.size && (flat || !world);
   function pick(part, target) {
     if (!part) return;
     if (!canAct) {
@@ -151,6 +205,19 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
     const i = Number(part.split(":")[1]);
     const j = Number(target?.split(":")[1]);
     const item = /^(item|link):/.test(part);
+    if (state.split != null) {
+      const lane = part.startsWith("lane:") ? i : Number(i >= state.split);
+      const stack = m.id === "stack";
+      if (!part.startsWith("lane:") && (!item || !frame.active.includes(i))) {
+        return select(null, stack ? "Only the top crate can move." : "Only the front tag can move.");
+      }
+      if (target && target !== part) {
+        if (stack) return act(["transfer", lane]);
+        if (m.variant === 1) return lane ? select(null, "Standby passengers must board from B.") : act(["divert"]);
+        return act(["rotateBelt", lane]);
+      }
+      return act([stack ? "ship" : "serve", lane]);
+    }
     switch (m.id) {
       case "networks": {
         const from = state.active;
@@ -163,7 +230,7 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
       case "queue":
         if (i !== 0 && part !== "front") return select(null, "Only the front bag can leave the queue.");
         return act([j === values.length - 1 || target === "rear" ? "rotate" : "take"]);
-      case "cpu": return item && act(["run", values[i]]);
+      case "cpu": return item && act([m.jobs ? "dispatch" : "run", values[i]]);
       case "search": return item && act(["probe", i]);
       default: {
         const linked = m.id === "linked";
@@ -181,23 +248,42 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
     <div className="pl-model">
       <div className="pl-model-bar">
         <div><strong>{m.title}</strong><span>{m.topic}</span></div>
-        <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={() => setCamera(c => c + 1)}/>
+        <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={diagram ? null : () => setCamera(c => c + 1)}/>
       </div>
       <div className="pl-stage">
-        {flat ? <FlatBoard {...{ m, frame, selected: focus }} onSelect={pick}/> :
-          m.id === "networks" ? <Route state={state} focus={cue?.focus} world={world} reset={camera} onSelect={pick} unavailable={() => setFlat(true)}/> :
-          <PlacementLabScene labId={m.model} frame={frame} speed={1.4} language={language} world={world}
-            onUnavailable={() => setFlat(true)} capacity={6} selected={focus} resetKey={camera}
-            onSelect={pick} onDrop={canAct ? pick : undefined}/>}
+        {diagram ? <LabBoardDiagram {...{ m, frame, selected: focus, pick }}/> :
+          flat ? <FlatBoard {...{ m, frame, selected: focus }} onSelect={pick}/> :
+          m.id === "networks" ? <Route state={frame} topology={m.initial} focus={cue?.focus} world={world} reset={camera} onSelect={pick} unavailable={() => setFlat(true)}/> :
+          <div className="mission-world" style={m.size ? worldSize(m) : undefined}>
+            <PlacementLabScene labId={m.model} frame={frame} speed={1.4} language={language} world={world}
+              onUnavailable={() => setFlat(true)} capacity={m.size ?? 6} selected={focus} resetKey={camera}
+              onSelect={pick} onDrop={canAct ? pick : undefined}/>
+          </div>}
       </div>
       <div className="mission-feedback" data-error={!!error} role="status">
         {error ? <Crosshair size={15}/> : complete ? <Check size={16}/> : act ? <MousePointer2 size={14}/> : <ArrowRight size={15}/>}
-        {error || cue?.gesture || (act ? message || (flat && m.flatGesture) || m.gesture
+        {error || cue?.gesture || (act ? message || (!m.size && flat && m.flatGesture) || m.gesture
           : (notice?.state === state && notice.text) || message || "Select a part to inspect its value.")}
         {recovery}
       </div>
     </div>
     <Goal {...{ m, state, complete }}/>
+    {children && canAct && (state.split != null || state.probe != null) && <div className="mission-controls">
+      <AssignmentControls {...{ m, state, act, cue }}/>
+    </div>}
     {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, cue }}/>}
   </section>;
+}
+
+function worldSize(m) {
+  const { id, size } = m;
+  const [width, height] = {
+    stack: [245, (size / 2 + 3) * 19],
+    queue: [30 * (m.variant === 1 ? size : Math.ceil(size/2)) + 74, 164],
+    linked: [Math.max(350, size * 26), Math.max(230, size * 12)],
+    sorting: [size * 29 + 46, 180],
+    cpu: [size > 12 ? 498 : 410, Math.ceil(size / recordColumns(true, size)) * 65 + 72],
+    search: [382, Math.ceil(size / recordColumns(false, size)) * 40 + 40],
+  }[id];
+  return { "--board-width": width + "px", "--board-height": height + "px" };
 }

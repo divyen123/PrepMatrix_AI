@@ -17,6 +17,9 @@ function Inputs({ problem, language, state }) {
     values: state.values,
     ...(state.next ? { successors: state.next.map(i => state.values[i] ?? null) } : {}),
     ...(state.arrivals ? { arrivals: state.arrivals } : {}),
+    ...(state.split != null ? { split: state.split } : {}),
+    ...(state.results ? { probe: state.probe, candidate: state.candidate, results: state.results } : {}),
+    ...(state.clock != null ? { clock: state.clock, wait: state.wait, missed: state.missed } : {}),
     ...(state.low != null ? { low: state.low, high: state.high } : {}),
     ...(state.output.length ? { output: state.output } : {}),
   };
@@ -31,7 +34,7 @@ function Inputs({ problem, language, state }) {
 
 export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, record, advance, progress, review, setReview }) {
   const { language } = board;
-  const key = m.id + "." + language;
+  const key = [m.id, ...(m.size ? [m.variant, m.size, m.seed] : []), language].join(".");
   const source = review ? review.map(action => actionText(action, language)).join("\n") : drafts[key] ?? missionStarter(m, language);
   const [run, setRun] = useState(null);
   const [error, setError] = useState("");
@@ -91,7 +94,8 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
     if (task.current || !source.trim()) return;
     clear();
     setBusy(true);
-    const tests = all ? [m, makeMission(m.id, 137), makeMission(m.id, 791)] : [problem];
+    const extra = offset => makeMission(m.id, m.seed + offset, m.hard, m.size ? { size: m.size, variant: m.variant } : null);
+    const tests = all ? [m, extra(137), extra(791)] : [problem];
     const results = [];
     try {
       for (const input of tests) {
@@ -162,8 +166,9 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
         </div>
         <div className="lab-api">
           <div><Braces size={14}/>{commands.map(name => <code key={name}>{name}</code>)}</div>
+          {problem.initial.split != null && <small>Lane A = 0, B = 1. The first split items form A. The rest form B.</small>}
           {review ? <div className="lab-review"><small id="code-matrix-editor-help">Your Play moves · Run to replay</small>
-            <button className="pl-btn" onClick={() => { clear(); setReview(null); }}>My draft</button></div> :
+            <button className="pl-btn" onClick={() => { clear(); setReview({ mission: m, actions: null }); }}>My draft</button></div> :
           <small id="code-matrix-editor-help">Commands animate the board. Inputs stay unchanged. Ctrl / ⌘ + Enter runs.</small>}
           <Inputs {...{ problem, language, state }}/>
         </div>

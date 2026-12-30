@@ -3,11 +3,13 @@ import { Lightbulb, LoaderCircle, Sparkles, X } from "lucide-react";
 import api from "../utils/apiClient.js";
 import { AI_FEATURES, createAiIdempotencyKey, getAiRequestErrorMessage, useAiQuota } from "../utils/aiQuota.js";
 import { applyMove, suggestedMove } from "../utils/labMissions.js";
+import { guidedTurn } from "../utils/labGuidance.js";
 
 function nextClue(m, state) {
   const move = suggestedMove(m, state);
   const undo = "No valid continuation from here. Undo a move or restart and try a different choice.";
   if (!move || !applyMove(m, state, move).state) return undo;
+  if (m.size) return guidedTurn(m, state)?.gesture ?? undo;
   const [action, a, b] = move;
   return {
     pop: "The top crate matches the next delivery. Pop it now.",
@@ -46,6 +48,8 @@ export default function LabMentor({ m, state, problem, onHint }) {
         "Coach me on this PrepMatrix " + m.title + " lab in 2–3 short plain-text sentences.",
         "Explain my current obstacle and ask one guiding question. Do not reveal the solution.",
         m.task, "Goal " + JSON.stringify(m.goal), "Board " + JSON.stringify(state),
+        m.jobs ? "Jobs " + JSON.stringify(m.jobs) : "",
+        state.split != null ? "Lane A is values before index split. Lane B is the rest. Lane A = 0, B = 1." : "",
         "Available operations " + JSON.stringify(m.commands), m.limit ? "Cost limit " + m.limit : "",
         problem ? "Last board feedback " + problem : "",
       ].join("\n");

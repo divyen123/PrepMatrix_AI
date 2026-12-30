@@ -93,6 +93,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
     }
     if (labId === "sorting" && cell.start.x !== x) cell.arc = Math.sign(x - cell.start.x);
     if (labId === "queue" && cell.start.x < x - 1) cell.arc = 2;
+    if (frame.split != null && labId === "stack" && cell.start.x !== x) cell.arc = 2;
     return cell;
   }
 
@@ -143,7 +144,15 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
     mesh(owner, shape, paint(0x596d93), at);
   }
 
-  function arrow(owner, from, to, color) {
+  function arrow(owner, from, to, color, control) {
+    if (control) {
+      const path = new THREE.QuadraticBezierCurve3(...[from, control, to].map(p => new THREE.Vector3(...p)));
+      const shape = geometry(["bypass", from, control, to].join(), () => new THREE.TubeGeometry(path, 20, .04, 8));
+      const material = paint(color, { lit: false });
+      const body = mesh(owner, shape, material, [0, 0, 0]);
+      highlights.push({ body, material, focus: paint(white, { lit: false }) });
+      from = path.getPoint(.89).toArray();
+    }
     const tail = new THREE.Vector3(...from);
     const direction = new THREE.Vector3(...to).sub(tail);
     const length = direction.length();
@@ -247,7 +256,8 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
       button.style.top = y + "px";
       button.style.setProperty("--part-size", font + "px");
       button.style.setProperty("--part-tilt", angle + "rad");
-      button.style.opacity = owner.group.scale.x * (frame.dim?.includes(Number(owner.id.split(":")[1])) ? .46 : 1);
+      const dim = frame.dim?.includes(Number(owner.id.split(":")[1]));
+      button.style.opacity = owner.group.scale.x * (dim ? (frame.order || frame.jobs ? .79 : .46) : 1);
       if (copy && button === source.button) {
         const t = THREE.MathUtils.smoothstep(progress, .07, .96);
         copy.style.left = x + (goal[0] - x) * t + "px";
@@ -346,7 +356,8 @@ export function addStudio(scene) {
   grid.position.y = -.54;
   scene.add(grid);
   return {
-    fit(width) {
+    fit(width, baseY) {
+      grid.position.y = baseY - .54;
       grid.material.uniforms.halfWidth.value = width / 2;
     },
     dispose() {
@@ -415,11 +426,12 @@ export function createLabScene(host, select, unavailable) {
       const focus = host.contains(document.activeElement) && document.activeElement.dataset.part;
       const animate = !reset && !resized && !reduced.matches &&
         (data.frame.cursor !== next.frame.cursor || next.frame.readIndex != null ||
-          data.frame.values.length !== next.frame.values.length || next.frame.values.some((v, i) => data.frame.values[i] !== v));
+          data.frame.split !== next.frame.split || data.frame.values.length !== next.frame.values.length ||
+          next.frame.values.some((v, i) => data.frame.values[i] !== v));
       model?.dispose();
       model = buildModel(host, scene, assets, next, model, animate);
       if (focus) model.labels.find(entry => entry.id === focus && entry.button.tabIndex === 0)?.button.focus({ preventScroll: true });
-      studio.fit(model.width);
+      studio.fit(model.width, model.parts.get("base").end.y);
       duration = (next.frame.readIndex != null ? 1220 : next.labId === "sorting" ? 400 : 770) / (next.speed || 1);
       start = animate ? performance.now() : 0;
     }

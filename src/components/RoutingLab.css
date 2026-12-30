@@ -97,3 +97,49 @@ body .placement-labs .rt-diagram button.pl-btn { position: absolute; transform: 
   .rt-edge { grid-template-columns: minmax(43px, 1fr) 29px 24px 29px 95px; }
   .rt-toggle svg { display: none; }
 }
+
+.rt-summary { flex-wrap: wrap; min-width: min(100%, 245px); }
+.rt-summary strong { overflow-wrap: anywhere; }
+body .placement-labs select.rt-size {
+  width: auto !important; font-size: .8rem; font-weight: 600; color: #dbebff; padding: 7px;
+  background: #12223a; border: 1px solid #38516b; border-radius: 8px;
+}
+.exp-view:has(.rt-scene[data-mesh]), .mission-route:has(.rt-scene[data-mesh]), .rt-map-scroll {
+  overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; scrollbar-color: #456487 #0c172a;
+}
+.rt-map-scroll { position: absolute; inset: 0; }
+.rt-map, .rt-scene[data-mesh] {
+  position: relative; width: 100%; height: 100%;
+  background: radial-gradient(ellipse, #1a344d77, transparent 75%), radial-gradient(circle, #53759147 1px, transparent 1.1px) center / 20px 20px;
+}
+.rt-map svg { position: absolute; inset: 0; pointer-events: none; }
+body .placement-labs .rt-map button.rt-tag,
+body .placement-labs .rt-scene[data-mesh] button.rt-tag {
+  position: absolute !important; transform: translate(-50%, -50%) !important;
+  border-color: #648ab9 !important; background: #183759 !important; color: #ecf7ff !important;
+  padding: 0 5px !important; font: 700 .78rem var(--pl-code); min-width: 26px !important;
+  height: 22px !important; min-height: 22px !important; border-radius: 7px !important;
+}
+body .placement-labs .rt-map button.rt-tag:not([data-wire]) {
+  width: 36px !important; height: 36px !important; border-radius: 50% !important;
+  box-shadow: 0 0 0 4px #0d1a2c, 0 0 0 5px #2c5175 !important; font-size: .93rem;
+}
+body .placement-labs :is(.rt-map, .rt-scene[data-mesh]) button.rt-tag[data-wire] {
+  min-width: 23px !important; background: #0a1526 !important; color: #d0deef !important;
+  font-size: .71rem; border-radius: 12px !important; border-color: #354e69 !important;
+}
+body .placement-labs :is(.rt-map, .rt-scene[data-mesh]) button.rt-tag[data-live] {
+  border-color: #5de6d3 !important; color: #9cf9e7 !important; background: #0e3a43 !important;
+}
+body .placement-labs :is(.rt-map, .rt-scene[data-mesh]) button.rt-tag[data-off] {
+  color: #ffac9f !important; border-color: #a45763 !important; background: #401f2c !important;
+}
+body .placement-labs :is(.rt-map, .rt-scene[data-mesh]) button.rt-tag[data-stop] {
+  border-color: #cbb6ff !important; color: #e8dbff !important; background: #48326b !important;
+}
+body .placement-labs :is(.rt-map, .rt-scene[data-mesh]) button.rt-tag:is([aria-pressed=true], :hover) {
+  background: #593b19 !important; color: #ffdf96 !important; border-color: #ffca72 !important;
+}
+.rt-details { display: flex; flex-direction: column-reverse; }
+.rt-details .rt-edges { max-height: 340px; overflow-y: auto; scrollbar-width: thin; }
+.rt-details > section:first-child { border-top: 1px solid var(--pl-border); }

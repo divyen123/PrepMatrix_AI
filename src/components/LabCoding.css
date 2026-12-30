@@ -10,6 +10,7 @@ body .placement-labs .lab-program .mission-info p { font-size: .82rem; }
 .lab-editor .cm-editor .cm-line { font: .835rem/1.8 var(--pl-code); }
 .lab-editor .cm-editor .lab-command-line { background: #103636; box-shadow: inset 3px 0 var(--pl-teal); }
 .lab-api { padding: 2px 14px 9px; }
+.lab-api > div { flex-wrap: wrap; }
 .lab-api > div, .lab-code-step, .lab-code-step label, .lab-run-feedback > strong, .lab-run-feedback > div {
   display: flex; align-items: center; gap: 8px; color: var(--pl-teal);
 }

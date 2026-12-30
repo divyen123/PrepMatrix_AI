@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Info, Link2, Link2Off, Minus, Plus, Route } from "lucide-react";
 import ExperimentStage from "./ExperimentStage";
 import { createRoutingScene } from "./routingScene.js";
 import { INITIAL_LINKS, ROUTERS, linkId, routingFrames } from "../utils/routingLab.js";
+import { buildMesh } from "../utils/labMesh.js";
+import LabMeshDiagram from "./LabMeshDiagram";
 import "./RoutingLab.css";
 
 const name = id => id[0] + "–" + id[1];
@@ -13,7 +15,7 @@ function RouteSummary({ frame, selected, edit }) {
   return (
     <div className="rt-summary" data-off={!frame.path.length || undefined}>
       <Route size={17}/>
-      <strong>{frame.path.length ? frame.path.join(" → ") : "No route to D"}</strong>
+      <strong>{frame.path.length ? frame.path.join(" → ") : "No route to " + frame.stop}</strong>
       {edge ?
         <button type="button" className="pl-btn" onClick={() => edit(selected, { up: !edge.up })}>
           {edge.up ? "Disconnect " : "Reconnect "}{name(selected)}
@@ -29,11 +31,11 @@ function RouterInspector({ frame, selected }) {
       ? "costs " + edge.cost + " in either direction. Increase its cost or disconnect it to test another route."
       : "is disconnected. Reconnect it to make this link available again at cost " + edge.cost + "."}</p>;
   }
-  if (ROUTERS.includes(selected)) {
+  if (frame.nodes.includes(selected)) {
     const index = frame.path.indexOf(selected);
-    return <p><b>Router {selected}</b> {selected === "D"
+    return <p><b>Router {selected}</b> {selected === frame.stop
       ? "is the destination. If its cost stays infinite, the packet cannot reach it."
-      : index >= 0 ? "forwards packets for D to router " + frame.path[index + 1] + " on the chosen route."
+      : index >= 0 ? "forwards packets for " + frame.stop + " to router " + frame.path[index + 1] + " on the chosen route."
         : "is outside the chosen path. Changing costs or taking a link offline may bring it into use."}</p>;
   }
   return <p>Each number on a cable is its cost in both directions. Click a cable or router to inspect it.</p>;
@@ -67,7 +69,7 @@ function RouteDetails({ frame, selected, inspect, edit }) {
       <section className="pl-detail rt-costs">
         <h4>Best known costs from A</h4>
         <div>
-          {ROUTERS.map(id => (
+          {frame.nodes.map(id => (
             <button type="button" key={id} className="pl-btn" aria-pressed={selected === id}
               aria-label={"Inspect router " + id} onClick={() => inspect(id)}
               data-final={frame.settled.includes(id) || undefined}>
@@ -87,6 +89,7 @@ const positions = {
 };
 
 function RoutingDiagram({ frame, selected, inspect }) {
+  if (frame.layout) return <LabMeshDiagram {...{ frame, selected, inspect }}/>;
   return (
     <div className="rt-diagram">
       <svg aria-hidden="true">
@@ -114,15 +117,34 @@ function RoutingDiagram({ frame, selected, inspect }) {
 }
 
 export default function RoutingLab({ speed, setSpeed }) {
-  const [links, setLinks] = useState(INITIAL_LINKS);
-  const frames = useMemo(() => routingFrames(links), [links]);
+  const [size, setSize] = useState(12);
+  const topology = useMemo(() => {
+    if (size === 4) return { nodes: ROUTERS, links: INITIAL_LINKS };
+    let seed = size;
+    return buildMesh(size, max => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return Math.floor(seed * max / 4294967296);
+    });
+  }, [size]);
+  const [edited, setEdited] = useState(null);
+  const links = edited ?? topology.links;
+  const createScene = useCallback((...args) => createRoutingScene(...args, topology), [topology]);
+  const { nodes, layout } = topology;
+  const stop = nodes.at(-1);
+  const frames = useMemo(() => routingFrames(links, nodes).map(f => ({ ...f, nodes, layout, stop })), [links, nodes, layout, stop]);
   function edit(id, change) {
-    setLinks(current => ({ ...current, [id]: { ...current[id], ...change } }));
+    setEdited({ ...links, [id]: { ...links[id], ...change } });
   }
   return (
-    <ExperimentStage title="Routing" summary="Lowest cost from A to D"
-      frames={frames} speed={speed} setSpeed={setSpeed} onReset={() => setLinks(INITIAL_LINKS)}
-      controls={props => <RouteSummary {...props} edit={edit}/>} details={props => <RouteDetails {...props} edit={edit}/>}
-      createScene={createRoutingScene} diagram={RoutingDiagram}/>
+    <ExperimentStage key={size} title="Routing" summary={"From A to " + stop + " · " + Object.keys(links).length + " links"}
+      frames={frames} speed={speed} setSpeed={setSpeed} onReset={() => setEdited(null)}
+      controls={props => <>
+        <select className="rt-size" aria-label="Router count" value={size}
+          onChange={e => { setSize(Number(e.target.value)); setEdited(null); }}>
+          {[4, ...Array.from({ length: 19 }, (_, i) => i + 8)].map(n => <option key={n} value={n}>{n} routers</option>)}
+        </select>
+        <RouteSummary {...props} edit={edit}/>
+      </>} details={props => <RouteDetails {...props} edit={edit}/>}
+      createScene={createScene} diagram={RoutingDiagram}/>
   );
 }

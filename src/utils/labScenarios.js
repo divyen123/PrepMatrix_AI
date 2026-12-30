@@ -1,73 +1,100 @@
-// Each stage uses the same advanced board as today's challenge. Its follow-up
-// question is computed from the actual assignment and the player's moves.
+// The variant on each stage picks its mission rules. The final question uses
+// the learner's actual history, including equivalent shortest paths.
 export const labScenarios = {
   airport: {
-    title: "Airport rush",
-    brief: "Clear check-in, load the cargo and reopen the airport rail line.",
+    title: "Airport rush", seed: 11,
+    brief: "Clear the baggage belts, load cargo, then restore the shuttle.",
     stages: [
-      ["queue", "Check in the bags", "Send the bags to their flights before loading starts."],
-      ["stack", "Load the aircraft", "Load the next flight without trapping a crate."],
-      ["sorting", "Balance the cargo", "Reorder the freight by weight inside a narrow hold."],
-      ["linked", "Reconnect the shuttle", "Restore the train that takes passengers to the gate."],
+      ["queue", "Clear the belts", "A delayed transfer flight just landed.", 2],
+      ["stack", "Recover the freight", "The second loading dock is closed.", 1],
+      ["sorting", "Balance the hold", "Load the heaviest freight first.", 1],
+      ["linked", "Reconnect the shuttle", "The shuttle must return to its first stop.", 0],
     ],
   },
   center: {
-    title: "Data center",
-    brief: "Schedule jobs, locate a record and deliver the result around a failed link.",
+    title: "Data center", seed: 23,
+    brief: "Run jobs, locate records and deliver the results through a gateway.",
     stages: [
-      ["cpu", "Drain the job queue", "Reduce waiting time before the next batch arrives."],
-      ["search", "Find the record", "Locate the requested key in a sorted index."],
-      ["networks", "Route the response", "Send the result back while one link is down."],
+      ["cpu", "Drain the job queue", "Reduce waiting time as new work arrives.", 0],
+      ["search", "Find the first event", "Repeated timestamps may hide an earlier record.", 1],
+      ["networks", "Route the response", "Send the reply through the required relay.", 1],
+    ],
+  },
+  port: {
+    title: "Night shift", seed: 37,
+    brief: "Prepare two docks, clear standby and reverse the metro for closing time.",
+    stages: [
+      ["sorting", "Separate the tags", "Both docks share a conveyor.", 2],
+      ["stack", "Dispatch to both docks", "Check the destination of each tag.", 2],
+      ["queue", "Clear standby", "Board the last departure of the night.", 1],
+      ["linked", "Reverse the metro", "Run the return service.", 2],
+    ],
+  },
+  relay: {
+    title: "Relay outage", seed: 53,
+    brief: "Rebuild a line, prioritize jobs and relay the latest readings.",
+    stages: [
+      ["linked", "Remove the loop", "The service line must terminate.", 1],
+      ["cpu", "Process urgent jobs", "Watch for newly released work.", 1],
+      ["search", "Locate the last reading", "Find the latest entry for each key.", 2],
+      ["networks", "Restore both relays", "The packet needs two scans.", 2],
     ],
   },
 };
 
 export function stageQuestion(m, history) {
   const state = history.at(-1).state;
-  const { output, values } = state;
-  const deliveries = output.join(" → ");
+  const { output } = state;
   switch (m.id) {
-    case "queue": return {
-      prompt: "How many rotations did your conveyor make?",
-      data: history.length + " operations · " + output.length + " bags delivered",
-      hint: "Every action was either a delivery or a rotation. Subtract deliveries from all operations.",
-      answer: history.filter(h => h.action[0] === "rotate").length,
-    };
-    case "stack": return {
-      prompt: "What was the peak number of crates on the stack?",
-      data: history.map(h => h.action[0]).join(" → "),
-      hint: "Start with " + m.initial.values.length + " crates. Add one for Push and subtract one for Pop. Track the largest total.",
-      answer: Math.max(m.initial.values.length, ...history.map(h => h.state.values.length)),
-    };
-    case "sorting": return {
-      prompt: "How many smaller weights started to the right of the first crate?",
-      data: "Initial weights · " + m.initial.values.join(", "),
-      hint: "Count every weight below " + m.initial.values[0] + " after index zero. Each had to cross that crate.",
-      answer: m.initial.values.filter(v => v < m.initial.values[0]).length,
-    };
-    case "linked": return {
-      prompt: "How many links must you follow from the head to reach car " + values.at(-2) + "?",
-      data: "Repaired line · " + values.join(" → "),
-      hint: "The head takes zero hops. Count one hop for each arrow up to the requested car.",
-      answer: values.length - 2,
-    };
-    case "cpu": return {
-      prompt: "What was the total waiting time in milliseconds across all jobs?",
-      data: "Burst times (ms) · " + deliveries,
-      hint: "The first job waits zero. Each other job waits for all previous bursts. Add those waiting times.",
-      answer: output.reduce((sum, burst, i) => sum + burst * (output.length - 1 - i), 0),
-    };
+    case "queue":
+    case "stack": {
+      const action = m.id === "stack" ? "transfers" : m.variant === 1 ? "diversions" : "rotations";
+      return {
+        prompt: "How many " + action + " did you make?",
+        data: history.length + " operations · " + output.length + " deliveries",
+        hint: "Each move either delivers one item or repositions one. Subtract deliveries from the total.",
+        answer: history.length - output.length,
+      };
+    }
+    case "sorting": {
+      const initial = m.initial.values;
+      return {
+        prompt: "How many tags started to the right of " + initial[0] + " but belong before it in the final order?",
+        data: "Initial order · " + initial.join(", "),
+        hint: "Count the entries before the first original tag in the target order. Start counting at zero.",
+        answer: m.goal.indexOf(initial[0]),
+      };
+    }
+    case "linked": {
+      const index = Math.floor(m.size * .65);
+      return {
+        prompt: "Starting at the head, how many hops reach " + m.goal[index] + (m.circular ? " on the second lap?" : "?"),
+        data: "Repaired route · " + m.goal.join(" → ") + (m.circular ? " ↺" : " → null"),
+        hint: "The head takes zero hops. Count one per arrow." + (m.circular ? " Add one full lap of " + m.size + " hops." : ""),
+        answer: index + (m.circular ? m.size : 0),
+      };
+    }
+    case "cpu": {
+      const job = m.jobs[output.at(-1)];
+      const start = state.clock - job.burst;
+      return {
+        prompt: "How long did J" + job.id + " wait before starting, in milliseconds?",
+        data: "Arrival " + job.release + " ms · Burst " + job.burst + " ms · Completion " + state.clock + " ms",
+        hint: "Subtract the burst duration from completion time, then subtract arrival time.",
+        answer: start - job.release,
+      };
+    }
     case "search": return {
-      prompt: "How many probes did you save compared with a left-to-right scan?",
-      data: "Sorted keys · " + values.join(", ") + " · Probed " + deliveries,
-      hint: "A scan checks the target’s index plus one keys. Subtract your probes. A negative answer means the scan was faster.",
-      answer: values.indexOf(m.goal[0]) + 1 - output.length,
+      prompt: "How many probes did you save against checking every key once for each request?",
+      data: m.size + " keys · " + m.goal.length + " requests · " + output.length + " probes",
+      hint: "Multiply the array size by the number of requests, then subtract the number of probes.",
+      answer: m.size * m.goal.length - output.length,
     };
     case "networks": return {
-      prompt: "What is the total cost if the reply travels back on the same links?",
+      prompt: "If the return trip uses the same links, what is the round trip cost including 2 extra units per hop in each direction?",
       data: state.path.join(" → ") + " · Outbound cost " + state.cost,
-      hint: "Both directions cost the same. Count the outbound and return trips.",
-      answer: 2 * state.cost,
+      hint: "Count links, add twice that count to the outbound cost, then double the result.",
+      answer: 2 * (state.cost + 2 * (state.path.length - 1)),
     };
   }
 }

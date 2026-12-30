@@ -1,0 +1,61 @@
+.lbd-board {
+  position: absolute; inset: 0; overflow: auto; display: grid; padding: 12px;
+  align-items: safe center; justify-items: safe center; scrollbar-width: thin; overscroll-behavior: contain;
+  background: radial-gradient(ellipse, #203f5d66, transparent 78%), radial-gradient(circle, #597fa848 1px, transparent 1.1px) center / 20px 20px;
+}
+.lbd-rail {
+  position: relative; width: clamp(var(--rail-width), 86%, calc(var(--rail-width) * 1.4));
+  height: clamp(var(--rail-height), 94%, calc(var(--rail-height) * 1.16));
+}
+.lbd-rail svg { position: absolute; inset: 0; pointer-events: none; }
+body .placement-labs .lbd-rail button.pl-btn {
+  position: absolute !important; transform: translate(-50%,-50%) !important; height: 38px !important;
+  min-width: 38px !important; padding: 0 6px !important; border-radius: 50% !important;
+}
+.lbd-rail > small {
+  position: absolute; transform: translate(-50%,-34px); color: var(--pl-teal);
+  font: 700 .64rem var(--pl-code); letter-spacing: .05em;
+}
+.lbd-items { display: grid; width: min(100%, 700px); grid-template-columns: repeat(auto-fit, minmax(47px, 1fr)); gap: 6px; }
+.lbd-cpu .lbd-items { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+body .placement-labs .lbd-items button.pl-btn {
+  height: auto !important; padding: 8px 5px !important; flex-direction: column; gap: 5px;
+  color: #eef5ff !important; background: #152b4a !important; border-color: #455f80 !important;
+}
+body .placement-labs .lbd-board button.pl-btn { font: 650 .88rem var(--pl-code); }
+.lbd-items small { font: 500 .69rem var(--pl-code); color: #aebfd8; }
+.lbd-items strong { font-size: .82rem; color: #9cf4df; }
+.lbd-sorting .lbd-items { width: max-content; display: flex; align-items: end; gap: 4px; }
+.lbd-sorting .lbd-items button i { width: 24px; background: linear-gradient(#86b6ff, #3d5eaa); border-radius: 4px; }
+.lbd-sorting .lbd-items [data-state=sorted] i { background: linear-gradient(#77f3d7, #248f82); }
+.lbd-lanes, .lbd-lanes > div, .lbd-lanes > div > div { display: flex; gap: 8px; }
+.lbd-lanes { flex-direction: column; width: min(100%, 700px); gap: 16px; }
+.lbd-lanes[data-stack=true] { flex-direction: row; justify-content: center; }
+.lbd-lanes > div { padding: 12px; border: 1px solid #405473; border-radius: 12px; background: #0d1b2d; flex-direction: column; }
+.lbd-lanes > div > div { flex-wrap: wrap; }
+.lbd-lanes[data-stack=true] > div > div { flex-direction: column; gap: 4px; justify-content: end; flex: 1; }
+.lbd-lanes strong, .lbd-lanes span { font-size: .78rem; color: #a7d9ff; }
+.lbd-lanes[data-stack=true] > div { min-width: 112px; text-align: center; }
+body .placement-labs .lbd-lanes[data-stack=true] .pl-btn { min-height: 27px !important; height: 27px !important; }
+body .placement-labs .lbd-board button.pl-btn[data-state=dim] { opacity: .62; border-style: dashed !important; }
+body .placement-labs .lbd-rail button.pl-btn[data-state=dim] {
+  background: #3d2f2a !important; border-color: #edb87a !important; opacity: 1; color: #ffdbb1 !important;
+}
+body .placement-labs .lbd-board button.pl-btn:is([data-state=active],[data-state=sorted]) {
+  border-color: #4cbaac !important; color: #a9fdeb !important; background: #123943 !important;
+}
+body .placement-labs .lbd-board button.pl-btn[aria-pressed=true] {
+  background: #503a21 !important; color: #ffdfa3 !important; border-color: #f4cf86 !important; opacity: 1;
+}
+.mission-world { position: absolute; inset: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.mission-world > .placement-lab-view {
+  position: relative; width: 100%; height: 100%;
+  min-width: var(--board-width,0); min-height: var(--board-height,0);
+}
+@media(max-width: 510px) {
+  .lbd-items { gap: 3px; grid-template-columns: repeat(auto-fit, minmax(37px, 1fr)); }
+  .lbd-linked { padding: 5px; }
+  .lbd-rail { width: var(--rail-width); height: var(--rail-height); }
+  .placement-labs .mission-layout .pl-model:has(.lbd-linked) { height: clamp(372px, 49dvh, 455px); }
+  body .placement-labs .lbd-rail button.pl-btn { height: 35px !important; min-height: 35px !important; min-width: 35px !important; }
+}

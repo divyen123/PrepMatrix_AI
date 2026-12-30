@@ -1,4 +1,5 @@
 import { applyMove, solved, suggestedMove, traversal } from "./labMissions.js";
+import { laneItems, searchDecision } from "./labAssignments.js";
 
 // A guided turn and its prediction come from the same transition the learner
 // will actually perform. Never advance the board in response to a prediction.
@@ -9,12 +10,52 @@ export function guidedTurn(m, state, selected = null) {
   const { state: after } = applyMove(m, state, move);
   if (!after) return null;
   const { values, arrivals, output } = state;
-  const target = m.goal[m.id === "search" ? 0 : output.length];
+  const target = m.goal[m.id === "search" ? state.results?.length ?? 0 : output.length];
   const [command, a, b] = move;
   const item = i => "item:" + i;
   const prediction = (question, answer, other) => ({ question, answer: String(answer), other: String(other) });
   const cue = (focus, gesture, why, quiz) => ({ command, focus, gesture, why, ...quiz });
   switch (command) {
+    case "ship":
+    case "serve":
+    case "divert":
+    case "rotateBelt":
+    case "transfer": {
+      const lane = a ?? 0;
+      const crane = m.id === "stack";
+      const position = crane ? -1 : 0;
+      const value = laneItems(state, lane).at(position);
+      const next = laneItems(after, lane).at(position) ?? "Empty";
+      const name = lane ? "B" : "A";
+      const gesture = {
+        transfer: "Transfer " + value + " from " + name + " to " + (lane ? "A." : "B."),
+        ship: "Ship " + value + " from tower " + name + ".",
+        divert: "Divert " + value + " to standby B.",
+        serve: "Serve " + value + " from " + name + ".",
+        rotateBelt: "Rotate belt " + name + ".",
+      }[command];
+      return { ...cue(item(values.indexOf(value)), gesture,
+        value === target ? command === "transfer" ? "The next shipment must leave from the other tower." :
+          "This tag matches the next request and is ready to leave." :
+          "The next request is " + target + ". Moving " + value + " brings it closer to the " + (crane ? "top." : "front."),
+        prediction("What will be at the " + (crane ? "top" : "front") + " of " + name + " next?", next, value)), lane };
+    }
+    case "dispatch": {
+      const job = m.jobs[a];
+      return cue(item(values.indexOf(a)), "Dispatch J" + a + ".",
+        "J" + a + " has arrived and wins under the current rule. It needs " + job.burst + " ms of CPU time.",
+        prediction("When will this burst finish?", state.clock + job.burst + " ms", state.clock + job.burst + 1 + " ms"));
+    }
+    case "left":
+    case "right":
+    case "match": {
+      const found = values[state.probe] === target;
+      return cue(item(state.probe), command === "match" ? "Confirm the match." : "Keep the " + command + " half.",
+        found ? (m.variant ? "Save this candidate and look for another occurrence on the requested side." : "The probed value equals the requested key.") :
+          "Sorted order rules out the other half of the range.",
+        prediction("Does this end the current request?", after.results.length > state.results.length ? "Yes" : "No",
+          after.results.length > state.results.length ? "No" : "Yes"));
+    }
     case "pop":
       return cue(item(values.length - 1), "Pop " + target + " from the top.",
         "The top crate matches the next delivery." + (arrivals.length ? " Pushing now would cover it." : ""),
@@ -39,14 +80,16 @@ export function guidedTurn(m, state, selected = null) {
     }
     case "probe": {
       const value = values[a];
+      const direction = state.results && searchDecision(m, { ...state, probe: a });
+      const answer = direction ? { match: "Found it", left: "Go left", right: "Go right" }[direction] :
+        value === target ? "Found it" : value < target ? "Go right" : "Go left";
       return cue(item(a), "Probe " + value + " at index " + a + ".",
         "The midpoint of indices " + state.low + " to " + state.high + " is " + a + " after rounding down.",
-        prediction("Compare with " + target + ". What happens next?", value === target ? "Found it" : value < target ? "Go right" : "Go left",
-          value === target ? "Keep looking" : value < target ? "Go left" : "Go right"));
+        prediction("Compare with " + target + ". What happens next?", answer, answer === "Go left" ? "Go right" : "Go left"));
     }
     case "hop":
       return cue(a, "Select router " + a + ".",
-        "This link costs " + (after.cost - state.cost) + ". The route can still reach D within the budget of " + m.limit + ".",
+        "This link costs " + (after.cost - state.cost) + ". The route can still reach " + m.destination + " within the budget of " + m.limit + ".",
         prediction("How much budget will remain after this hop?", m.limit - after.cost, m.limit - state.cost));
     case "connect":
     case "swap": {
@@ -64,9 +107,9 @@ export function guidedTurn(m, state, selected = null) {
       const reachable = linked && traversal(after).visited.length;
       return cue(focus < 0 ? "null" : item(focus), gesture,
         linked ? "Fix the pointer from " + a + " first so its chain is ready when you reach it from the head." :
-          m.hard ? "These neighboring bars are out of order. Swapping them removes one inversion." :
+          m.adjacent ? "These neighboring bars are out of order. Swapping them removes one inversion." :
           "Index " + i + " is the first mismatch. Put " + values[j] + " in its final position.",
-        linked ? prediction("How many cars will be reachable from the head?", reachable, reachable === values.length ? reachable - 1 : values.length) :
+        linked ? prediction("How many nodes will be reachable from the head?", reachable, reachable === values.length ? reachable - 1 : values.length) :
           prediction("What will be at index " + i + " after the swap?", after.values[i], values[i]));
     }
   }

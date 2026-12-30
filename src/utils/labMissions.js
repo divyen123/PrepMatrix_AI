@@ -1,3 +1,5 @@
+import { buildAssignment, dispatchJob, freightMove, nextFreightMove, readyJobs, searchDecision, searchMove } from "./labAssignments.js";
+import { routeFrom } from "./labMesh.js";
 import { INITIAL_LINKS, linkId, routingFrames } from "./routingLab.js";
 
 // Operation arities are shared by the board, the editor and the replay validator.
@@ -78,10 +80,12 @@ export function traversal(state) {
     visited.push(i);
     i = state.next[i];
   }
-  return { visited, cycle: i != null, path: visited.map(j => state.values[j]) };
+  return { visited, repeat: i, cycle: i != null, path: visited.map(j => state.values[j]) };
 }
 
-export function makeMission(id, seed = 0, hard = false) {
+// Code exercises keep their small, reproducible inputs. Play, Challenge and
+// guided walkthroughs request a named assignment and a variable board size.
+export function makeMission(id, seed = 0, hard = false, options = null) {
   let n = seed >>> 0;
   function random(max) {
     n = (1664525 * n + 1013904223) >>> 0;
@@ -98,6 +102,13 @@ export function makeMission(id, seed = 0, hard = false) {
   const sample = (count, base = 10) => shuffle(Array.from({ length: 80 }, (_, i) => base + i)).slice(0, count);
   const spec = SUBJECTS[id];
   const mission = { ...spec, id, seed, hard };
+  if (options) {
+    const board = buildAssignment(mission, options, { random, sample, shuffle });
+    Object.assign(mission, board);
+    const ids = board.initial.values.map((v, i) => String(id === "search" ? i : v));
+    mission.initial = { ids, output: [], ...board.initial };
+    return prepareMission(mission);
+  }
   let values, goal, extra = {};
   if (id === "stack") {
     const all = seed || hard ? sample(hard ? 6 : 5) : [12, 29, 7, 35, 42];
@@ -125,6 +136,7 @@ export function makeMission(id, seed = 0, hard = false) {
     goal = values.slice().sort(ascending);
     if (equal(goal, values)) values.reverse();
     if (id === "sorting" && hard) {
+      mission.adjacent = true;
       mission.task = "Sort the cargo from lowest to highest using only adjacent swaps.";
       mission.hint = "Swap adjacent bars that are out of order. Each such swap removes one inversion.";
       mission.lesson = "Each adjacent swap of an inverted pair removes one inversion. The initial inversion count is the minimum swap count.";
@@ -141,12 +153,18 @@ export function makeMission(id, seed = 0, hard = false) {
     const answer = last(routingFrames(links));
     mission.route = answer.path;
     mission.limit = answer.cost;
-    goal = ["D"];
+    mission.source = "A";
+    mission.destination = "D";
+    goal = [mission.destination];
     values = [];
-    extra = { path: ["A"], cost: 0, links, active: "A" };
+    extra = { path: ["A"], cost: 0, links, nodes: ["A", "B", "C", "D"], leg: 0, legStart: 0, active: "A" };
   }
   mission.initial = { values, ids: values.map(String), output: [], ...extra };
   mission.goal = goal;
+  return prepareMission(mission);
+}
+
+function prepareMission(mission) {
   mission.solution = solve(mission);
   mission.budget = mission.solution.length;
   return mission;
@@ -156,29 +174,35 @@ export function solved(m, s) {
   switch (m.id) {
     case "linked": {
       const walk = traversal(s);
-      return !walk.cycle && equal(walk.path, m.goal);
+      return equal(walk.path, m.goal) && (m.circular ? walk.repeat === 0 : !walk.cycle);
     }
     case "sorting": return equal(s.values, m.goal);
-    case "networks": return last(s.path) === "D" && s.cost === m.limit;
-    case "search": return last(s.output) === m.goal[0];
+    case "networks": return s.leg === m.goal.length && s.cost === m.limit;
+    case "cpu": return m.jobs ? !s.values.length : equal(s.output, m.goal);
+    case "search": return s.results ? s.results.length === m.goal.length : last(s.output) === m.goal[0];
     default: return equal(s.output, m.goal);
   }
 }
 
 export function suggestedMove(m, s) {
   const { values, output } = s;
+  if (solved(m, s)) return null;
+  if (s.split != null) return nextFreightMove(m, s);
+  if (m.jobs) return ["dispatch", readyJobs(m, s)[0].id];
+  if (s.probe != null) return [searchDecision(m, s)];
   const target = m.goal[output.length];
   switch (m.id) {
     case "stack": return last(values) === target ? ["pop"] : s.arrivals.includes(target) ? ["push"] : null;
     case "queue": return [values[0] === target ? "take" : "rotate"];
     case "linked": {
       for (let i = values.length - 1; i >= 0; i--) {
-        if ((s.next[i] ?? values.length) !== i + 1) return ["connect", values[i], values[i + 1] ?? null];
+        const next = m.goal[i + 1] ?? (m.circular ? m.goal[0] : null);
+        if ((values[s.next[values.indexOf(m.goal[i])]] ?? null) !== next) return ["connect", m.goal[i], next];
       }
       return null;
     }
     case "sorting": {
-      if (m.hard) {
+      if (m.adjacent) {
         const i = values.findIndex((v, j) => v > values[j + 1]);
         return ["swap", i, i + 1];
       }
@@ -188,13 +212,9 @@ export function suggestedMove(m, s) {
     case "search": return ["probe", Math.floor((s.low + s.high) / 2)];
     case "cpu": return ["run", Math.min(...values)];
     case "networks": {
-      const path = s.path;
-      const options = [["A", "B", "D"], ["A", "C", "D"], ["A", "B", "C", "D"], ["A", "C", "B", "D"]];
-      const route = options.find(route => path.every((v, i) => v === route[i]) && route.slice(1).reduce((sum, v, i) => {
-        const edge = s.links[linkId(route[i], v)];
-        return sum + (edge.up ? edge.cost : Infinity);
-      }, 0) === m.limit);
-      return route && ["hop", route[path.length]];
+      const remaining = routeFrom(s, m.goal);
+      if (remaining && s.cost + remaining.cost === m.limit) return ["hop", remaining.route[1]];
+      return undefined;
     }
   }
 }
@@ -206,6 +226,9 @@ export function applyMove(m, s, action) {
   if (!Array.isArray(action) || typeof action[0] !== "string" || !Object.hasOwn(m.commands, action[0]) ||
       action.length !== m.commands[action[0]].length + 1) return { error: "Check the command name and number of arguments." };
   const [command, a, b] = action;
+  if (s.split != null) return freightMove(m, s, command, a);
+  if (s.results) return searchMove(m, s, command, a);
+  if (m.jobs) return dispatchJob(m, s, a);
   const { values, output } = s;
   const target = m.goal[output.length];
   const state = { ...s, values: values.slice(), output: output.slice() };
@@ -235,27 +258,35 @@ export function applyMove(m, s, action) {
       break;
     case "connect": {
       const i = values.indexOf(a), j = b === null ? null : values.indexOf(b);
-      if (i < 0 || j === -1 || i === j) return { error: "Choose two different carriages or connect the source to null." };
+      if (i < 0 || j === -1 || i === j) return { error: "Choose two different nodes or set the next pointer to null." };
       if (s.next[i] === j) return { error: "That connection already exists." };
       state.next = s.next.slice();
       state.next[i] = j;
       const walk = traversal(state);
-      message = walk.cycle ? "Loop detected. Traversal cannot finish." :
-        walk.visited.length + " of " + values.length + " cars reachable from the head.";
+      message = a + " → " + (b ?? "null") + ". " + walk.visited.length + " of " + values.length + " reachable. " +
+        (walk.cycle ? "Loop returns to " + values[walk.repeat] + "." : "Traversal ends at null.");
       break;
     }
     case "swap":
       if (!index(a) || !index(b) || a === b) return { error: "Choose two different valid bar indices, starting at 0." };
-      if (m.hard && Math.abs(a - b) !== 1) return { error: "Only neighboring bars can swap in this round." };
+      if (m.adjacent && Math.abs(a - b) !== 1) return { error: "Only neighboring bars can swap in this round." };
       [state.values[a], state.values[b]] = [values[b], values[a]];
       message = "Swapped " + values[a] + " and " + values[b] + ".";
       break;
     case "hop": {
       const from = last(s.path);
-      const edge = typeof a === "string" && a.length === 1 && s.links[linkId(from, a)];
-      if (!edge?.up || s.path.includes(a) || from === "D") return { error: "Select an unvisited neighbor on a live cable." };
+      const edge = typeof a === "string" && s.nodes.includes(a) && s.links[linkId(from, a)];
+      if (!edge?.up || s.path.slice(s.legStart).includes(a) || from === m.destination) {
+        return { error: "Select an unvisited neighbor on a live cable." };
+      }
+      if (a === m.destination && s.leg < m.goal.length - 1) return { error: "Scan " + m.goal[s.leg] + " before delivery." };
       Object.assign(state, { cost: s.cost + edge.cost, path: [...s.path, a], from, to: a, active: a });
       message = from + " → " + a + " added " + edge.cost + " to the route cost.";
+      if (a === m.goal[s.leg]) {
+        state.leg++;
+        state.legStart = s.path.length;
+        if (a !== m.destination) message += " Scan complete. Next stop " + m.goal[state.leg] + ".";
+      }
       break;
     }
     case "probe":
@@ -275,7 +306,7 @@ export function applyMove(m, s, action) {
   state.ids = state.values.map(String);
   if (m.id === "stack" && !solved(m, state) && !state.arrivals.includes(m.goal[state.output.length]) &&
     last(state.values) !== m.goal[state.output.length]) message = "The next crate is blocked. Undo the last load.";
-  if (m.id === "networks" && !solved(m, state) && (state.cost >= m.limit || a === "D")) message = "Over budget. Undo a hop and try another route.";
+  if (m.id === "networks" && !solved(m, state) && (state.cost >= m.limit || a === m.destination)) message = "Over budget. Undo a hop and try another route.";
   return { state, message };
 }
 
@@ -286,7 +317,7 @@ function solve(m) {
   while (!solved(m, state)) {
     const action = suggestedMove(m, state);
     const move = applyMove(m, state, action);
-    if (!move.state || actions.length >= 64) throw new Error("Unsolvable mission " + m.id);
+    if (!move.state || actions.length >= (m.size ? m.size * m.size + 4 * m.size : 64)) throw new Error("Unsolvable mission " + m.id);
     actions.push(action);
     state = move.state;
   }
@@ -296,19 +327,39 @@ function solve(m) {
 export function boardFrame(m, state) {
   const { values } = state;
   const frame = { ...state, active: [] };
-  if (m.id === "networks") return state;
+  if (m.id === "networks") return { ...state, stop: m.goal[state.leg] };
+  if (state.split != null) {
+    const indices = m.id === "stack" ? [state.split - 1, values.length - 1] : [0, state.split];
+    frame.active = indices.filter((_, lane) => lane ? state.split < values.length : state.split > 0);
+    return frame;
+  }
+  if (m.jobs) {
+    frame.jobs = m.jobs;
+    frame.variant = m.variant;
+    frame.dim = indices(values).filter(i => m.jobs[values[i]].release > state.clock);
+  }
   if (m.id === "stack" && values.length) frame.active = [values.length - 1];
   if (m.id === "queue" && values.length) frame.active = [0];
   if (m.id === "linked") {
     const { visited } = traversal(state);
+    if (m.size) {
+      frame.order = m.goal;
+      frame.circular = m.circular;
+    }
     frame.dim = indices(values).filter(i => !visited.includes(i));
     frame.active = visited;
   }
   if (m.id === "sorting") frame.sorted = indices(values).filter(i => values[i] === m.goal[i]);
   if (m.id === "search") {
     frame.dim = indices(values).filter(i => i < state.low || i > state.high);
-    if (state.output.length) frame.active = [values.indexOf(last(state.output))];
+    if (state.results) {
+      if (state.probe != null) frame.active = [state.probe];
+      if (state.candidate != null) frame.sorted = [state.candidate];
+    } else if (state.output.length) frame.active = [values.indexOf(last(state.output))];
   }
-  if (solved(m, state)) frame.sorted = indices(values).filter(i => m.id !== "search" || values[i] === m.goal[0]);
+  if (solved(m, state) && state.results) {
+    frame.sorted = state.results.filter(i => i != null);
+    frame.dim = indices(values).filter(i => !frame.sorted.includes(i));
+  } else if (solved(m, state)) frame.sorted = indices(values).filter(i => m.id !== "search" || values[i] === m.goal[0]);
   return frame;
 }

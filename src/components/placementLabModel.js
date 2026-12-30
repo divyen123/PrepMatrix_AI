@@ -246,6 +246,144 @@ function processor(draw, frame, capacity) {
   return { center: [0, 1.32], span: [10.84, 5.86], yaw: .24, pitch: .41 };
 }
 
+// A lane boundary is part of the snapshot. Keep a single 3D scene so a
+// transferred crate or a diverted bag retains its identity while moving.
+function freight(draw, frame, capacity, stack) {
+  const { values, split } = frame;
+  const count = Math.max(split, values.length - split, Math.ceil(capacity / 2));
+  const span = stack ? 10.8 : count * 1.48 + 2.4;
+  const height = stack ? count * .82 + 1.8 : 5.5;
+  const floor = platform(draw, span, 2.25);
+  for (let lane = 0; lane < 2; lane++) {
+    const begin = lane ? split : 0, end = lane ? values.length : split;
+    const label = lane ? "B" : "A";
+    const center = (lane ? 1 : -1) * 2.53;
+    const beltY = lane ? .05 : 2.75;
+    if (stack) {
+      for (const side of [-1, 1]) {
+        const x = center + 1.68 * side;
+        draw.box(floor, [.24, height, .48], [x, height / 2, -.46], 0xb98036, .055);
+        draw.box(floor, [.09, height - .16, .06], [x, height / 2, -.205], 0x3a506c, .02);
+        for (let j = 0; j < count; j++) {
+          draw.box(floor, [.16, .12, .1], [x, j * .82 + .4, -.16], j < end - begin ? mint : 0x486180, .02);
+        }
+      }
+      draw.box(floor, [3.85, .29, .94], [center, height, -.4], 0xf3a539, .07);
+      draw.label(floor, "Tower " + label, [center, height, .12], "pin", "lane:" + lane, .26);
+      const lift = (end - begin) * .82 + .37;
+      draw.box(floor, [2.17, .18, 1.44], [center, lift, 0], 0x6485a7, .045);
+      for (const dx of [-.88,.88]) {
+        draw.box(floor, [.08, height - lift, .1], [center + dx, (lift + height)/2, -.24], 0x89aacb, .025);
+        draw.box(floor, [.18, .16, 1.48], [center + dx, lift - .07, 0], mint, .03, light);
+      }
+    } else {
+      const belt = draw.part("lane:" + lane, 0, beltY);
+      conveyor(draw, belt, span - .62);
+      draw.label(belt, label + " · Front", [-span / 2 + 1.55, 2.04, 0], "pin", belt.id, .22);
+      draw.label(belt, "Rear", [span / 2 - 1.32, 2.04, 0], "pin", "rear:" + lane, .22);
+    }
+    for (let i = begin; i < end; i++) {
+      const index = i - begin;
+      const item = draw.item(i, stack ? center : -span / 2 + 1.75 + index * 1.48,
+        stack ? .43 + index * .82 : beltY + .85);
+      const active = frame.active.includes(i);
+      const color = active ? fills.active : lane ? 0x6954b9 : fills.block;
+      draw.block(item, stack ? [2.57,.68,1.56] : [1.12,1.22,1.31], [0,0,0], color);
+      if (stack) cargo(draw, item, active);
+      else suitcase(draw, item);
+      display(draw, item, [0,0,stack ? .78 : .66], stack ? 1.39 : .91, stack ? .53 : .72, active);
+      draw.label(item, values[i], [0,0,stack ? .83 : .71], "value", item.id, stack ? .37 : .44);
+    }
+  }
+  return { center: [0, height / 2], span: [span + .75, height + 1.62], yaw: .17, pitch: stack ? .13 : .24 };
+}
+
+function stations(draw, frame) {
+  const { values, next, order, circular } = frame;
+  const n = values.length;
+  const radius = Math.max(4.2, n * .49);
+  const radiusX = radius * (n > 16 ? 1.86 : 1.45);
+  const positions = values.map(v => {
+    const rank = order.indexOf(v);
+    const angle = circular ? 2 * Math.PI * rank / n : -.78 * Math.PI + 1.56 * Math.PI * rank / (n - 1);
+    return [radiusX * Math.sin(angle), radius * Math.cos(angle)];
+  });
+  const floor = platform(draw, radiusX * 2 + 2, 1.95);
+  floor.start.y = floor.end.y = -radius - 1.25;
+  const end = draw.part("null", 0, circular ? 0 : -.62 * radius);
+  draw.block(end, [1.9, .9, .85], [0,0,0], 0x384d6b);
+  draw.label(end, "null", [0,0,.46], "value", "null", .35);
+  positions.forEach(([x,y], i) => {
+    const active = frame.active.includes(i);
+    const element = draw.item(i, x, y);
+    draw.block(element, [1.84,1.17,1.13], [0,0,0], fills[stateAt(frame,i)]);
+    carriage(draw, element, active);
+    display(draw, element, [0,0,.565], 1.35, .85, active);
+    draw.label(element, values[i], [0,0,.62], "value", element.id, .47);
+    if (!i) draw.label(element, "Head", [0,1.33,0], "pin", element.id, .26);
+    const link = draw.part("link:" + i, x, y);
+    if (next[i] == null && order.at(-1) !== values[i]) {
+      draw.dot(link, [.85,.42,.59], amber, .15);
+      return;
+    }
+    const [tx, ty] = positions[next[i]] ?? [0, end.end.y];
+    const dx = tx - x, dy = ty - y, length = Math.hypot(dx, dy);
+    const gap = Math.min(1.08, (length - .39) / 2);
+    const a = gap / length;
+    const correct = (values[next[i]] ?? null) === (order[order.indexOf(values[i]) + 1] ?? (circular ? order[0] : null));
+    const bend = correct || next[i] == null ? 0 : .19;
+    const mid = [dx/2 - (x+tx)*bend, dy/2 - (y+ty)*bend, -.08];
+    draw.arrow(link, [dx*a,dy*a,-.08], [dx*(1-a),dy*(1-a),-.08],
+      correct ? (active ? mint : 0x648ec2) : amber, bend ? mid : null);
+    draw.label(link, "", [(dx/2+mid[0])/2,(dy/2+mid[1])/2,-.08], "arrow", link.id, .55);
+  });
+  return { center: [0,.32], span: [radiusX*2+3.45,radius*2+4.2], yaw: .1, pitch: .14 };
+}
+
+export function recordColumns(cpu, capacity) {
+  if (cpu) return capacity > 12 ? 5 : 4;
+  const columns = Math.min(9, Math.ceil(Math.sqrt(capacity * 1.4)));
+  return Math.ceil(capacity / Math.ceil(capacity / columns));
+}
+
+function records(draw, frame, capacity) {
+  const cpu = !!frame.jobs;
+  const columns = recordColumns(cpu, capacity);
+  const rows = Math.ceil(capacity / columns);
+  const gap = cpu ? 3.12 : 1.65;
+  const pitch = cpu ? 2.23 : 1.68;
+  const span = columns * gap, height = rows * pitch;
+  const base = platform(draw, span + .54, 1.72);
+  draw.box(base, [span+.34,height,.18], [0,height/2,-.65], cpu ? 0x104450 : 0x142742, .08);
+  if (cpu) {
+    const socket = draw.part("CPU", 0, height+.9);
+    draw.block(socket, [3.5,.86,1.05], [0,0,0], 0x007f7c);
+    draw.label(socket, "CPU · " + frame.clock + " ms", [0,0,.56], "pin", socket.id,.26);
+  }
+  frame.values.forEach((value,i) => {
+    const slot = cpu ? value - 1 : i;
+    const x = (slot % columns - (columns - 1) / 2) * gap;
+    const y = height - (Math.floor(slot / columns) + .5) * pitch;
+    const item = draw.item(i, x, y);
+    const job = frame.jobs?.[value];
+    const active = cpu ? job.release <= frame.clock : i === frame.probe;
+    draw.block(item, [gap - .25,pitch - .37,.99], [0,0,0], active ? fills.active : fills[stateAt(frame,i)]);
+    if (cpu) {
+      for (const dx of [-.94,-.5,0,.5,.94]) {
+        draw.box(item,[.13,.17,.55],[dx,.97,0],0xecac50,.028);
+        draw.box(item,[.13,.17,.55],[dx,-.97,0],0xecac50,.028);
+      }
+      draw.label(item, "J" + value + " · " + job.burst + " ms", [0,.37,.52], "value", item.id,.31);
+      draw.label(item, "t" + job.release + (frame.variant === 1 ? " · P" + job.priority : frame.variant === 2 ? " · d" + job.deadline : ""),
+        [0,-.34,.52], "index", item.id,.25);
+    } else {
+      draw.label(item, value, [0,.2,.52], "value", item.id,.38);
+      draw.label(item, "[" + i + "]", [0,-.32,.52], "index", item.id,.23);
+    }
+  });
+  return { center: [0, height/2 + (cpu ? .5 : 0)], span: [span+1.4, height+(cpu ? 2.6 : 1.4)], yaw: .08, pitch: .12 };
+}
+
 function sorting(draw, frame) {
   const { values } = frame;
   const span = values.length * 1.09;
@@ -270,6 +408,9 @@ function sorting(draw, frame) {
 }
 
 export function drawLabModel(draw, labId, frame, capacity, width, sentinel = "None") {
+  if (frame.split != null) return freight(draw, frame, capacity, labId === "stack");
+  if (frame.order) return stations(draw, frame);
+  if (frame.jobs || frame.results) return records(draw, frame, capacity);
   if (labId === "stack") return stack(draw, frame, capacity);
   if (labId === "queue") return queue(draw, frame, capacity);
   if (labId === "linked") return linked(draw, frame, width, sentinel);

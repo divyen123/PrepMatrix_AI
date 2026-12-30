@@ -1,4 +1,5 @@
 import { parse } from "acorn";
+import { ASSIGNMENT_REPLAY_LIMIT } from "./labAssignments.js";
 import { applyMove, solved } from "./labMissions.js";
 
 const marker = "@@LAB_MOVE@@";
@@ -19,11 +20,18 @@ export function missionInputs(m) {
   const { values, arrivals, next, links } = m.initial;
   if (links) {
     const costs = Object.fromEntries(Object.entries(links).filter(([, edge]) => edge.up).map(([id, edge]) => [id, edge.cost]));
-    return { costs, start: "A", destination: "D" };
+    return { costs, start: m.source, destination: m.destination, ...(m.size ? { stops: m.goal } : {}) };
   }
   const inputs = { values };
   if (next) inputs.successors = next.map(i => values[i] ?? null);
   if (arrivals) inputs.arrivals = arrivals;
+  if (m.size) {
+    if (m.jobs) return { values, jobs: Object.values(m.jobs) };
+    if (m.id === "search") return { values, targets: m.goal, boundary: ["exact", "first", "last"][m.variant] };
+    if (next) inputs.tailNext = m.circular ? m.goal[0] : null;
+    if (m.initial.split != null) inputs.split = m.initial.split;
+    return { ...inputs, goal: m.goal };
+  }
   if (m.id === "search") inputs.target = m.goal[0];
   else if (m.id === "stack" || m.id === "queue") inputs.goal = m.goal;
   return inputs;
@@ -80,6 +88,7 @@ export function missionProgram(m, language, source) {
 // operations. A correct prefix followed by an error never passes a challenge.
 export function readMissionRun(m, result, lines, language) {
   const frames = [{ state: m.initial, message: "Initial state", line: 0 }];
+  const maxMoves = m.size ? ASSIGNMENT_REPLAY_LIMIT : MAX_MOVES;
   const output = [];
   let error = "";
   for (const line of result.stdout.split(/\r?\n/)) {
@@ -87,8 +96,8 @@ export function readMissionRun(m, result, lines, language) {
       if (line) output.push(line);
       continue;
     }
-    if (frames.length > MAX_MOVES) {
-      error = "The board can replay up to 64 commands. Check your loop.";
+    if (frames.length > maxMoves) {
+      error = "The board can replay up to " + maxMoves + " commands. Check your loop.";
       break;
     }
     let data;

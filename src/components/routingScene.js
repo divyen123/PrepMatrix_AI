@@ -5,14 +5,14 @@ import { createNetworkDevice } from "./networkDevices.js";
 import { createLabStudio, labSurface } from "./labStudio.js";
 import { INITIAL_LINKS, ROUTERS, linkId } from "../utils/routingLab.js";
 
-const points = {
+const classic = {
   A: new THREE.Vector3(-4.2, 0, 0), B: new THREE.Vector3(0, 0, -3),
   C: new THREE.Vector3(0, 0, 3), D: new THREE.Vector3(4.2, 0, 0),
 };
 const mint = 0x45e4ce, sky = 0x70afff, gold = 0xffbc51, red = 0xf47f7a;
 const solid = color => new THREE.MeshBasicMaterial({ color });
 
-function device(id) {
+function device(id, points) {
   const group = new THREE.Group();
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(.89, .81, .17, 48),
     labSurface({ color: 0x263c5d, metalness: .22, roughness: .52 }));
@@ -29,7 +29,7 @@ function device(id) {
   return { group, rim, ring };
 }
 
-function wire(id) {
+function wire(id, points) {
   const [a, b] = [...id].map(key => points[key]);
   const group = new THREE.Group();
   const axis = b.clone().sub(a);
@@ -86,11 +86,22 @@ function city() {
   return mesh;
 }
 
-export function createRoutingScene(host, inspect, unavailable) {
+export function createRoutingScene(host, inspect, unavailable, topology) {
+  const layout = topology?.layout;
+  const routers = layout ? topology.nodes : ROUTERS;
+  const columns = layout ? layout[routers.at(-1)][0] : 0;
+  const rows = layout ? Math.max(...Object.values(layout).map(([, y]) => Math.abs(y))) * 2 : 0;
+  const points = layout ? Object.fromEntries(Object.entries(layout).map(([id, [x, y]]) =>
+    [id, new THREE.Vector3((x - columns / 2) * 3.6, 0, y * 4.25)])) : classic;
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   const canvas = renderer.domElement;
   const root = document.createElement("div");
   root.className = "rt-scene";
+  if (layout) {
+    root.dataset.mesh = "";
+    root.style.minWidth = (columns * 91 + 58) + "px";
+    root.style.minHeight = (rows * 86 + 68) + "px";
+  }
   root.append(canvas);
   host.append(root);
   const scene = new THREE.Scene();
@@ -111,9 +122,10 @@ export function createRoutingScene(host, inspect, unavailable) {
 
   const events = new AbortController();
   const { signal } = events;
-  const layers = [...ROUTERS, ...Object.keys(INITIAL_LINKS)].map(id => {
+  const layers = [...routers, ...Object.keys(topology?.links ?? INITIAL_LINKS)].map(id => {
     const router = id.length === 1;
-    const model = router ? device(id) : wire(id);
+    const model = router ? device(id, points) : wire(id, points);
+    if (layout && router) model.group.scale.setScalar(.82);
     model.group.userData.id = id;
     scene.add(model.group);
     const button = document.createElement("button");
@@ -146,8 +158,9 @@ export function createRoutingScene(host, inspect, unavailable) {
       const scale = height * camera.zoom / (camera.top - camera.bottom);
       const above = projection.y > .25;
       // Keep costs next to the wire so the packet never travels under a label.
-      const left = id === "BC" ? x + Math.max(23, scale * .54) : x;
-      const top = router ? y + (above ? -1.25 : .84) * scale + (above ? -10 : 10)
+      const left = !layout && id === "BC" ? x + Math.max(23, scale * .54) : x;
+      const top = layout ? y + (router ? Math.min(scale * .59, 18) : 0)
+        : router ? y + (above ? -1.25 : .84) * scale + (above ? -10 : 10)
         : y + (id === "BC" ? 0 : above ? -1 : 1) * Math.max(17, scale * .47);
       button.hidden = Math.abs(projection.x) > 1 || Math.abs(projection.y) > 1;
       button.style.left = Math.max(24, Math.min(width - 24, left)) + "px";
@@ -178,7 +191,7 @@ export function createRoutingScene(host, inspect, unavailable) {
     fit();
   }
   function reset() {
-    camera.position.set(0, 14, 13);
+    camera.position.set(0, layout ? 20 : 14, 13);
     camera.zoom = 1;
     controls.update();
     fit();
@@ -203,7 +216,8 @@ export function createRoutingScene(host, inspect, unavailable) {
         broken.visible = !edge.up;
         button.toggleAttribute("data-off", !edge.up);
       }
-      const label = router ? id : edge.up ? String(edge.cost) : "Off";
+      const label = router ? id : edge.up ? String(edge.cost) : layout ? "×" : "Off";
+      button.toggleAttribute("data-stop", router && frame.stop === id);
       button.textContent = label;
       button.setAttribute("aria-label", router ? "Router " + id : "Link " + id + ", " + (edge.up ? "cost " + label : "disconnected"));
       button.setAttribute("aria-pressed", String(selected === id));
@@ -264,15 +278,25 @@ export function createRoutingScene(host, inspect, unavailable) {
     setWorld(visible) {
       if (!district && visible) {
         district = city();
+        if (layout) {
+          district.scale.set((columns * 3.6 + 3.6) / 10.5, .55, (rows * 4.25 + 5) / 8.28);
+          district.position.y = -.24;
+        }
         scene.add(district);
       }
       if (district) district.visible = visible;
       draw();
     },
     update(nextFrame, nextSelected) {
+      const moved = layout && frame?.active !== nextFrame.active;
       frame = nextFrame;
       selected = nextSelected;
       highlight();
+      if (moved && layout[frame.active]) {
+        const [x, y] = layout[frame.active];
+        host.scrollLeft = root.clientWidth * (x + .5) / (columns + 1) - host.clientWidth / 2;
+        host.scrollTop = root.clientHeight * (.5 + y / (rows + 1)) - host.clientHeight / 2;
+      }
     },
     dispose() {
       events.abort();

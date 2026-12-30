@@ -15,6 +15,7 @@ import useLabProgress from "../hooks/useLabProgress.js";
 import LabModes from "./LabModes";
 import LabViewTools from "./LabViewTools";
 import LabTransport from "./LabTransport";
+import LabTopicGuide from "./LabTopicGuide";
 
 const LabMission = lazy(() => import("./LabMission"));
 const LabVisualizer = lazy(() => import("./LabVisualizer"));
@@ -186,6 +187,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [launch, setLaunch] = useState(null);
   const shell = useRef(null);
   const [mode, setMode] = useState("explore");
+  const [lesson, setLesson] = useState("overview");
   const [subject, setSubject] = useState("stack");
   const [calendar, setCalendar] = useState(() => labCalendar());
   const [rounds, setRounds] = useState({});
@@ -193,16 +195,17 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
   const [extraSample, setExtraSample] = useState(null);
   const selectedTopic = mode === "visualize" && extraSample ? extraSample : subject;
+  const simulator = subject === "networks" || !!LABS[subject];
   const [drafts, setDrafts] = useState({});
   const [review, setReview] = useState(null);
-  const [networkSession, setNetworkSession] = useState({ id: "routed", message: "Hello", step: 0 });
+  const [networkSession, setNetworkSession] = useState({ id: "routing", message: "Hello", step: 0 });
   const [labId, setLabId] = useState("stack");
   const [sessions, setSessions] = useState(() => ({ stack: initialSession("stack") }));
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [resetKey, setResetKey] = useState(0);
   const [flat, setFlat] = useState(false);
-  const [world, setWorld] = useState(true);
+  const [world, setWorld] = useState(() => !window.matchMedia("(max-width: 650px)").matches);
   const [expanded, setExpanded] = useState(false);
   const session = sessions[labId];
   const { input, operation, trace, step, selected } = session;
@@ -227,14 +230,18 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   function update(next) {
     setSessions(current => ({ ...current, [labId]: next }));
   }
+  function showLesson(page) {
+    shell.current.scrollTop = 0;
+    setPlaying(false);
+    setLesson(page);
+  }
   function navigate(nextMode, id, nextScenario = "") {
     if (mode === nextMode && selectedTopic === id && scenarioId === nextScenario) return;
     setExtraSample(null);
     setScenarioId(nextScenario);
     setReview(null);
     if (!nextScenario) setCalendar(labCalendar());
-    shell.current.scrollTop = 0;
-    setPlaying(false);
+    showLesson("overview");
     setMode(nextMode);
     setSubject(id);
     if (!LABS[id]) return;
@@ -248,11 +255,25 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   }
   function onReviewMoves(m, actions) {
     navigate("code", m.id);
-    setReview(actions);
+    setReview({ mission: m, actions });
   }
-  function advance() {
+  function advance(m) {
     const ids = Object.keys(SUBJECTS);
     if (mode === "challenge") return navigate("explore", ids[(ids.indexOf(subject) + 1) % ids.length]);
+    if (mode === "explore" && m?.size) {
+      const key = subject + ".play";
+      setRounds(current => {
+        const previous = current[key];
+        const saved = { ...previous?.saved };
+        if (previous) saved[(previous.variant ?? 0) + "." + Boolean(previous.hard)] = {
+          seed: previous.seed, size: previous.size, game: previous.game,
+        };
+        const slot = m.variant + "." + m.hard;
+        const next = saved[slot] ?? { size: m.size, seed: m.seed };
+        delete saved[slot];
+        return { ...current, [key]: { variant: m.variant, hard: m.hard, ...next, saved } };
+      });
+    }
     navigate({ explore: "play", play: "code", code: "challenge" }[mode], subject);
   }
   function record(result) {
@@ -353,12 +374,18 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
         </div>
       </header>
       <LabModes {...{ mode, subject, progress, navigate, status, retry }} today={calendar.day}/>
-      {mode === "visualize" ? (
+      {mode === "explore" && <nav className="ltg-nav" aria-label="Explore topic">
+        {[["overview", "Overview"], ["walk", "Walkthrough"], ...(simulator ? [["simulator", "Simulator"]] : [])].map(([page, label]) =>
+          <button className="pl-btn pl-quiet" key={page} aria-pressed={lesson === page} onClick={() => showLesson(page)}>{label}</button>)}
+      </nav>}
+      {mode === "explore" && lesson === "overview" ? (
+        <LabTopicGuide key={subject} subject={subject} onStart={showLesson} simulator={simulator}/>
+      ) : mode === "visualize" ? (
         <Suspense fallback={<div className="pl-loading" role="status">Opening the 3D visualizer…</div>}>
           <LabVisualizer key={selectedTopic + language} sample={selectedTopic} setSample={selectExample}
             {...{ language, setLanguage, drafts, setDrafts }}/>
         </Suspense>
-      ) : mode !== "explore" || (subject !== "networks" && !LABS[subject]) ? (
+      ) : mode !== "explore" || lesson === "walk" || !simulator ? (
         <Suspense fallback={<div className="pl-loading" role="status">Preparing the lab…</div>}>
           <LabMission key={roundKey} {...{ mode, subject, calendar, record, advance, progress, drafts, setDrafts, setLanguage, onReviewMoves, review, setReview }}
             round={rounds[roundKey]} saveRound={saveRound}

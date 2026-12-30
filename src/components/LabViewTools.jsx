@@ -7,6 +7,6 @@ export default function LabViewTools({ world, setWorld, reset, flat }) {
       <button type="button" className="pl-btn" aria-pressed={world} onClick={() => setWorld(true)}><Box size={14}/>World</button>
       <button type="button" className="pl-btn" aria-pressed={!world} onClick={() => setWorld(false)}><Shapes size={14}/>Concept</button>
     </div>}
-    <button type="button" className="pl-btn pl-quiet" onClick={reset} aria-label="Reset camera" title="Reset camera"><Crosshair size={17}/></button>
+    {reset && <button type="button" className="pl-btn pl-quiet" onClick={reset} aria-label="Reset camera" title="Reset camera"><Crosshair size={17}/></button>}
   </div>;
 }

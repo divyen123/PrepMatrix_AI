@@ -9,13 +9,18 @@ import {
 
 const frame = (variables = {}, output = "") => ({ variables, output, line: 1, scope: "main" });
 
-test("all topics have runnable examples and one advanced scenario, with questions computed from the played board", () => {
-  const topics = Object.values(labScenarios).flatMap(path => path.stages.map(([id]) => id));
-  assert.deepEqual(topics.sort(), Object.keys(SUBJECTS).sort());
-  for (const subject of topics) {
+test("each topic has runnable examples and multiple scenario variants with questions based on the played board", () => {
+  const stages = Object.values(labScenarios).flatMap(path => path.stages);
+  const topics = stages.map(([id]) => id);
+  assert.deepEqual([...new Set(topics)].sort(), Object.keys(SUBJECTS).sort());
+  for (const subject of Object.keys(SUBJECTS)) {
+    const variants = stages.filter(([id]) => id === subject).map(stage => stage[3]);
+    assert.ok(new Set(variants).size >= 2, subject);
     assert.ok(visualExamples[subject].python && visualExamples[subject].javascript);
+  }
+  for (const [subject, , , variant] of stages) {
     for (const seed of [1, 2, 82, 793, 21252]) {
-      const mission = makeMission(subject, seed, true);
+      const mission = makeMission(subject, seed, true, { variant });
       let state = mission.initial;
       const history = mission.solution.map(action => {
         state = applyMove(mission, state, action).state;
@@ -25,14 +30,17 @@ test("all topics have runnable examples and one advanced scenario, with question
       const question = stageQuestion(mission, history);
       assert.ok(question.prompt && question.hint && question.data);
       const { values } = mission.initial;
-      const peak = history.reduce((max, step) => Math.max(max, step.state.values.length), values.length);
+      const count = command => history.filter(({ action }) => action[0] === command).length;
       const expected = {
-        stack: peak, queue: history.length - values.length, linked: values.length - 2,
-        sorting: mission.goal.indexOf(values[0]), search: values.indexOf(mission.goal[0]) + 1 - history.length,
-        networks: mission.limit * 2,
-        cpu: state.output.reduce((total, _, i) => total + state.output.slice(0, i).reduce((a, b) => a + b, 0), 0),
+        stack: () => count("transfer"),
+        queue: () => count("rotateBelt") + count("divert"),
+        linked: () => Math.floor(values.length * .65) + (mission.circular ? values.length : 0),
+        sorting: () => state.values.indexOf(values[0]),
+        search: () => values.length * state.results.length - count("probe"),
+        networks: () => 2 * mission.limit + 4 * count("hop"),
+        cpu: () => history.at(-2).state.clock - mission.jobs[state.output.at(-1)].release,
       };
-      assert.equal(question.answer, expected[subject], subject);
+      assert.equal(question.answer, expected[subject](), subject);
     }
   }
 });
