@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Boxes, ChartColumn, ChevronLeft, ChevronRight, Crosshair, FileCode2, Layers3, Lightbulb, LoaderCircle, MousePointer2,
+  Boxes, ChartColumn, ChevronLeft, ChevronRight, Crosshair, FileCode2, Layers3, Lightbulb, LoaderCircle, Maximize2, Minimize2, MousePointer2,
   Orbit, Play, RotateCcw, Square, Table2, Terminal, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { createCodeMatrixBrowserRun } from "../utils/codeMatrixRuntime.js";
@@ -12,6 +12,7 @@ import {
 import CodeMatrixEditor from "./CodeMatrixEditor";
 import LabTransport from "./LabTransport";
 import { createValueScene } from "./labValueScene.js";
+import useBoardFullscreen from "./useBoardFullscreen";
 import "./LabCoding.css";
 import "./LabVisualizer.css";
 
@@ -147,6 +148,7 @@ function Variables({ frame, focus, select, before }) {
 }
 
 export default function LabVisualizer({ sample, setSample, language, setLanguage, drafts, setDrafts }) {
+  const { expanded, board, button, toggle } = useBoardFullscreen();
   const example = visualExamples[sample];
   const key = "visual." + sample + "." + language;
   const source = drafts[key] ?? example[language];
@@ -262,12 +264,18 @@ export default function LabVisualizer({ sample, setSample, language, setLanguage
   const message = !ready ? busy ? "Collecting steps in CodeMatrix…" : "Run your code to inspect each step." :
     !frame.line ? "No line events captured." : lineSummary(before, frame, codeLine || "");
   return <div className="pl-content lv-layout">
-    <section className="lv-view" aria-label="3D code visualizer">
+    <section ref={board} className="lv-view" aria-label="3D code visualizer" data-board-expanded={expanded || undefined}>
       <header className="lv-heading">
         <div><Boxes size={18}/>3D code visualizer</div>
         <select aria-label="Example program" value={sample} onChange={e => setSample(e.target.value)}>
           {Object.entries(visualExamples).map(([id, ex]) => <option key={id} value={id}>{ex.title}</option>)}
         </select>
+        <button ref={button} type="button" className="pl-btn pl-quiet"
+          aria-label={expanded ? "Exit fullscreen visualizer" : "Fullscreen visualizer"}
+          title={expanded ? "Exit fullscreen visualizer" : "Fullscreen visualizer"}
+          aria-pressed={expanded} onClick={toggle}>
+          {expanded ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
+        </button>
       </header>
       <DataStage {...{ series, step, pointers, busy, trace, seek }} name={focus} pause={() => setPlaying(false)}
         empty={!ready ? error ? "Fix the error and run again." : "Enter a program and run it to see values here." : ""}/>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Crosshair, MousePointer2, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowRight, Check, Crosshair, Maximize2, Minimize2, MousePointer2, RotateCcw, Undo2 } from "lucide-react";
 import { boardFrame, sequence, traversal } from "../utils/labMissions.js";
 import { laneItems } from "../utils/labAssignments.js";
 import { linkId } from "../utils/routingLab.js";
@@ -8,6 +8,7 @@ import { createRoutingScene } from "./routingScene.js";
 import { recordColumns, stateAt } from "./placementLabModel.js";
 import PlacementLabScene from "./PlacementLabScene";
 import LabViewTools from "./LabViewTools";
+import useBoardFullscreen from "./useBoardFullscreen";
 import "./RoutingLab.css";
 
 function Route({ state, topology, onSelect, reset, unavailable, world, focus }) {
@@ -188,6 +189,7 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
   const [flat, setFlat] = useState(false);
   const [camera, setCamera] = useState(0);
   const [notice, setNotice] = useState(null);
+  const { expanded, board, button, toggle } = useBoardFullscreen();
   const frame = useMemo(() => boardFrame(m, state), [m, state]);
   const { values } = frame;
   const canAct = act && !complete && !locked;
@@ -244,11 +246,20 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
     }
   }
   const focus = cue?.focus ?? (selected == null ? null : "item:" + selected);
-  return <section className="pl-workbench mission-bench" aria-label={m.title + " board"} data-coaching={!!cue}>
+  return <section ref={board} className="pl-workbench mission-bench" aria-label={m.title + " board"}
+    data-coaching={!!cue} data-board-expanded={expanded || undefined}>
     <div className="pl-model">
       <div className="pl-model-bar">
         <div><strong>{m.title}</strong><span>{m.topic}</span></div>
-        <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={diagram ? null : () => setCamera(c => c + 1)}/>
+        <div className="mission-view-actions">
+          <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={diagram ? null : () => setCamera(c => c + 1)}/>
+          <button ref={button} type="button" className="pl-btn pl-quiet mission-expand"
+            aria-label={expanded ? "Exit fullscreen board" : "Fullscreen board"} aria-pressed={expanded}
+            title={expanded ? "Exit fullscreen board" : "Fullscreen board"}
+            onClick={toggle}>
+            {expanded ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
+          </button>
+        </div>
       </div>
       <div className="pl-stage">
         {diagram ? <LabBoardDiagram {...{ m, frame, selected: focus, pick }}/> :

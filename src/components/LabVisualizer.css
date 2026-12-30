@@ -9,6 +9,18 @@
   border-radius: 16px; border: var(--lv-line); background: #101a2d;
 }
 .lv-view { display: grid; grid-template-rows: auto minmax(210px,1fr) auto auto auto; }
+body .placement-labs .lv-view[data-board-expanded] {
+  position: fixed; inset: 12px; z-index: 20;
+  display: grid;
+  background: #101a2d; box-shadow: 0 0 0 100vmax #080f1c;
+  grid-template-rows: auto minmax(0,1fr) auto auto auto;
+}
+.lv-view[data-board-expanded] > * { order: initial; }
+.lv-view[data-board-expanded] .lv-stage { height: auto; min-height: 0; }
+.lv-heading > button { flex: none; }
+@media (max-width: 650px) {
+  body .placement-labs .lv-view[data-board-expanded] { inset: 4px; border-radius: 10px; }
+}
 .lv-source { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; }
 .lv-heading, .lv-heading > div, .lv-bar, .lv-inspect, .lv-pages,
 .lv-variables > div, .lv-explanation, .lv-explanation > div, .lv-console > div, .lv-console strong, .lv-lesson {
