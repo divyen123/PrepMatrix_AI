@@ -1,4 +1,15 @@
 /* The mode rail and its progress dialog share the lab's dark workspace theme. */
+.lab-classic { padding: 7px 18px; border-bottom: 1px solid var(--pl-border); }
+.lab-method { display: inline-flex; position: relative; min-width: 0; max-width: 100%; }
+body .placement-labs .lab-method select {
+  background: #102b38; border: 1px solid #285860; border-radius: 10px; color: #8df5e0;
+  font-family: inherit; font-size: .95rem; font-weight: 650;
+  appearance: none; cursor: pointer; padding: 0 37px 0 13px; height: 38px; width: 100%; max-width: 345px; text-overflow: ellipsis;
+}
+.lab-method svg { position: absolute; right: 11px; top: 11px; color: var(--pl-teal); pointer-events: none; }
+.lab-algorithm-records { font-size: .8rem; color: #b5c8dd; }
+.lab-algorithm-records summary { color: var(--pl-teal); cursor: pointer; }
+.lab-algorithm-records .lab-grid { grid-template-columns: 1.35fr 1fr 1fr; }
 .placement-labs .pl-header { padding-block: 12px; gap: 8px; }
 .placement-labs .pl-header h2 { white-space: nowrap; }
 .placement-labs .pl-header h2 svg { filter: drop-shadow(0 0 9px #4bffe575); }

@@ -105,6 +105,9 @@ export function samplePointers(sample, frame, key) {
   const { i, j, mid, node, low, high } = frame.variables;
   const points = {
     sorting: Number.isInteger(j) ? [j, j + 1] : [], search: [mid], linked: [node], networks: [i],
+    linear: [i], merge: [frame.variables.k], selection: [i, frame.variables.smallest],
+    insertion: [j], quick: [j, high], rr: [frame.variables.job], fcfs: [frame.variables.job],
+    hrrn: [frame.variables.job], priority: [frame.variables.job], edf: [frame.variables.job], srtf: [frame.variables.job],
   }[sample] ?? [];
   return { points: points.filter(Number.isInteger), range: sample === "search" && key === "values" && Number.isInteger(high) ? [low, high] : null };
 }

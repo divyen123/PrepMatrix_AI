@@ -22,7 +22,9 @@ export function createValueScene(host, select, unavailable) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
-  controls.enableZoom = false;
+  controls.enableZoom = true;
+  controls.minZoom = .7;
+  controls.maxZoom = 2.2;
   controls.minPolarAngle = .68;
   controls.maxPolarAngle = 1.53;
   controls.minAzimuthAngle = -.8;
@@ -71,6 +73,8 @@ export function createValueScene(host, select, unavailable) {
     const seam = box(column, [.973, .046, 1.024], [0, 0, 0], 0xabeeff, .017, true);
     const plaque = box(column, [.84, .458, .063], [0, 0, .515], 0x102240, .03);
     const edge = box(column, [.038, 1, .048], [-.404, 0, .514], 0x9ae5ff, .01, true);
+    const ticks = Array.from({ length: 7 }, (_, k) =>
+      box(column, [k % 2 ? .095 : .16, .019, .022], [.32, .25 + k * .42, .527], 0x92bdeb, .007, true));
     const label = document.createElement("button"), tag = document.createElement("span");
     label.type = "button";
     label.className = "lv-value";
@@ -78,7 +82,7 @@ export function createValueScene(host, select, unavailable) {
     tag.setAttribute("aria-hidden", "true");
     label.addEventListener("click", () => select(i), { signal });
     host.append(label, tag);
-    return { socket, column, body, cap, seam, plaque, edge, strip, label, tag, i };
+    return { socket, column, body, cap, seam, plaque, edge, strip, ticks, label, tag, i };
   });
 
   let request = 0, width = 0, height = 0, cells = [], name = "", began = 0, disposed = false;
@@ -125,6 +129,7 @@ export function createValueScene(host, select, unavailable) {
       s.plaque.position.y = h - .353;
       s.edge.scale.y = Math.max(.018, h - .735);
       s.edge.position.y = s.edge.scale.y / 2 + .055;
+      for (const tick of s.ticks) tick.visible = !stackHeight && tick.position.y < h - .68;
       s.label.style.fontSize = labelSize + "px";
       s.tag.style.fontSize = clamp(labelSize * .734, 9, 13) + "px";
       project(s.label, x, y + h - .353, z + (stackHeight ? .85 : .563));
@@ -216,17 +221,33 @@ export function createValueScene(host, select, unavailable) {
     }
     invalidate();
   }
-  let down;
-  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; }, { signal });
-  canvas.addEventListener("pointerup", e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const ray = new THREE.Raycaster();
+  let down, hovered;
+  function hitSlot(e) {
     const rect = canvas.getBoundingClientRect();
-    const ray = new THREE.Raycaster();
     ray.setFromCamera({ x: 2 * (e.clientX - rect.left) / rect.width - 1, y: 1 - 2 * (e.clientY - rect.top) / rect.height }, camera);
     const shown = slots.filter(s => s.column.visible && !s.leaving);
     const hit = ray.intersectObjects(shown.flatMap(s => s.socket.visible ? [s.column, s.socket] : [s.column]))[0];
-    const cell = shown.find(s => [s.socket, s.column].includes(hit?.object.parent));
-    select(cell?.i ?? null);
+    return shown.find(s => [s.socket, s.column].includes(hit?.object.parent));
+  }
+  function hover(slot) {
+    if (slot === hovered) return;
+    if (hovered) hovered.plaque.material = finish(0x102240);
+    hovered = slot;
+    if (slot) slot.plaque.material = finish(0x117e86);
+    canvas.style.cursor = slot ? "pointer" : "";
+    invalidate();
+  }
+  for (const slot of slots) {
+    slot.label.addEventListener("pointerenter", () => hover(slot), { signal });
+    slot.label.addEventListener("pointerleave", () => hover(), { signal });
+  }
+  canvas.addEventListener("pointermove", e => { if (!e.buttons) hover(hitSlot(e)); }, { signal });
+  canvas.addEventListener("pointerleave", () => hover(), { signal });
+  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; }, { signal });
+  canvas.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+    select(hitSlot(e)?.i ?? null);
   }, { signal });
   canvas.addEventListener("webglcontextlost", unavailable, { signal });
   controls.addEventListener("change", invalidate);

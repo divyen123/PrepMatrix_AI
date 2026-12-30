@@ -117,7 +117,15 @@ body .placement-labs .scene-guide button.pl-btn[aria-current] {
 }
 
 .placement-lab-scene[data-hover] { cursor: pointer; }
+.placement-lab-scene:focus-visible { outline: 2px solid var(--pl-teal); outline-offset: -3px; }
 .placement-lab-scene[data-dragging] { cursor: grabbing; }
+body .placement-lab-scene.placement-lab-scene button.scene-part:is(.scene-mark,.scene-mark-gold) {
+  font-family: var(--pl-code) !important;
+  color: var(--pl-teal) !important; text-shadow: 0 0 8px #36dbc075 !important;
+}
+body .placement-lab-scene.placement-lab-scene button.scene-part.scene-mark-gold {
+  color: #ffcf80 !important; text-shadow: 0 0 8px #e68b2669 !important;
+}
 
 /* The labels are real controls. They follow their faces in screen space
    so they stay crisp at each zoom level and remain keyboard accessible. */

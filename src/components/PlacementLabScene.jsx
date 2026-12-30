@@ -72,8 +72,8 @@ export default function PlacementLabScene({ labId, frame, frames, capacity, sele
 
   return (
     <div className="placement-lab-view">
-      <div ref={host} className="placement-lab-scene" role="group"
-        aria-label="Interactive 3D model. Select a part, drag the background to rotate or scroll to zoom."/>
+      <div ref={host} className="placement-lab-scene" role="group" tabIndex={0}
+        aria-label="Interactive 3D model. Drag or use arrow keys to rotate. Scroll or use plus and minus to zoom. Home resets the view."/>
       {frames && onSeek && <ReadingGuide frames={frames} frame={frame} onSeek={onSeek} sentinel={sentinel}/>}
     </div>
   );

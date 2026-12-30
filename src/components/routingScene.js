@@ -200,7 +200,9 @@ export function createRoutingScene(host, inspect, unavailable, topology) {
     if (!frame) return;
     const { path, active, from, to } = frame;
     for (const { id, button, router, ring, rim, beam, sleeve, broken } of layers) {
-      const focused = selected === id || hovered === id;
+      const focused = selected === id || hovered === id ||
+        (!router && hovered?.length === 1 && id.includes(hovered)) ||
+        (router && hovered?.length === 2 && hovered.includes(id));
       const live = router ? path.includes(id)
         : path.some((node, i) => i > 0 && linkId(path[i - 1], node) === id);
       const edge = frame.links[id];

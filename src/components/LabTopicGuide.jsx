@@ -37,7 +37,7 @@ const topics = {
   },
   sorting: {
     heading: "Reorder by a rule",
-    concept: "Sorting gives items a consistent order. A comparison tells you which item belongs first. A swap exchanges their positions. The permitted moves affect the minimum work.",
+    concept: "Sorting puts values in order. Bubble compares neighbors, selection finds the minimum and insertion grows a sorted prefix. Merge combines runs. Quick sort partitions around a pivot.",
     example: "A conveyor can exchange neighboring loads only. One pass of bubble sort moves the heaviest crate to the end.",
     title: "One bubble sort pass",
     steps: ["Compare 34 and 12. The heavier crate is on the left.", "Swap them, then compare 34 and 27.",
@@ -56,9 +56,9 @@ const topics = {
       "The two paths cost 5 and 7. Subtract the smaller cost from the larger one."],
   },
   search: {
-    heading: "Halve the search range",
-    concept: "Binary search works on sorted values. Probe the middle index, rounded down. Each comparison discards the half that cannot contain the target, so the number of probes grows as O(log n).",
-    example: "A sorted archive contains nine records. Find key 43 without scanning every row. For duplicate timestamps, keep searching to the left or right for the boundary.",
+    heading: "Scan or halve the range",
+    concept: "Linear search checks one item at a time in any list, up to O(n) steps. Binary search needs sorted values. Each miss removes half the remaining range, taking O(log n) steps.",
+    example: "Key 43 is sixth in this archive. Linear search checks six records. Binary search finds it in three probes.",
     title: "Looking up record 43",
     steps: ["Start with indices 0 through 8. Their midpoint is 4.", "Index 4 holds 37, below 43. Keep indices 5 through 8.",
       "Index 6 holds 56, above 43. Only index 5 remains.", "Index 5 holds 43. We found it in three probes."],
@@ -67,7 +67,7 @@ const topics = {
   },
   cpu: {
     heading: "Choose the next job",
-    concept: "A CPU scheduler picks a process from the ready queue. A burst is the time it needs on the processor. With nonpreemptive scheduling, the job runs until its burst finishes.",
+    concept: "The CPU picks a ready job. FCFS uses arrival order. SJF chooses the shortest burst. Round robin gives each job a time slice, then sends unfinished jobs to the back.",
     example: "Three jobs arrive together. Shortest job first reduces average waiting time when burst lengths are known. Later arrivals can join only after their release time.",
     title: "Shortest job first",
     steps: ["J1 needs 8 ms, J2 needs 3 ms and J3 needs 5 ms. All arrive at time zero.", "Run J2 first. It starts immediately and finishes at 3 ms.",

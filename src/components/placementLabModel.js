@@ -346,42 +346,82 @@ export function recordColumns(cpu, capacity) {
   return Math.ceil(capacity / Math.ceil(capacity / columns));
 }
 
-function records(draw, frame, capacity) {
+function records(draw, frame, capacity, width) {
   const cpu = !!frame.jobs;
-  const columns = recordColumns(cpu, capacity);
+  const columns = frame.algorithm && cpu && (width < 560 || capacity === 6 || capacity === 9)
+    ? (capacity === 4 ? 2 : 3) : recordColumns(cpu, capacity);
   const rows = Math.ceil(capacity / columns);
   const gap = cpu ? 3.12 : 1.65;
   const pitch = cpu ? 2.23 : 1.68;
   const span = columns * gap, height = rows * pitch;
   const base = platform(draw, span + .54, 1.72);
   draw.box(base, [span+.34,height,.18], [0,height/2,-.65], cpu ? 0x104450 : 0x142742, .08);
+  const position = slot => [(slot % columns - (columns - 1) / 2) * gap, height - (Math.floor(slot / columns) + .5) * pitch];
+  if (draw.world) {
+    // Recessed sockets remain in place as jobs run and leave the board.
+    for (let slot = 0; slot < capacity; slot++) {
+      const [x,y] = position(slot);
+      draw.box(base,[gap-.09,pitch-.11,.09],[x,y,-.535],0x071321,.045);
+      if (cpu) {
+        draw.box(base,[2.56,1.61,.07],[x,y,-.47],0x143444,.06);
+        for (const sign of [-1,1]) {
+          draw.box(base,[.037,1.38,.018],[x+sign*1.04,y,-.43],0x287582,.008);
+          draw.box(base,[.09,.87,.02],[x+sign*.77,y,-.43],0x226065,.008);
+          draw.dot(base,[x+sign*1.35,y-.84,-.465],0x70c6c3,.045);
+        }
+      }
+    }
+  }
   if (cpu) {
     const socket = draw.part("CPU", 0, height+.9);
     draw.block(socket, [3.5,.86,1.05], [0,0,0], 0x007f7c);
+    for (const side of [-1,1]) {
+      for (const y of [-.24,0,.24]) draw.box(socket,[.35,.09,.5],[side*1.86,y,0],amber,.03);
+      draw.box(socket,[.06,.62,.03],[side*1.61,0,.53],mint,.025,light);
+    }
     draw.label(socket, "CPU · " + frame.clock + " ms", [0,0,.56], "pin", socket.id,.26);
+  } else if (frame.algorithm && frame.results?.length) {
+    const index = frame.probe ?? frame.results.at(-1);
+    const [x,y] = position(index);
+    const scanner = draw.part("item:" + index,x,y,.56,"scanner");
+    const color = frame.probe == null ? mint : amber;
+    draw.box(scanner,[gap-.12,.055,.09],[0,.56,0],color,.02,light);
+    draw.box(scanner,[gap-.15,.32,.018],[0,.42,0],color,.006,{...light,opacity:.15});
+    for (const side of [-1,1]) draw.box(scanner,[.06,.29,.1],[side*(gap-.16)/2,.48,.025],color,.02,light);
   }
   frame.values.forEach((value,i) => {
     const slot = cpu ? value - 1 : i;
-    const x = (slot % columns - (columns - 1) / 2) * gap;
-    const y = height - (Math.floor(slot / columns) + .5) * pitch;
+    const [x,y] = position(slot);
     const item = draw.item(i, x, y);
     const job = frame.jobs?.[value];
     const active = cpu ? job.release <= frame.clock : i === frame.probe;
-    draw.block(item, [gap - .25,pitch - .37,.99], [0,0,0], active ? fills.active : fills[stateAt(frame,i)]);
+    const color = frame.dispatch === value ? fills.comparing :
+      active ? fills.active : fills[stateAt(frame,i)];
+    draw.block(item, [gap - .25,pitch - .37,.99], [0,0,0], color);
     if (cpu) {
       for (const dx of [-.94,-.5,0,.5,.94]) {
         draw.box(item,[.13,.17,.55],[dx,.97,0],0xecac50,.028);
         draw.box(item,[.13,.17,.55],[dx,-.97,0],0xecac50,.028);
       }
-      draw.label(item, "J" + value + " · " + job.burst + " ms", [0,.37,.52], "value", item.id,.31);
-      draw.label(item, "t" + job.release + (frame.variant === 1 ? " · P" + job.priority : [2, 3, 5].includes(frame.variant) ? " · d" + job.deadline : ""),
-        [0,-.34,.52], "index", item.id,.25);
+      const left = job.remaining ?? job.burst;
+      const bar = 2.24 * left / job.burst;
+      draw.box(item,[2.38,.12,.03],[0,-.7,.5],0x102438,.03);
+      draw.box(item,[bar,.066,.028],[bar/2-1.12,-.7,.522],active ? mint : 0x8094bc,.02,light);
+      draw.label(item, "J" + value + " · " + left + " ms", [0,.37,.52], "value", item.id,.31);
+      const priority = frame.variant === 1 || frame.algorithm === "priority";
+      const due = [2,3,5].includes(frame.variant) || frame.algorithm === "edf";
+      draw.label(item, "t" + job.release + (priority ? " · P" + job.priority : due ? " · d" + job.deadline : ""),
+        [0,-.22,.52], "index", item.id,.25);
     } else {
+      if (draw.world) {
+        draw.box(item,[1.22,.58,.04],[0,.2,.5],active ? 0x075952 : 0x172d55,.04);
+        draw.dot(item,[.51,-.43,.513],active ? amber : 0x91bddc,.041);
+      }
       draw.label(item, value, [0,.2,.52], "value", item.id,.38);
       draw.label(item, "[" + i + "]", [0,-.32,.52], "index", item.id,.23);
     }
   });
-  return { center: [0, height/2 + (cpu ? .5 : 0)], span: [span+1.4, height+(cpu ? 2.6 : 1.4)], yaw: .08, pitch: .12 };
+  return { center: [0, height/2 + (cpu ? .5 : 0)], span: [span+1.4, height+(cpu ? 2.6 : 1.4)], yaw: .1, pitch: .13 };
 }
 
 function sorting(draw, frame) {
@@ -389,28 +429,38 @@ function sorting(draw, frame) {
   const span = values.length * 1.09;
   const floor = platform(draw, span + .33, 1.56);
   if (draw.world) conveyor(draw, floor, span + .33);
+  frame.runs?.forEach(([a,b], lane) => {
+    const x = (a + b - values.length + 1) * .545;
+    draw.box(floor,[(b-a+1)*1.09-.1,.06,.057],[x,-.035,.81],lane ? amber : mint,.02,light);
+  });
   const max = Math.max(...values, 1);
   values.forEach((value, i) => {
     const height = Math.max(.08, 3.55 * value / max);
     const x = (i - (values.length - 1) / 2) * 1.09;
     const element = draw.item(i, x, 0);
-    draw.block(element, [.885, height, 1.06], [0, height / 2 + .04, 0], fills[stateAt(frame, i)]);
+    const mark = frame.marks?.[i];
+    const warm = ["Pivot","Key","R","Fill"].includes(mark);
+    const color = warm ? fills.comparing : fills[stateAt(frame, i)];
+    draw.block(element, [.885, height, 1.06], [0, height / 2 + .04, 0], color);
     if (draw.world) {
-      draw.box(element, [.82, .049, 1], [0, height + .045, 0], 0xa1cafa, .023);
+      draw.box(element, [.82, .049, 1], [0, height + .045, 0], warm ? amber : mark ? mint : 0xa1cafa, .023);
+      draw.box(element,[.82,.069,1.075],[0,.092,0],0x223659,.025);
+      if (mark) draw.box(element,[.44,.067,.035],[0,.2,.54],warm ? amber : mint,.015,light);
       for (let tick = .37; tick < height; tick += .4) {
         draw.box(element, [.17, .026, .022], [-.252, tick, .531], 0xaccdfa, .009, light);
       }
     }
     draw.label(element, value, [0, height + .49, 0], "bar", element.id, .34);
+    if (mark) draw.label(element,mark,[0,height+1,0],warm ? "mark-gold" : "mark",element.id,.21);
     draw.label(floor, i, [x, -.23, .79], "index", element.id, .20);
   });
-  return { center: [0, 1.79], span: [Math.max(4, span + .86), 5.79], yaw: .21, pitch: .26 };
+  return { center: [0, frame.algorithm ? 2.07 : 1.79], span: [Math.max(4, span + .86), frame.algorithm ? 6.2 : 5.79], yaw: frame.algorithm ? .14 : .21, pitch: .26 };
 }
 
 export function drawLabModel(draw, labId, frame, capacity, width, sentinel = "None") {
   if (frame.split != null) return freight(draw, frame, capacity, labId === "stack");
   if (frame.order) return stations(draw, frame);
-  if (frame.jobs || frame.results) return records(draw, frame, capacity);
+  if (frame.jobs || frame.results) return records(draw, frame, capacity, width);
   if (labId === "stack") return stack(draw, frame, capacity);
   if (labId === "queue") return queue(draw, frame, capacity);
   if (labId === "linked") return linked(draw, frame, width, sentinel);

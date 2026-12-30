@@ -2,14 +2,23 @@ import { academicProfileStorageKey } from "./academicProfileScope.js";
 import { SUBJECTS } from "./labMissions.js";
 import { campaignStatus, isCampaign, levels, missionKey } from "./labCampaign.js";
 import { labScenarios } from "./labScenarios.js";
+import { algorithms, algorithmKey, algorithmStatus, tiers } from "./labAlgorithms.js";
 
 export const AWARDS = { play: 20, code: 40, challenge: 30 };
 export const missionXP = (mode, variant, scenario) => AWARDS[mode] + (scenario ? 0 : levels[variant].bonus);
 const recordXP = new Map();
+const prerequisites = new Map();
 for (const id of Object.keys(SUBJECTS)) {
   recordXP.set(id + ".code", AWARDS.code);
   for (const mode of ["play", "challenge"]) {
     levels.forEach((_, i) => recordXP.set(missionKey(id, mode, i), missionXP(mode, i)));
+    for (const algorithm of Object.keys(algorithms[id] ?? {})) {
+      tiers.forEach((level, i) => {
+        const key = algorithmKey(id, mode, algorithm, i);
+        recordXP.set(key, level[mode]);
+        if (i && mode === "challenge") prerequisites.set(key, algorithmKey(id, mode, algorithm, i - 1));
+      });
+    }
   }
 }
 for (const [path, scenario] of Object.entries(labScenarios)) {
@@ -60,6 +69,7 @@ export function mergeLabProgress(left, right, today = Infinity) {
   }
   // Merge both devices before checking prerequisites. Practice and separate
   // scenario stages never unlock a later daily challenge.
+  for (const [key, required] of prerequisites) if (!records[required]) delete records[key];
   for (const id of Object.keys(SUBJECTS)) {
     for (let i = 1; i < levels.length; i++) {
       if (!records[missionKey(id, "challenge", i - 1)]) delete records[missionKey(id, "challenge", i)];
@@ -85,14 +95,18 @@ export function saveLabProgress(profile, data, storage) {
   } catch { return false; }
 }
 
-export function awardLab(progress, { id, mode, stars, daily, variant = 0, scenario = "" }, { day }) {
+export function awardLab(progress, { id, mode, stars, daily, variant = 0, scenario = "", algorithm = "" }, { day }) {
   if (typeof id !== "string" || !Object.hasOwn(SUBJECTS, id) || typeof mode !== "string") return progress;
   if (!Object.hasOwn(AWARDS, mode) || ![1, 2, 3].includes(stars)) return progress;
   if (!Number.isInteger(variant) || !levels[variant] || (!isCampaign(mode) && variant !== 0)) return progress;
   if (typeof scenario !== "string" || (scenario && (mode !== "challenge" || !Object.hasOwn(labScenarios, scenario)))) return progress;
   if (scenario && !labScenarios[scenario].stages.some(([topic, , , stage]) => id === topic && variant === stage)) return progress;
-  if (!scenario && mode === "challenge" && variant >= campaignStatus(progress.records, id, mode).unlocked) return progress;
-  const key = missionKey(id, mode, variant, scenario);
+  if (typeof algorithm !== "string") return progress;
+  if (algorithm) {
+    if (scenario || !isCampaign(mode) || !Object.hasOwn(algorithms[id] ?? {}, algorithm) ||
+        variant >= algorithmStatus(progress.records, id, mode, algorithm).unlocked) return progress;
+  } else if (!scenario && mode === "challenge" && variant >= campaignStatus(progress.records, id, mode).unlocked) return progress;
+  const key = algorithm ? algorithmKey(id, mode, algorithm, variant) : missionKey(id, mode, variant, scenario);
   if (!recordXP.has(key)) return progress;
   const records = { ...progress.records, [key]: Math.max(stars, progress.records[key] || 0) };
   const days = daily && !progress.days.includes(day) ? [day, ...progress.days].slice(0, 366) : progress.days;

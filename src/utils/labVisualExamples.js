@@ -1,3 +1,5 @@
+import { sortingPrograms, cpuPrograms, linearProgram } from "./labAlgorithmPrograms.js";
+
 // These are editable programs, executed inside the same worker as student code.
 // A separate edit buffer is kept for every topic, sample and language.
 export const visualExamples = {
@@ -78,6 +80,7 @@ for (let end = bars.length - 1; end > 0; end--) {
 }
 console.log(bars);`,
   },
+  ...sortingPrograms,
   networks: {
     title: "Compare routes", focus: "costs",
     lesson: "Each value is a route cost. Follow the cheapest route as the scan advances.",
@@ -132,6 +135,7 @@ while (low <= high) {
   }
 }`,
   },
+  linear: linearProgram,
   cpu: {
     title: "Shortest job first", focus: "jobs",
     lesson: "Run the shortest job first. Each finishing time includes all earlier work.",
@@ -152,6 +156,7 @@ while (jobs.length) {
   console.log(time);
 }`,
   },
+  ...cpuPrograms,
   recursion: {
     title: "Recursive factorial", focus: "n",
     lesson: "Each call takes a smaller number. Watch the function return and rebuild the product.",

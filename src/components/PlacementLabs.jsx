@@ -11,13 +11,16 @@ import { stateAt } from "./placementLabModel.js";
 import { SUBJECTS } from "../utils/labMissions.js";
 import { labScenarios } from "../utils/labScenarios.js";
 import { labCalendar } from "../utils/labProgress.js";
+import { algorithms, defaults } from "../utils/labAlgorithms.js";
+import { exampleIds, visualSample } from "../utils/labAlgorithmPrograms.js";
 import useLabProgress from "../hooks/useLabProgress.js";
-import LabModes from "./LabModes";
+import LabModes, { AlgorithmSelect } from "./LabModes";
 import LabViewTools from "./LabViewTools";
 import LabTransport from "./LabTransport";
 import LabTopicGuide from "./LabTopicGuide";
 
 const LabMission = lazy(() => import("./LabMission"));
+const LabAlgorithm = lazy(() => import("./LabAlgorithm"));
 const LabVisualizer = lazy(() => import("./LabVisualizer"));
 const NetworkLab = lazy(() => import("./NetworkLab"));
 const CodeMatrixPage = lazy(() => import("../pages/CodeMatrixPage"));
@@ -192,9 +195,13 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [calendar, setCalendar] = useState(() => labCalendar());
   const [rounds, setRounds] = useState({});
   const [scenarioId, setScenarioId] = useState("");
+  const [methods, setMethods] = useState(defaults);
+  const hasMethods = !!algorithms[subject] && !scenarioId && ["explore", "play", "challenge"].includes(mode);
+  const algorithm = hasMethods && methods[subject];
   const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
   const [extraSample, setExtraSample] = useState(null);
   const selectedTopic = mode === "visualize" && extraSample ? extraSample : subject;
+  const sample = visualSample(selectedTopic, methods[selectedTopic]);
   const simulator = subject === "networks" || !!LABS[subject];
   const [drafts, setDrafts] = useState({});
   const [review, setReview] = useState(null);
@@ -206,6 +213,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [resetKey, setResetKey] = useState(0);
   const [flat, setFlat] = useState(false);
   const [world, setWorld] = useState(() => !window.matchMedia("(max-width: 650px)").matches);
+  const [algorithmWorld, setAlgorithmWorld] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const session = sessions[labId];
   const { input, operation, trace, step, selected } = session;
@@ -250,8 +258,20 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     setResetKey(key => key + 1);
   }
   function selectExample(id) {
-    if (Object.hasOwn(SUBJECTS, id)) navigate("visualize", id);
+    if (exampleIds[id]) {
+      const { method, topic } = exampleIds[id];
+      setMethods(current => ({ ...current, [topic]: method }));
+      navigate("visualize", topic);
+    } else if (Object.hasOwn(SUBJECTS, id)) navigate("visualize", id);
     else setExtraSample(id);
+  }
+  function selectMethod(key, topic = subject) {
+    setMethods(current => ({ ...current, [topic]: key }));
+    showLesson("overview");
+  }
+  function openProgressItem(nextMode, id, method = "") {
+    if (algorithms[id]) selectMethod(method, id);
+    navigate(nextMode, id);
   }
   function onReviewMoves(m, actions) {
     navigate("code", m.id);
@@ -280,7 +300,8 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     storeResult(result, calendar);
   }
   const missionKey = (id, path) => id + ".challenge." + calendar.day + (path ? "." + path : "");
-  const roundKey = mode === "challenge" ? missionKey(subject, scenarioId) : subject + "." + mode;
+  const roundKey = (mode === "challenge" ? missionKey(subject, scenarioId) : subject + "." + mode) +
+    (algorithm ? "." + algorithm : "");
   const scenario = labScenarios[scenarioId];
   function openScenario(path) {
     if (!path) return navigate("challenge", subject);
@@ -373,16 +394,24 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
           </button>
         </div>
       </header>
-      <LabModes {...{ mode, subject, progress, navigate, status, retry }} today={calendar.day}/>
-      {mode === "explore" && <nav className="ltg-nav" aria-label="Explore topic">
+      <LabModes {...{ mode, subject, progress, navigate, status, retry, algorithm, openProgressItem }} today={calendar.day}/>
+      {hasMethods && !algorithm && <div className="lab-classic">
+        <AlgorithmSelect {...{ subject, mode, algorithm, selectMethod }}/>
+      </div>}
+      {mode === "explore" && !algorithm && <nav className="ltg-nav" aria-label="Explore topic">
         {[["overview", "Overview"], ["walk", "Walkthrough"], ...(simulator ? [["simulator", "Simulator"]] : [])].map(([page, label]) =>
           <button className="pl-btn pl-quiet" key={page} aria-pressed={lesson === page} onClick={() => showLesson(page)}>{label}</button>)}
       </nav>}
-      {mode === "explore" && lesson === "overview" ? (
+      {algorithm ? (
+        <Suspense fallback={<div className="pl-loading">Preparing the 3D board…</div>}>
+          <LabAlgorithm key={roundKey} {...{ mode, subject, algorithm, selectMethod, progress, calendar, record,
+            language, saveRound, navigate }} world={algorithmWorld} setWorld={setAlgorithmWorld} round={rounds[roundKey]}/>
+        </Suspense>
+      ) : mode === "explore" && lesson === "overview" ? (
         <LabTopicGuide key={subject} subject={subject} onStart={showLesson} simulator={simulator}/>
       ) : mode === "visualize" ? (
         <Suspense fallback={<div className="pl-loading" role="status">Opening the 3D visualizer…</div>}>
-          <LabVisualizer key={selectedTopic + language} sample={selectedTopic} setSample={selectExample}
+          <LabVisualizer key={sample + language} sample={sample} setSample={selectExample}
             {...{ language, setLanguage, drafts, setDrafts }}/>
         </Suspense>
       ) : mode !== "explore" || lesson === "walk" || !simulator ? (

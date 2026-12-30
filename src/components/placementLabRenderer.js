@@ -94,6 +94,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
     if (labId === "sorting" && cell.start.x !== x) cell.arc = Math.sign(x - cell.start.x);
     if (labId === "queue" && cell.start.x < x - 1) cell.arc = 2;
     if (frame.split != null && labId === "stack" && cell.start.x !== x) cell.arc = 2;
+    if (animate && frame.timeline?.at(-1)?.id === frame.values[index]) cell.dispatch = true;
     return cell;
   }
 
@@ -187,7 +188,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
     button.className = "scene-part scene-" + kind;
     button.dataset.part = id;
     button.textContent = String(text);
-    if (kind === "index" && !id.startsWith("slot:")) button.tabIndex = -1;
+    if ((kind === "index" && !id.startsWith("slot:")) || kind.startsWith("mark")) button.tabIndex = -1;
     const name = kind === "arrow" ? "Next pointer at index " + index
       : kind === "index" ? "Index " + text
       : index !== undefined ? `Value ${text} at index ${index}` : text;
@@ -250,7 +251,7 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
       const x = (vertex.x + 1) * width / 2;
       const y = (1 - vertex.y) * height / 2;
       const large = kind === "value" || kind === "bar";
-      const font = clamp(scale * size, large ? 12 : 10, large ? 29 : 14);
+      const font = clamp(scale * size, large ? 12 : kind.startsWith("mark") ? 9 : 10, large ? 29 : 14);
       const angle = kind === "index" || kind === "value" ? tilt : 0;
       button.style.left = x + "px";
       button.style.top = y + "px";
@@ -286,22 +287,40 @@ function buildModel(host, scene, assets, { labId, frame, capacity, sentinel, wor
           departing = null;
         }
       }
-      parts.forEach(({ start, end, group, entering, arc }) => {
+      parts.forEach(({ start, end, group, entering, arc, dispatch }) => {
         group.position.lerpVectors(start, end, eased);
+        // A preempted chip returns to its socket. Only completed chips
+        // disappear into the processor.
+        if (dispatch) {
+          const lift = Math.sin(Math.PI * eased);
+          group.position.lerp(parts.get("CPU").end, .74 * lift * lift);
+          group.position.z = 1.9 * lift;
+          group.scale.setScalar(1 - .42 * lift);
+        }
         if (entering) group.scale.setScalar(.35 + .65 * eased);
         if (arc) {
           const lift = Math.sin(Math.PI * eased);
           group.position.z = arc * lift * 1.05;
-          if (arc === 2) group.position.y += lift * 1.2;
+          if (arc === 2) {
+            // Lift free of the stack before crossing the gantry.
+            if (labId === "stack") {
+              const clearance = Math.max(start.y, end.y) + .96;
+              group.position.x = THREE.MathUtils.lerp(start.x, end.x, THREE.MathUtils.smoothstep(progress,.22,.78));
+              group.position.y = THREE.MathUtils.lerp(start.y,clearance,THREE.MathUtils.smoothstep(progress,0,.3))
+                + (end.y - clearance) * THREE.MathUtils.smoothstep(progress,.7,1);
+            } else group.position.y += lift * 1.2;
+          }
           if (arc < 0) group.position.y += lift * .51;
         }
       });
+      const scanner = parts.get("scanner");
+      if (scanner) scanner.group.position.y -= .94 * Math.sin(progress * Math.PI);
     },
     highlight(selected, hovered) {
       for (const { body, rim, material, focus } of highlights) {
         const id = body.userData.id;
         body.material = id === hovered || id === selected ? focus : material;
-        if (rim) rim.visible = id === selected;
+        if (rim) rim.visible = id === selected || id === hovered;
       }
       for (const { button, id } of labels) button.setAttribute("aria-pressed", id === selected ? "true" : "false");
     },
@@ -424,8 +443,9 @@ export function createLabScene(host, select, unavailable) {
     const reset = fresh || data.resetKey !== next.resetKey || next.world !== data.world;
     if (fresh || resized || data.frame !== next.frame || next.capacity !== data.capacity || data.sentinel !== next.sentinel || next.world !== data.world) {
       const focus = host.contains(document.activeElement) && document.activeElement.dataset.part;
-      const animate = !reset && !resized && !reduced.matches &&
-        (data.frame.cursor !== next.frame.cursor || next.frame.readIndex != null ||
+      const animate = !reset && !resized && !reduced.matches && next.capacity === data.capacity &&
+        (data.frame.cursor !== next.frame.cursor || next.frame.readIndex != null || data.frame.probe !== next.frame.probe ||
+          (next.frame.algorithm && data.frame.clock !== next.frame.clock) ||
           data.frame.split !== next.frame.split || data.frame.values.length !== next.frame.values.length ||
           next.frame.values.some((v, i) => data.frame.values[i] !== v));
       model?.dispose();
@@ -450,7 +470,7 @@ export function createLabScene(host, select, unavailable) {
     height = host.clientHeight;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
-    if (data?.labId === "linked") update(data, true);
+    if (data?.labId === "linked" || data?.frame.algorithm && data.labId === "cpu") update(data, true);
     invalidate();
   }
 
@@ -470,6 +490,25 @@ export function createLabScene(host, select, unavailable) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   }
 
+  // A translucent copy of the lifted item tracks the pointer in camera space.
+  // It shares geometry and stays out of model.hits so the drop target is usable.
+  const previewMaterial = new THREE.MeshBasicMaterial({ color: 0x65ffe7, opacity: .42, transparent: true, depthWrite: false });
+  let preview;
+  function clearPreview() {
+    if (!preview) return;
+    scene.remove(preview);
+    preview = null;
+    invalidate();
+  }
+  function movePreview(event) {
+    if (!preview) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX-rect.left) / rect.width * 2 - 1;
+    const y = 1 - (event.clientY-rect.top) / rect.height * 2;
+    preview.position.set(x,y,-.68).unproject(camera);
+    invalidate();
+  }
+
   // Capture keeps a drag alive outside the canvas. Raycast at release because
   // the captured pointer's event.target is the host, even over a DOM label.
   function destination(event) {
@@ -483,6 +522,7 @@ export function createLabScene(host, select, unavailable) {
 
   host.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !model) return;
+    clearPreview();
     tether.remove();
     host.setPointerCapture(event.pointerId);
     touches.set(event.pointerId, event);
@@ -516,6 +556,12 @@ export function createLabScene(host, select, unavailable) {
       highlight(null);
       if (data.onDrop && /^(item|link|slot):/.test(drag.id)) {
         drag.move = data.onDrop;
+        const part = model.labels.find(entry => entry.owner.id === drag.id)?.owner;
+        const body = part?.group.children.find(child => child.visible && child.isMesh);
+        if (body && drag.id.startsWith("item:")) {
+          preview = new THREE.Mesh(body.geometry, previewMaterial);
+          scene.add(preview);
+        }
         const bounds = host.getBoundingClientRect();
         tether.style.left = (drag.x - bounds.left) * width / bounds.width + "px";
         tether.style.top = (drag.y - bounds.top) * height / bounds.height + "px";
@@ -523,6 +569,7 @@ export function createLabScene(host, select, unavailable) {
       }
     }
     if (drag.move) {
+      movePreview(event);
       tether.style.width = Math.hypot(dx, dy) * width / host.getBoundingClientRect().width + "px";
       tether.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)";
       const id = destination(event);
@@ -538,6 +585,7 @@ export function createLabScene(host, select, unavailable) {
 
   function finish(event) {
     touches.delete(event.pointerId);
+    clearPreview();
     tether.remove();
     host.removeAttribute("data-dragging");
     if (event.type === "pointerup" && drag?.move) drag.move(drag.id, destination(event));
@@ -548,6 +596,22 @@ export function createLabScene(host, select, unavailable) {
   host.addEventListener("pointercancel", finish, { signal });
   host.addEventListener("lostpointercapture", finish, { signal });
   host.addEventListener("pointerleave", () => highlight(null), { signal });
+  host.addEventListener("keydown", event => {
+    if (!model || event.ctrlKey || event.altKey || event.metaKey) return;
+    const limit = data.labId === "stack" ? 1 : .72;
+    switch (event.key) {
+      case "ArrowLeft": yaw = Math.max(-limit, yaw - .1); break;
+      case "ArrowRight": yaw = Math.min(limit, yaw + .1); break;
+      case "ArrowUp": pitch = Math.min(.74, pitch + .08); break;
+      case "ArrowDown": pitch = Math.max(.05, pitch - .08); break;
+      case "+": case "=": zoom = Math.min(2.4, zoom * 1.1); break;
+      case "-": zoom = Math.max(.68, zoom / 1.1); break;
+      case "Home": yaw = model.view.yaw; pitch = model.view.pitch; zoom = 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    invalidate();
+  }, { signal });
   host.addEventListener("click", event => {
     if (event.detail === 0 && event.target.dataset.part) select(event.target.dataset.part);
   }, { signal });
@@ -568,6 +632,8 @@ export function createLabScene(host, select, unavailable) {
     dispose() {
       listeners.abort();
       observer.disconnect();
+      clearPreview();
+      previewMaterial.dispose();
       cancelAnimationFrame(request);
       tether.remove();
       model?.dispose();

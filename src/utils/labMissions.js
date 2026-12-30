@@ -51,7 +51,7 @@ export const SUBJECTS = {
     lesson: "Dijkstra’s algorithm repeatedly settles the reachable router with the smallest known cost.",
   },
   search: {
-    title: "Binary search", game: "Signal search", topic: "Halving a search interval", model: "sorting",
+    title: "Search", game: "Signal search", topic: "Binary search", model: "sorting",
     task: "Find the target by probing the middle of the active range. Use the lower middle for an even count.",
     gesture: "Select the bar at the middle index to test it.",
     commands: { probe: ["index"] },

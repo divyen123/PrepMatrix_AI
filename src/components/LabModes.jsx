@@ -3,12 +3,26 @@ import { ArrowRight, Boxes, Check, ChevronDown, CloudCheck, CloudOff, Code2, Com
 import { SUBJECTS } from "../utils/labMissions.js";
 import { AWARDS, labStats } from "../utils/labProgress.js";
 import { campaignStatus, isCampaign, levels } from "../utils/labCampaign.js";
+import { algorithms, algorithmStatus, tiers } from "../utils/labAlgorithms.js";
 import "./LabModes.css";
 
 const modes = {
   explore: ["Explore", Compass], play: ["Play", Gamepad2], code: ["Code", Code2],
   visualize: ["Visualizer", Boxes], challenge: ["Challenge", Swords],
 };
+
+export function AlgorithmSelect({ subject, mode, algorithm, selectMethod }) {
+  const name = subject === "cpu" ? "CPU scheduling" : SUBJECTS[subject].title + " algorithm";
+  return <label className="lab-method">
+    <select aria-label={name} value={algorithm} onChange={e => selectMethod(e.target.value)}>
+      <optgroup label={name}>
+        {Object.entries(algorithms[subject]).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+      </optgroup>
+      <option value="">{mode === "explore" ? "Overview & walkthrough" : "Classic missions"}</option>
+    </select>
+    <ChevronDown size={16}/>
+  </label>;
+}
 
 function Progress({ stats, progress, close, navigate, status, retry, today }) {
   const dialog = useRef(null);
@@ -45,7 +59,23 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
           })}
         </div>)}
       </div>
-      <p>Earn XP once per mission, scenario stage and topic code exercise. Replays can improve your stars.
+      <details className="lab-algorithm-records">
+        <summary>Algorithm progress</summary>
+        <div className="lab-grid">
+          <span>Algorithm</span><span>Play</span><span>Challenge</span>
+          {Object.entries(algorithms).flatMap(([id, methods]) => Object.entries(methods).map(([method, { label }]) =>
+            <div key={method}>
+              <strong title={label}>{label.split(" · ")[0]}</strong>
+              {["play","challenge"].map(mode => {
+                const { completed } = algorithmStatus(progress.records, id, mode, method);
+                return <button key={mode} className="pl-btn" data-earned={!!completed}
+                  aria-label={label + " " + modes[mode][0] + " " + completed + " of " + tiers.length}
+                  onClick={() => navigate(mode, id, method)}>{completed}/{tiers.length}</button>;
+              })}
+            </div>))}
+        </div>
+      </details>
+      <p>Earn XP once per mission, algorithm level, scenario stage and code exercise. Replays can improve your stars.
         Complete a daily challenge for 10 bonus XP and a streak day.
         {progress.days.includes(today) && " Today’s bonus collected."}</p>
       <footer><small role="status" className="lab-sync">
@@ -61,16 +91,18 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
   </dialog>;
 }
 
-export default function LabModes({ mode, subject, progress, today, navigate, status, retry }) {
+export default function LabModes({ mode, subject, progress, today, navigate, status, retry, algorithm, openProgressItem }) {
   const [open, setOpen] = useState(false);
   const stats = labStats(progress, today);
   return <div className="lab-modes">
     <nav aria-label="Lab mode">
       {Object.entries(modes).map(([key, info]) => {
         const [label, Icon] = info;
-        const count = isCampaign(key) ? campaignStatus(progress.records, subject, key).completed : null;
-        const completed = count != null ? count === levels.length : progress.records[subject + "." + key];
-        const title = count != null ? label + " · " + count + "/" + levels.length + " missions" :
+        const total = algorithm ? tiers.length : levels.length;
+        const count = isCampaign(key) ? (algorithm ? algorithmStatus(progress.records, subject, key, algorithm) :
+          campaignStatus(progress.records, subject, key)).completed : null;
+        const completed = count != null ? count === total : progress.records[subject + "." + key];
+        const title = count != null ? label + " · " + count + "/" + total + " missions" :
           completed ? label + " · " + completed + " stars" : label;
         return <button type="button" key={key} className="pl-btn" aria-pressed={mode === key}
           aria-label={label + " mode"} title={title}
@@ -81,6 +113,6 @@ export default function LabModes({ mode, subject, progress, today, navigate, sta
       {status === "offline" ? <CloudOff size={16}/> : <Trophy size={16}/>}<span>Level {stats.level}</span><b>{stats.xp} XP</b><ChevronDown size={14}/>
     </button>
     {open && <Progress {...{ stats, progress, status, retry, today }} close={() => setOpen(false)}
-      navigate={(key, id) => { setOpen(false); navigate(key, id); }}/>}
+      navigate={(key, id, method) => { setOpen(false); openProgressItem(key, id, method); }}/>}
   </div>;
 }
