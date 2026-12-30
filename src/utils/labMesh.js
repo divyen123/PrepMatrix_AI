@@ -44,7 +44,7 @@ export function buildMesh(count, random, outages = 0) {
 // Once a checkpoint has been scanned it is legal to retrace a cable. Within
 // each leg, discard previously visited routers and reserve the destination
 // until all scans are done. Recompute from the actual prefix to allow ties.
-export function routeFrom(state, stops) {
+export function routeFrom(state, stops, phases) {
   const { nodes, links, path, leg, legStart } = state;
   const route = [path.at(-1)];
   let cost = 0;
@@ -53,7 +53,7 @@ export function routeFrom(state, stops) {
     if (i < stops.length - 1) blocked.add(stops.at(-1));
     const allowed = nodes.filter(id => !blocked.has(id));
     if (!allowed.includes(stops[i])) return null;
-    const trip = routingFrames(links, allowed, route.at(-1), stops[i]).at(-1);
+    const trip = routingFrames(phases?.[i] ?? links, allowed, route.at(-1), stops[i]).at(-1);
     if (!trip.path.length) return null;
     route.push(...trip.path.slice(1));
     cost += trip.cost;

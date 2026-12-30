@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assignments, boardSizes, laneItems, shipLane } from "./labAssignments.js";
+import { assignments, boardSizes, defaultBoardSize, laneItems, shipLane } from "./labAssignments.js";
 import { guidedTurn } from "./labGuidance.js";
 import { missionInputs, readMissionRun } from "./labMissionCode.js";
 import { applyMove, boardFrame, makeMission, solved, SUBJECTS, traversal } from "./labMissions.js";
@@ -23,13 +23,15 @@ function play(m, checkMove = () => {}) {
 
 test("all topics have solvable missions with consistent guidance, results and board identities", () => {
   for (const id of Object.keys(SUBJECTS)) {
-    assert.equal(assignments[id].length, 3);
-    for (const variant of [0, 1, 2]) {
+    assert.equal(assignments[id].length, 6);
+    for (const variant of assignments[id].keys()) {
       for (const hard of [false, true]) {
+        const defaultSize = defaultBoardSize(id, variant, hard);
+        if (variant) assert.ok(defaultSize > defaultBoardSize(id, variant - 1, hard));
         for (const size of [8, undefined, boardSizes[id][2]]) {
           const m = makeMission(id, 21451, hard, { variant, size });
           const original = structuredClone(m.initial);
-          assert.equal(m.size, size ?? boardSizes[id][Number(hard)]);
+          assert.equal(m.size, size ?? defaultSize);
           assert.ok(!solved(m, m.initial));
           const history = play(m, (before, [command], after) => {
             const cue = guidedTurn(m, before);

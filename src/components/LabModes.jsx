@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Boxes, Check, ChevronDown, CloudCheck, CloudOff, Code2, Compass, Flame, Gamepad2, RefreshCw, Star, Swords, Trophy, X, Zap } from "lucide-react";
 import { SUBJECTS } from "../utils/labMissions.js";
 import { AWARDS, labStats } from "../utils/labProgress.js";
+import { campaignStatus, isCampaign, levels } from "../utils/labCampaign.js";
 import "./LabModes.css";
 
 const modes = {
@@ -32,16 +33,20 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
         {Object.entries(SUBJECTS).map(([id, topic]) => <div key={id}>
           <strong>{topic.title}</strong>
           {Object.keys(AWARDS).map(mode => {
-            const rating = progress.records[id + "." + mode];
+            const campaign = isCampaign(mode);
+            const rating = campaign ? campaignStatus(progress.records, id, mode).completed : progress.records[id + "." + mode];
             const label = topic.title + " · " + modes[mode][0];
-            return <button className="pl-btn" key={mode} data-earned={!!rating} title={label}
-              aria-label={label + (rating ? " · " + rating + " stars" : "")} onClick={() => navigate(mode, id)}>
-              {rating ? <>{rating}<Star size={12} fill="currentColor"/></> : <ArrowRight size={14}/>}
+            const detail = campaign ? (rating + " of " + levels.length + " missions") : (rating || 0) + " stars";
+            return <button className="pl-btn" key={mode} data-earned={!!rating} title={label + " · " + detail}
+              aria-label={label + " · " + detail} onClick={() => navigate(mode, id)}>
+              {campaign ? <>{rating}/{levels.length}{rating === levels.length && <Check size={13}/>}</> :
+                rating ? <>{rating}<Star size={12} fill="currentColor"/></> : <ArrowRight size={14}/>}
             </button>;
           })}
         </div>)}
       </div>
-      <p>Earn XP once per mode in each topic. Complete a daily challenge for 10 bonus XP and a streak day.
+      <p>Earn XP once per mission, scenario stage and topic code exercise. Replays can improve your stars.
+        Complete a daily challenge for 10 bonus XP and a streak day.
         {progress.days.includes(today) && " Today’s bonus collected."}</p>
       <footer><small role="status" className="lab-sync">
         {status === "synced" ? <><CloudCheck size={16}/>Saved to your academic profile</> :
@@ -63,9 +68,12 @@ export default function LabModes({ mode, subject, progress, today, navigate, sta
     <nav aria-label="Lab mode">
       {Object.entries(modes).map(([key, info]) => {
         const [label, Icon] = info;
-        const completed = progress.records[subject + "." + key];
+        const count = isCampaign(key) ? campaignStatus(progress.records, subject, key).completed : null;
+        const completed = count != null ? count === levels.length : progress.records[subject + "." + key];
+        const title = count != null ? label + " · " + count + "/" + levels.length + " missions" :
+          completed ? label + " · " + completed + " stars" : label;
         return <button type="button" key={key} className="pl-btn" aria-pressed={mode === key}
-          aria-label={label + " mode"} title={completed ? label + " · " + completed + " stars" : label}
+          aria-label={label + " mode"} title={title}
           onClick={() => { if (key !== mode) navigate(key, subject); }}><Icon size={16}/>{label}{completed && <Check size={12}/>}</button>;
       })}
     </nav>

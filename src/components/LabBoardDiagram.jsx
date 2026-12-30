@@ -64,11 +64,12 @@ export default function LabBoardDiagram({ m, frame, selected, pick }) {
     return <button key={i} className="pl-btn" onClick={() => pick("item:"+i)}
       data-state={stateAt(frame,i)} aria-pressed={selected === "item:"+i}
       aria-label={job ? "Job " + value + ", burst " + job.burst + " ms, released at " + job.release +
-        ", priority " + job.priority + ", deadline " + job.deadline : "Value " + value + " at index " + i}>
+        (m.variant === 1 ? ", priority " + job.priority : [2,3,5].includes(m.variant) ? ", deadline " + job.deadline : "") :
+        "Value " + value + " at index " + i}>
       {job ? <>
         <strong>J{value} · {job.burst} ms</strong>
         <small>{ready ? "Ready" : "Arrives"} · t{job.release}</small>
-        {m.variant !== 0 && <small>{m.variant === 1 ? "Priority " + job.priority : "Due " + job.deadline + " ms"}</small>}
+        {m.variant !== 0 && m.variant !== 4 && <small>{m.variant === 1 ? "Priority " + job.priority : "Due " + job.deadline + " ms"}</small>}
       </> : <>
         {m.id === "sorting" && <i style={{height: (12+value*1.1)+"px"}}/>}
         <b>{value}</b>

@@ -1,5 +1,8 @@
 import { applyMove, solved, suggestedMove, traversal } from "./labMissions.js";
 import { laneItems, searchDecision } from "./labAssignments.js";
+import { freightCue } from "./labAdvancedFreight.js";
+import { arrayReason } from "./labAdvancedArrays.js";
+import { cpuReason } from "./labAdvancedSystems.js";
 
 // A guided turn and its prediction come from the same transition the learner
 // will actually perform. Never advance the board in response to a prediction.
@@ -9,6 +12,7 @@ export function guidedTurn(m, state, selected = null) {
   if (!move) return null;
   const { state: after } = applyMove(m, state, move);
   if (!after) return null;
+  if (m.variant >= 3 && state.split != null) return freightCue(m, state, after, move);
   const { values, arrivals, output } = state;
   const target = m.goal[m.id === "search" ? state.results?.length ?? 0 : output.length];
   const [command, a, b] = move;
@@ -43,7 +47,8 @@ export function guidedTurn(m, state, selected = null) {
     case "dispatch": {
       const job = m.jobs[a];
       return cue(item(values.indexOf(a)), "Dispatch J" + a + ".",
-        "J" + a + " has arrived and wins under the current rule. It needs " + job.burst + " ms of CPU time.",
+        m.variant >= 3 ? cpuReason(m.variant, job, state.clock) :
+          "J" + a + " has arrived and wins under the current rule. It needs " + job.burst + " ms of CPU time.",
         prediction("When will this burst finish?", state.clock + job.burst + " ms", state.clock + job.burst + 1 + " ms"));
     }
     case "left":
@@ -51,7 +56,8 @@ export function guidedTurn(m, state, selected = null) {
     case "match": {
       const found = values[state.probe] === target;
       return cue(item(state.probe), command === "match" ? "Confirm the match." : "Keep the " + command + " half.",
-        found ? (m.variant ? "Save this candidate and look for another occurrence on the requested side." : "The probed value equals the requested key.") :
+        m.queries ? arrayReason(m, state, move) :
+          found ? (m.variant ? "Save this candidate and look for another occurrence on the requested side." : "The probed value equals the requested key.") :
           "Sorted order rules out the other half of the range.",
         prediction("Does this end the current request?", after.results.length > state.results.length ? "Yes" : "No",
           after.results.length > state.results.length ? "No" : "Yes"));
@@ -85,7 +91,8 @@ export function guidedTurn(m, state, selected = null) {
         value === target ? "Found it" : value < target ? "Go right" : "Go left";
       return cue(item(a), "Probe " + value + " at index " + a + ".",
         "The midpoint of indices " + state.low + " to " + state.high + " is " + a + " after rounding down.",
-        prediction("Compare with " + target + ". What happens next?", answer, answer === "Go left" ? "Go right" : "Go left"));
+        prediction((m.queries ? "Find " + m.queries[state.results.length] + " " : "Compare with ") + target +
+          ". What happens next?", answer, answer === "Go left" ? "Go right" : "Go left"));
     }
     case "hop":
       return cue(a, "Select router " + a + ".",
@@ -106,7 +113,8 @@ export function guidedTurn(m, state, selected = null) {
         "Select " + values[i] + ", then " + end + " to " + command + ".";
       const reachable = linked && traversal(after).visited.length;
       return cue(focus < 0 ? "null" : item(focus), gesture,
-        linked ? "Fix the pointer from " + a + " first so its chain is ready when you reach it from the head." :
+        m.variant >= 3 ? arrayReason(m, state, move) :
+          linked ? "Fix the pointer from " + a + " first so its chain is ready when you reach it from the head." :
           m.adjacent ? "These neighboring bars are out of order. Swapping them removes one inversion." :
           "Index " + i + " is the first mismatch. Put " + values[j] + " in its final position.",
         linked ? prediction("How many nodes will be reachable from the head?", reachable, reachable === values.length ? reachable - 1 : values.length) :

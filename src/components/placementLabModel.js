@@ -374,7 +374,7 @@ function records(draw, frame, capacity) {
         draw.box(item,[.13,.17,.55],[dx,-.97,0],0xecac50,.028);
       }
       draw.label(item, "J" + value + " · " + job.burst + " ms", [0,.37,.52], "value", item.id,.31);
-      draw.label(item, "t" + job.release + (frame.variant === 1 ? " · P" + job.priority : frame.variant === 2 ? " · d" + job.deadline : ""),
+      draw.label(item, "t" + job.release + (frame.variant === 1 ? " · P" + job.priority : [2, 3, 5].includes(frame.variant) ? " · d" + job.deadline : ""),
         [0,-.34,.52], "index", item.id,.25);
     } else {
       draw.label(item, value, [0,.2,.52], "value", item.id,.38);

@@ -389,7 +389,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
         <Suspense fallback={<div className="pl-loading" role="status">Preparing the lab…</div>}>
           <LabMission key={roundKey} {...{ mode, subject, calendar, record, advance, progress, drafts, setDrafts, setLanguage, onReviewMoves, review, setReview }}
             round={rounds[roundKey]} saveRound={saveRound}
-            scenario={scenario} openScenario={openScenario} restartScenario={restartScenario}
+            scenario={scenario} scenarioId={scenarioId} openScenario={openScenario} restartScenario={restartScenario}
             nextStage={() => openScenario(scenarioId)}
             stageScores={scenario?.stages.map(([id]) => rounds[missionKey(id, scenarioId)]?.game?.stars || 0)}
             board={{ world, setWorld, language }}/>

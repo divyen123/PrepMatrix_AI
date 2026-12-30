@@ -1,22 +1,33 @@
 import { buildMesh, routeFrom } from "./labMesh.js";
+import { levels } from "./labCampaign.js";
+import { advancedFreightNames, advancedFreight, advancedFreightMove, nextAdvancedFreightMove } from "./labAdvancedFreight.js";
+import { advancedArrayNames, advancedArray, queryDecision, queryMove } from "./labAdvancedArrays.js";
+import { advancedSystemNames, advancedNetwork, advancedScheduler, cpuPolicy, cpuRank } from "./labAdvancedSystems.js";
 
 export const ASSIGNMENT_REPLAY_LIMIT = 512;
 
 export const assignments = {
-  stack: ["Harbor transfer", "Single crane", "Split shipments"],
-  queue: ["Flight connections", "Standby line", "Rolling arrivals"],
-  linked: ["Circular metro", "Break the loop", "Reverse service"],
-  sorting: ["Narrow conveyor", "Heavy freight", "Two loading zones"],
-  networks: ["Emergency route", "Customs gateway", "Double relay"],
-  search: ["Missing records", "First timestamp", "Last timestamp"],
-  cpu: ["Live scheduler", "Priority dispatch", "Deadline first"],
+  stack: ["Harbor transfer", "Single crane", "Split shipments", ...advancedFreightNames.stack],
+  queue: ["Flight connections", "Standby line", "Rolling arrivals", ...advancedFreightNames.queue],
+  linked: ["Circular metro", "Break the loop", "Reverse service", ...advancedArrayNames.linked],
+  sorting: ["Narrow conveyor", "Heavy freight", "Two loading zones", ...advancedArrayNames.sorting],
+  networks: ["Emergency route", "Customs gateway", "Double relay", ...advancedSystemNames.networks],
+  search: ["Missing records", "First timestamp", "Last timestamp", ...advancedArrayNames.search],
+  cpu: ["Live scheduler", "Priority dispatch", "Deadline first", ...advancedSystemNames.cpu],
 };
 
 export const boardSizes = {
-  stack: [10, 14, 24, "crates"], queue: [12, 16, 24, "bags"], linked: [10, 15, 24, "nodes"],
-  sorting: [12, 16, 24, "bars"], networks: [12, 17, 26, "routers"],
-  search: [24, 40, 64, "keys"], cpu: [9, 12, 20, "jobs"],
+  stack: [8, 11, 24, "crates"], queue: [8, 11, 24, "bags"], linked: [9, 12, 24, "nodes"],
+  sorting: [8, 10, 24, "bars"], networks: [10, 14, 26, "routers"],
+  search: [16, 24, 64, "keys"], cpu: [8, 10, 20, "jobs"],
 };
+
+export function defaultBoardSize(id, variant, hard) {
+  const [standard, advanced, max] = boardSizes[id];
+  const start = hard ? advanced : standard;
+  const end = hard ? max : max - 4;
+  return start + Math.round((end - start) * variant / (levels.length - 1));
+}
 
 const numberOrder = (a, b) => a - b;
 export const laneOf = (state, value) => state.values.indexOf(value) < state.split ? 0 : 1;
@@ -38,7 +49,7 @@ function freight(m, values, random) {
     const goal = [];
     let cursor = split;
     while (order.length) {
-      const range = Math.min(order.length, m.hard ? 8 : 5);
+      const range = Math.min(order.length, (m.hard ? 5 : 3) + 2 * m.variant);
       const start = Math.max(0, Math.min(order.length - range, cursor - Math.ceil(range / 2)));
       const at = start + (goal.length ? random(range) : 0);
       goal.push(...order.splice(at, 1));
@@ -70,7 +81,8 @@ function freight(m, values, random) {
     while (lanes.some(lane => lane.length)) {
       const lane = lanes[0].length && lanes[1].length ? random(2) : Number(!lanes[0].length);
       const belt = lanes[lane];
-      const offset = goal.length ? random(Math.min(belt.length, m.hard ? 5 : 3)) : 2;
+      const range = rolling ? (m.hard ? 5 : 4) : 2;
+      const offset = goal.length ? random(Math.min(belt.length, range)) : 2;
       belt.push(...belt.splice(0, offset));
       goal.push(belt.shift());
       if (incoming.length) belt.push(incoming.shift());
@@ -98,7 +110,8 @@ function railway(m, values, shuffle, random) {
   const next = values.map((_, i) => i + 1 === n ? null : i + 1);
   if (m.variant === 2) next[n - 1] = 0;
   else {
-    for (let i = 1; i < n - 2; i += m.hard ? 3 : 4) {
+    const spacing = (m.hard ? 3 : 4) + (circular ? 2 : 0);
+    for (let i = 1; i < n - 2; i += spacing) {
       next[i - 1] = i + 1;
       next[i] = random(2) && i > 1 ? i - 1 : null;
     }
@@ -125,13 +138,28 @@ function sortCargo(m, values, random) {
   const order = [numberOrder, (a, b) => b - a, (a, b) => (a % 2 - b % 2) || a - b][m.variant];
   const goal = values.slice().sort(order);
   if (adjacent) {
-    // Bounded disorder keeps even a large board playable one swap at a time.
+    // Each swap of an ascending pair adds exactly one inversion.
     values = goal.slice();
-    for (let i = 1; i < values.length; i++) {
-      const distance = 1 + random(Math.min(i, m.hard ? 4 : 2));
-      values.splice(i - distance, 0, ...values.splice(i, 1));
+    const swaps = Math.ceil(values.length * (m.hard ? .6 : .5));
+    for (let k = 0; k < swaps; k++) {
+      const pairs = values.map((_, i) => i).filter(i => values[i] < values[i + 1]);
+      const i = pairs[random(pairs.length)];
+      [values[i], values[i + 1]] = [values[i + 1], values[i]];
     }
-  } else if (values.every((value, i) => value === goal[i])) values.reverse();
+  } else {
+    // Sattolo's shuffle produces one cycle. Reserve two correct positions
+    // on the second mission, then require a full permutation on the third.
+    values = goal.slice();
+    const slots = values.map((_, i) => i);
+    if (m.variant === 1) {
+      slots.splice(random(slots.length), 1);
+      slots.splice(random(slots.length), 1);
+    }
+    for (let i = slots.length - 1; i > 0; i--) {
+      const a = slots[i], b = slots[random(i)];
+      [values[a], values[b]] = [values[b], values[a]];
+    }
+  }
   return { initial: { values }, goal, adjacent,
     topic: adjacent ? "Adjacent swaps" : m.variant === 1 ? "Descending order" : "Partition and sort",
     task: [
@@ -157,6 +185,7 @@ function archive(m, n, random) {
   const goal = [values[random(third)], values[n - 1 - random(third)]];
   if (!variant) goal[1]++;
   if (hard) goal.push(values[third + random(third)] + (variant ? 1 : 0));
+  if (variant === 2 && !hard) goal.push(values[third] + 1);
   return { initial: { values, low: 0, high: n - 1, probe: null, candidate: null, results: [] },
     goal, commands: { probe: ["index"], left: [], right: [], ...(variant ? {} : { match: [] }) },
     topic: ["Exact search", "Lower boundary", "Upper boundary"][variant],
@@ -169,7 +198,7 @@ function archive(m, n, random) {
 }
 
 export function readyJobs(m, state) {
-  const rank = job => [job.burst, job.priority, job.deadline][m.variant];
+  const rank = job => m.variant >= 3 ? cpuRank(m.variant, job, state.clock) : [job.burst, job.priority, job.deadline][m.variant];
   return state.values.map(id => m.jobs[id]).filter(job => job.release <= state.clock)
     .sort((a, b) => rank(a) - rank(b) || a.burst - b.burst || a.id - b.id);
 }
@@ -186,7 +215,8 @@ function scheduler(m, n, random) {
   return { jobs, initial: { values, clock: 0, wait: 0, missed: 0 }, goal: [], commands: { dispatch: ["job"] },
     topic: ["Shortest job first", "Priority scheduling", "Earliest deadline"][m.variant],
     task: "Can you schedule the incoming jobs? At each dispatch choose the ready job with the " + rule +
-      ". Break ties by shorter burst, then lower job ID. Each job runs to completion.",
+      ". " + (m.variant ? "Break ties by shorter burst, then lower job ID." : "Break ties by lower job ID.") +
+      " Each job runs to completion.",
     gesture: "Select a ready job. Dimmed jobs have not arrived yet.",
     hint: "Compare arrival times to the clock. Rank only the jobs already waiting, then apply the tie rules.",
     lesson: "Waiting time equals start time minus arrival time. Jobs arriving during a burst must wait until that burst finishes." };
@@ -213,12 +243,18 @@ function network(m, n, random) {
 
 export function buildAssignment(m, options, { random, sample, shuffle }) {
   const sizes = boardSizes[m.id];
-  const n = Math.max(8, Math.min(sizes[2], Math.trunc(options.size) || sizes[Number(m.hard)]));
   const variant = Number.isInteger(options.variant) && assignments[m.id][options.variant] ? options.variant : 0;
+  const n = Math.max(8, Math.min(sizes[2], Math.trunc(options.size) || defaultBoardSize(m.id, variant, m.hard)));
   m.variant = variant;
   m.size = n;
   m.game = assignments[m.id][variant];
   const values = sample(n);
+  if (variant >= 3) {
+    if (m.id === "cpu") return advancedScheduler(m, n, random);
+    if (m.id === "networks") return advancedNetwork(m, n, random);
+    if (m.id === "stack" || m.id === "queue") return advancedFreight(m, values, random);
+    return advancedArray(m, values, shuffle, random);
+  }
   switch (m.id) {
     case "stack":
     case "queue": return freight(m, values, random);
@@ -231,6 +267,7 @@ export function buildAssignment(m, options, { random, sample, shuffle }) {
 }
 
 export function nextFreightMove(m, s) {
+  if (m.variant >= 3) return nextAdvancedFreightMove(m, s);
   const target = m.goal[s.output.length];
   const lane = laneOf(s, target);
   const items = laneItems(s, lane);
@@ -245,6 +282,7 @@ export function nextFreightMove(m, s) {
 
 export function freightMove(m, s, command, lane = 0) {
   if (lane !== 0 && lane !== 1) return { error: "Choose lane 0 (A) or 1 (B)." };
+  if (m.variant >= 3) return advancedFreightMove(m, s, command, lane);
   const lanes = [laneItems(s, 0), laneItems(s, 1)];
   const items = lanes[lane];
   if (!items.length) return { error: "This lane is empty. Choose the other lane." };
@@ -286,12 +324,14 @@ export function freightMove(m, s, command, lane = 0) {
 }
 
 export function searchDecision(m, s) {
+  if (m.queries) return queryDecision(m, s);
   const target = m.goal[s.results.length];
   const value = s.values[s.probe];
   return value === target ? ["match", "left", "right"][m.variant] : value < target ? "right" : "left";
 }
 
 export function searchMove(m, s, command, index) {
+  if (m.queries) return queryMove(m, s, command, index);
   const target = m.goal[s.results.length];
   const state = { ...s };
   if (s.probe == null) {
@@ -327,8 +367,9 @@ export function dispatchJob(m, s, id) {
   const job = readyJobs(m, s)[0];
   if (id !== job.id) {
     if (m.jobs[id]?.release > s.clock) return { error: "That job has not arrived. Check the clock." };
-    return { error: "Check the ready jobs. Choose the " + ["shortest burst", "lowest priority number", "earliest deadline"][m.variant] +
-      ", then shortest burst and lowest ID." };
+    const rule = m.variant >= 3 ? cpuPolicy(m.variant).rule : ["shortest burst", "lowest priority number", "earliest deadline"][m.variant];
+    return { error: "Check the ready jobs. Choose the " + rule +
+      (m.variant ? ", then shortest burst and lowest ID." : ", then lowest ID.") };
   }
   const values = s.values.filter(j => j !== id);
   const end = s.clock + job.burst;

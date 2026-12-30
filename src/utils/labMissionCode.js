@@ -19,14 +19,16 @@ export function missionStarter(m, language) {
 export function missionInputs(m) {
   const { values, arrivals, next, links } = m.initial;
   if (links) {
-    const costs = Object.fromEntries(Object.entries(links).filter(([, edge]) => edge.up).map(([id, edge]) => [id, edge.cost]));
-    return { costs, start: m.source, destination: m.destination, ...(m.size ? { stops: m.goal } : {}) };
+    const prices = edges => Object.fromEntries(Object.entries(edges).filter(([, edge]) => edge.up).map(([id, edge]) => [id, edge.cost]));
+    return { costs: prices(links), start: m.source, destination: m.destination, ...(m.size ? { stops: m.goal } : {}),
+      ...(m.phases ? { phases: m.phases.map(prices) } : {}) };
   }
   const inputs = { values };
   if (next) inputs.successors = next.map(i => values[i] ?? null);
   if (arrivals) inputs.arrivals = arrivals;
   if (m.size) {
     if (m.jobs) return { values, jobs: Object.values(m.jobs) };
+    if (m.queries) return { values, targets: m.goal, queries: m.queries };
     if (m.id === "search") return { values, targets: m.goal, boundary: ["exact", "first", "last"][m.variant] };
     if (next) inputs.tailNext = m.circular ? m.goal[0] : null;
     if (m.initial.split != null) inputs.split = m.initial.split;

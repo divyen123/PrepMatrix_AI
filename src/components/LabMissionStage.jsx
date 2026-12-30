@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Crosshair, Maximize2, Minimize2, MousePointer2, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowRight, Check, Crosshair, Flame, Heart, Maximize2, Minimize2, MousePointer2, RotateCcw, Undo2 } from "lucide-react";
 import { boardFrame, sequence, traversal } from "../utils/labMissions.js";
 import { laneItems } from "../utils/labAssignments.js";
 import { linkId } from "../utils/routingLab.js";
@@ -8,7 +8,9 @@ import { createRoutingScene } from "./routingScene.js";
 import { recordColumns, stateAt } from "./placementLabModel.js";
 import PlacementLabScene from "./PlacementLabScene";
 import LabViewTools from "./LabViewTools";
-import useBoardFullscreen from "./useBoardFullscreen";
+import { levels, moveLimit } from "../utils/labCampaign.js";
+import { freightStatus } from "../utils/labAdvancedFreight.js";
+import { arrayMoveError } from "../utils/labAdvancedArrays.js";
 import "./RoutingLab.css";
 
 function Route({ state, topology, onSelect, reset, unavailable, world, focus }) {
@@ -70,7 +72,7 @@ function FlatBoard({ m, frame, onSelect, selected }) {
   </div>;
 }
 
-function Goal({ m, state, complete }) {
+function Goal({ m, state, selected, complete }) {
   const { id, goal } = m;
   const { output, values } = state;
   let title = "Delivery order", items = goal, done = i => i < output.length, current = output.length;
@@ -101,7 +103,10 @@ function Goal({ m, state, complete }) {
     title = "Target";
     if (state.results) {
       current = state.results.length;
-      items = goal.map((key, i) => i < current ? key + " → " + (state.results[i] == null ? "absent" : "[" + state.results[i] + "]") : key);
+      items = goal.map((key, i) => {
+        const label = m.queries ? m.queries[i] + " " + key : key;
+        return i < current ? label + " → " + (state.results[i] == null ? "absent" : "[" + state.results[i] + "]") : label;
+      });
       done = i => i < current;
     } else {
       done = () => complete;
@@ -112,12 +117,28 @@ function Goal({ m, state, complete }) {
     <div><span>{title}</span><div className="mission-chips">
       {items.map((v, i) => <b data-state={done(i) ? "done" : current === i ? "current" : undefined} key={i}>{v}</b>)}
     </div></div>
+    {state.split != null && m.variant >= 3 && !complete && <samp>{freightStatus(m, state)}</samp>}
+    {id === "stack" && !complete && m.variant === 1 && <samp>Ship from A only</samp>}
+    {id === "stack" && !complete && m.variant === 2 && <samp>Even → A · Odd → B</samp>}
     {state.arrivals?.length > 0 && <div><span>Incoming</span><samp>{sequence(state.arrivals)}</samp></div>}
+    {id === "linked" && m.variant >= 3 && !complete && <div>
+      <span>Open links</span><samp>{state.next.filter(i => i == null).length}{m.variant === 5 && " / 2"}</samp>
+      <span>Free destinations</span><samp>{values.filter((_, i) => !state.next.includes(i)).join(", ") || "None"}</samp>
+    </div>}
+    {id === "sorting" && m.variant >= 3 && !complete && <samp>
+      {m.variant === 3 ? "Lift at [0] · " + values[0] : m.variant === 4 ?
+        "Pallet " + goal[0] + " at [" + values.indexOf(goal[0]) + "]" :
+        selected == null ? "Even lane ↔ Odd lane at [" + (values.length - 2) + "] and [" + (values.length - 1) + "]" :
+          "Connected to [" + selected + "] · " + values.flatMap((v, i) =>
+            i !== selected && !arrayMoveError(m, state, selected, i) ? ["[" + i + "] " + v] : []).join(" or ")}
+    </samp>}
     {id === "networks" && <div>
       {state.leg < goal.length && <><span>Next stop</span><samp>{sequence(goal.slice(state.leg))}</samp></>}
       <span>Cost</span><samp>{state.cost} / {m.limit}</samp></div>}
     {id === "cpu" && <div><span>Clock</span><samp>{state.clock ?? output.reduce((a, b) => a + b, 0)} ms</samp>
-      {m.jobs && <span>t = arrival{m.variant === 2 ? " · d = deadline" : m.variant === 1 ? " · P = priority" : ""}</span>}</div>}
+      {m.jobs && <span>t = arrival{[2, 3, 5].includes(m.variant) ? " · d = deadline" : m.variant === 1 ? " · P = priority" : ""}</span>}
+      {m.variant >= 3 && <samp>{m.variant === 3 ? "Slack = d − clock − burst" : m.variant === 4 ?
+        "Ratio = 1 + (clock − t) / burst" : "Slack ≤ 2 ms? Least slack first. Otherwise highest ratio."}</samp>}</div>}
     {id === "search" && !complete && <div><span>Indices</span><samp>{state.low} … {state.high}</samp>
       {state.candidate != null && <samp>Saved [{state.candidate}]</samp>}</div>}
   </div>;
@@ -141,6 +162,8 @@ function AssignmentControls({ m, state, act, cue }) {
         {stack ? choice(["transfer", lane], lane ? "B → A" : "A → B", !list.length) :
           m.variant === 1 ? !lane && choice(["divert"], "A → B", !list.length) :
           choice(["rotateBelt", lane], "Rotate " + label, list.length < 2)}
+        {m.commands.liftPair && choice(["liftPair", lane], "Lift 2 · " + label, list.length < 2)}
+        {m.commands.rotatePair && choice(["rotatePair", lane], "Rotate 2 · " + label, list.length < 3)}
       </div>;
     })}
   </div>;
@@ -160,7 +183,7 @@ function AssignmentControls({ m, state, act, cue }) {
   return null;
 }
 
-function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, cue }) {
+function Controls({ m, state, act, undo, reset, moves, selected, complete, locked, cue, exhausted }) {
   const { id } = m;
   const { values, arrivals } = state;
   const value = values[selected];
@@ -169,7 +192,8 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
     queue: [["take", "Deliver", values[0]], ["rotate", "Rotate", values[0] == null ? undefined : "↻"]],
   }[id];
   return <div className="mission-controls">
-    {complete ? <strong><Check size={17}/>Objective reached</strong> : locked ? <span>Limit reached</span> :
+    {complete ? <strong><Check size={17}/>Objective reached</strong> : exhausted ?
+      <button className="pl-btn pl-run" onClick={reset}>Restart board</button> : locked ? <span>Limit reached</span> :
       state.split != null || state.results || state.layout ? <AssignmentControls {...{ m, state, act, cue }}/> : buttons ?
       buttons.map(([name, label, item], i) => <button key={name} className={"pl-btn" + ((cue ? cue.command === name : i === 0) ? " pl-run" : "")}
         data-cue={cue?.command === name || undefined}
@@ -178,18 +202,37 @@ function Controls({ m, state, act, undo, reset, moves, selected, complete, locke
         { sorting: m.adjacent ? "Select neighboring bars" : "Select two bars", linked: "Select a source node", networks: "Choose the next hop", cpu: "Select a job", search: "Choose the midpoint" }[id]}</span>}
     {id === "linked" && selected != null && !locked && !complete && <button className="pl-btn" onClick={() => act(["connect",value,null])}>Set null</button>}
     <div className="mission-undo">
-      <button className="pl-btn" onClick={undo} disabled={!moves} title="Undo move" aria-label="Undo move"><Undo2 size={16}/>Undo</button>
+      <button className="pl-btn" onClick={undo} disabled={!moves || exhausted} title="Undo move" aria-label="Undo move"><Undo2 size={16}/>Undo</button>
       <button className="pl-btn pl-quiet" onClick={reset} title="Restart mission" aria-label="Restart mission"><RotateCcw size={16}/></button>
     </div>
   </div>;
 }
 
+function ChallengeMeter({ m, state, moves, challenge }) {
+  const { hearts, combo, restored } = challenge;
+  const level = levels[m.variant];
+  const network = m.id === "networks";
+  const label = hearts + " of " + level.hearts + " hearts remaining";
+  return <div className="mission-hud" role="group" aria-label="Challenge status">
+    <span className="mission-hearts" role="img" aria-label={label} title={label}>
+      {Array.from({ length: level.hearts }, (_, i) =>
+        <Heart key={i} size={15} aria-hidden="true" data-live={i < hearts} fill={i < hearts ? "currentColor" : "none"}/>)}
+    </span>
+    <span className="mission-combo" data-restored={restored} role="status"
+      title={"Restore one heart with " + level.combo + " valid moves in a row"}>
+      {restored ? <><Heart size={14} fill="currentColor"/>+1 heart</> :
+        <><Flame size={15}/><span>Combo</span> {combo}/{level.combo}</>}
+    </span>
+    <span>{network ? "Cost" : "Moves"} <b>{network ? state.cost : moves} / {moveLimit(m)}</b></span>
+  </div>;
+}
+
 export default function LabMissionStage({ m, state, complete, world, setWorld, language, act, selected, select, moves,
-  undo, reset, locked, message, error, children, cue, recovery }) {
+  undo, reset, locked, message, error, children, cue, recovery, challenge, exhausted, fullscreen, outcome }) {
   const [flat, setFlat] = useState(false);
   const [camera, setCamera] = useState(0);
   const [notice, setNotice] = useState(null);
-  const { expanded, board, button, toggle } = useBoardFullscreen();
+  const { expanded, board, button, toggle } = fullscreen;
   const frame = useMemo(() => boardFrame(m, state), [m, state]);
   const { values } = frame;
   const canAct = act && !complete && !locked;
@@ -261,6 +304,7 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
           </button>
         </div>
       </div>
+      {challenge && <ChallengeMeter {...{ m, state, moves, challenge }}/>}
       <div className="pl-stage">
         {diagram ? <LabBoardDiagram {...{ m, frame, selected: focus, pick }}/> :
           flat ? <FlatBoard {...{ m, frame, selected: focus }} onSelect={pick}/> :
@@ -270,6 +314,7 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
               onUnavailable={() => setFlat(true)} capacity={m.size ?? 6} selected={focus} resetKey={camera}
               onSelect={pick} onDrop={canAct ? pick : undefined}/>
           </div>}
+        {expanded && outcome && <div className="mission-cover"><div className="mission-panel">{outcome}</div></div>}
       </div>
       <div className="mission-feedback" data-error={!!error} role="status">
         {error ? <Crosshair size={15}/> : complete ? <Check size={16}/> : act ? <MousePointer2 size={14}/> : <ArrowRight size={15}/>}
@@ -278,11 +323,11 @@ export default function LabMissionStage({ m, state, complete, world, setWorld, l
         {recovery}
       </div>
     </div>
-    <Goal {...{ m, state, complete }}/>
+    <Goal {...{ m, state, selected, complete }}/>
     {children && canAct && (state.split != null || state.probe != null) && <div className="mission-controls">
       <AssignmentControls {...{ m, state, act, cue }}/>
     </div>}
-    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, cue }}/>}
+    {children || <Controls {...{ m, state, act, undo, reset, moves, selected, complete, locked, cue, exhausted }}/>}
   </section>;
 }
 

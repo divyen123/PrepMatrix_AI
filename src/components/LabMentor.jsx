@@ -49,6 +49,7 @@ export default function LabMentor({ m, state, problem, onHint }) {
         "Explain my current obstacle and ask one guiding question. Do not reveal the solution.",
         m.task, "Goal " + JSON.stringify(m.goal), "Board " + JSON.stringify(state),
         m.jobs ? "Jobs " + JSON.stringify(m.jobs) : "",
+        m.queries ? "Current request " + m.queries[state.results.length] + " " + m.goal[state.results.length] : "",
         state.split != null ? "Lane A is values before index split. Lane B is the rest. Lane A = 0, B = 1." : "",
         "Available operations " + JSON.stringify(m.commands), m.limit ? "Cost limit " + m.limit : "",
         problem ? "Last board feedback " + problem : "",

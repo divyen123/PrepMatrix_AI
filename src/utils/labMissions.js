@@ -1,5 +1,6 @@
 import { buildAssignment, dispatchJob, freightMove, nextFreightMove, readyJobs, searchDecision, searchMove } from "./labAssignments.js";
 import { routeFrom } from "./labMesh.js";
+import { advancedMove, arrayMoveError } from "./labAdvancedArrays.js";
 import { INITIAL_LINKS, linkId, routingFrames } from "./routingLab.js";
 
 // Operation arities are shared by the board, the editor and the replay validator.
@@ -190,6 +191,7 @@ export function suggestedMove(m, s) {
   if (s.split != null) return nextFreightMove(m, s);
   if (m.jobs) return ["dispatch", readyJobs(m, s)[0].id];
   if (s.probe != null) return [searchDecision(m, s)];
+  if (m.variant >= 3 && (m.id === "linked" || m.id === "sorting")) return advancedMove(m, s);
   const target = m.goal[output.length];
   switch (m.id) {
     case "stack": return last(values) === target ? ["pop"] : s.arrivals.includes(target) ? ["push"] : null;
@@ -212,7 +214,7 @@ export function suggestedMove(m, s) {
     case "search": return ["probe", Math.floor((s.low + s.high) / 2)];
     case "cpu": return ["run", Math.min(...values)];
     case "networks": {
-      const remaining = routeFrom(s, m.goal);
+      const remaining = routeFrom(s, m.goal, m.phases);
       if (remaining && s.cost + remaining.cost === m.limit) return ["hop", remaining.route[1]];
       return undefined;
     }
@@ -260,6 +262,8 @@ export function applyMove(m, s, action) {
       const i = values.indexOf(a), j = b === null ? null : values.indexOf(b);
       if (i < 0 || j === -1 || i === j) return { error: "Choose two different nodes or set the next pointer to null." };
       if (s.next[i] === j) return { error: "That connection already exists." };
+      const error = m.variant >= 3 && arrayMoveError(m, s, a, b);
+      if (error) return { error };
       state.next = s.next.slice();
       state.next[i] = j;
       const walk = traversal(state);
@@ -267,12 +271,15 @@ export function applyMove(m, s, action) {
         (walk.cycle ? "Loop returns to " + values[walk.repeat] + "." : "Traversal ends at null.");
       break;
     }
-    case "swap":
+    case "swap": {
       if (!index(a) || !index(b) || a === b) return { error: "Choose two different valid bar indices, starting at 0." };
       if (m.adjacent && Math.abs(a - b) !== 1) return { error: "Only neighboring bars can swap in this round." };
+      const error = m.variant >= 3 && arrayMoveError(m, s, a, b);
+      if (error) return { error };
       [state.values[a], state.values[b]] = [values[b], values[a]];
       message = "Swapped " + values[a] + " and " + values[b] + ".";
       break;
+    }
     case "hop": {
       const from = last(s.path);
       const edge = typeof a === "string" && s.nodes.includes(a) && s.links[linkId(from, a)];
@@ -286,6 +293,10 @@ export function applyMove(m, s, action) {
         state.leg++;
         state.legStart = s.path.length;
         if (a !== m.destination) message += " Scan complete. Next stop " + m.goal[state.leg] + ".";
+        if (m.phases?.[state.leg]) {
+          state.links = m.phases[state.leg];
+          message += m.variant === 5 ? " Costs and outages changed." : " Link costs updated.";
+        }
       }
       break;
     }

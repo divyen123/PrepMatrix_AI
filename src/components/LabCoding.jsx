@@ -32,7 +32,7 @@ function Inputs({ problem, language, state }) {
   </details>;
 }
 
-export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, record, advance, progress, review, setReview }) {
+export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, record, advance, progress, review, setReview, fullscreen }) {
   const { language } = board;
   const key = [m.id, ...(m.size ? [m.variant, m.size, m.seed] : []), language].join(".");
   const source = review ? review.map(action => actionText(action, language)).join("\n") : drafts[key] ?? missionStarter(m, language);
@@ -144,7 +144,7 @@ export default function LabCoding({ m, drafts, setDrafts, board, setLanguage, re
     setPlaying(!playing);
   }
   return <div className="pl-content mission-layout mission-coding">
-    <LabMissionStage key={problem.seed} {...{ m: problem, state, complete }} {...board}
+    <LabMissionStage key={problem.seed} {...{ m: problem, state, complete, fullscreen }} {...board}
       message={frame?.message || "Run your code to replay each board command."} error={frame?.failed ? frame.message : ""}>
       <LabTransport {...{ step, last, playing, speed, setSpeed, play, seek }} reset={() => seek(0)} disabled={!last || busy}/>
     </LabMissionStage>

@@ -48,7 +48,20 @@ export function stageQuestion(m, history) {
   switch (m.id) {
     case "queue":
     case "stack": {
-      const action = m.id === "stack" ? "transfers" : m.variant === 1 ? "diversions" : "rotations";
+      if (m.variant >= 4) {
+        const pair = m.id === "stack" ? "liftPair" : "rotatePair";
+        const doubles = history.filter(({ action }) => action[0] === pair);
+        const linked = m.id === "queue" && m.variant === 5
+          ? doubles.filter(step => step.state.output.length % 2 === 0).length : 0;
+        return {
+          prompt: "How many individual tags did you reposition? Exclude deliveries and arrivals. Count repeated moves of a tag separately.",
+          data: history.length + " moves · " + output.length + " deliveries · " + doubles.length +
+            " double moves" + (linked ? " · " + linked + " extra linked turns" : ""),
+          hint: "Subtract deliveries. Add one extra tag per double move and one for each linked turn.",
+          answer: history.length - output.length + doubles.length + linked,
+        };
+      }
+      const action = m.id === "stack" ? "transfer moves" : m.variant === 1 ? "diversions" : "rotation moves";
       return {
         prompt: "How many " + action + " did you make?",
         data: history.length + " operations · " + output.length + " deliveries",
@@ -57,6 +70,15 @@ export function stageQuestion(m, history) {
       };
     }
     case "sorting": {
+      if (m.variant === 5) {
+        const cross = history.filter(({ action: [, a, b] }) => Math.abs(a - b) === 1).length;
+        return {
+          prompt: "A lane swap costs 2 energy units and a crossover costs 5. What was the total energy used?",
+          data: history.length + " swaps in total · " + cross + " crossovers",
+          hint: "Charge 2 for every swap, then add 3 for each crossover.",
+          answer: history.length * 2 + cross * 3,
+        };
+      }
       const initial = m.initial.values;
       return {
         prompt: "How many tags started to the right of " + initial[0] + " but belong before it in the final order?",
@@ -67,6 +89,15 @@ export function stageQuestion(m, history) {
     }
     case "linked": {
       const index = Math.floor(m.size * .65);
+      if (m.variant === 5) {
+        const hops = 2 * m.size + Math.floor(m.size / 2);
+        return {
+          prompt: "Start at station " + m.goal[index] + ". Which station number do you reach after " + hops + " hops?",
+          data: "Ring of " + m.size + " · " + m.goal.join(" → ") + " ↺",
+          hint: "Remove complete laps, then count the remaining arrows from the starting station.",
+          answer: m.goal[(index + hops) % m.size],
+        };
+      }
       return {
         prompt: "Starting at the head, how many hops reach " + m.goal[index] + (m.circular ? " on the second lap?" : "?"),
         data: "Repaired route · " + m.goal.join(" → ") + (m.circular ? " ↺" : " → null"),
@@ -77,6 +108,13 @@ export function stageQuestion(m, history) {
     case "cpu": {
       const job = m.jobs[output.at(-1)];
       const start = state.clock - job.burst;
+      if (m.variant === 3 || m.variant === 5) return {
+        prompt: "What was J" + job.id + "’s slack in ms at dispatch? Use a negative number if it was already too late.",
+        data: "Arrived at " + job.release + " ms · Waited " + (start - job.release) + " ms · Burst " +
+          job.burst + " ms · Deadline " + job.deadline + " ms",
+        hint: "Add arrival and waiting time to get dispatch time. Subtract dispatch time and burst from the deadline.",
+        answer: job.deadline - state.clock,
+      };
       return {
         prompt: "How long did J" + job.id + " wait before starting, in milliseconds?",
         data: "Arrival " + job.release + " ms · Burst " + job.burst + " ms · Completion " + state.clock + " ms",
@@ -84,14 +122,24 @@ export function stageQuestion(m, history) {
         answer: start - job.release,
       };
     }
-    case "search": return {
+    case "search": return m.variant === 5 ? {
+      prompt: "A full scan costs 1 unit per key per request. Each binary probe costs 2 units. How many units did you save?",
+      data: m.size + " keys · " + m.goal.length + " requests · " + output.length + " probes",
+      hint: "Subtract twice the probe count from the cost of scanning every key on every request.",
+      answer: m.size * m.goal.length - 2 * output.length,
+    } : {
       prompt: "How many probes did you save against checking every key once for each request?",
       data: m.size + " keys · " + m.goal.length + " requests · " + output.length + " probes",
       hint: "Multiply the array size by the number of requests, then subtract the number of probes.",
       answer: m.size * m.goal.length - output.length,
     };
-    case "networks": return {
-      prompt: "If the return trip uses the same links, what is the round trip cost including 2 extra units per hop in each direction?",
+    case "networks": return m.variant === 5 ? {
+      prompt: "Each scan adds 3 ms and each hop adds 2 ms on top of cable latency. How many ms did this delivery take?",
+      data: state.path.join(" → ") + " · Cable latency " + state.cost + " ms · " + (m.goal.length - 1) + " scans",
+      hint: "Count the arrows for hops, including repeated links. Add both overheads to the recorded cable latency.",
+      answer: state.cost + 2 * (state.path.length - 1) + 3 * (m.goal.length - 1),
+    } : {
+      prompt: "At the same costs in both directions, what is the round trip cost including 2 extra units per hop each way?",
       data: state.path.join(" → ") + " · Outbound cost " + state.cost,
       hint: "Count links, add twice that count to the outbound cost, then double the result.",
       answer: 2 * (state.cost + 2 * (state.path.length - 1)),
