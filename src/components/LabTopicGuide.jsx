@@ -141,7 +141,7 @@ function WorkedExample({ subject, data }) {
   </div>;
 }
 
-export default function LabTopicGuide({ subject, algorithm, onStart, simulator, children }) {
+export default function LabTopicGuide({ subject, algorithm, onStart, simulator }) {
   const topic = topicGuides[subject];
   const data = topic.methods ? topic.methods[algorithm || topic.classic] : topic;
   return <section className="ltg-page" aria-label={SUBJECTS[subject].title + " overview"}>
@@ -149,7 +149,6 @@ export default function LabTopicGuide({ subject, algorithm, onStart, simulator, 
       <div className="ltg-copy">
         <div className="ltg-kicker"><BookOpen size={16}/>{SUBJECTS[subject].title} · Overview</div>
         {topic.intro && <p className="ltg-intro">{topic.intro}</p>}
-        {children}
         <h3>{data.heading}</h3>
         <p>{data.concept}</p>
         <h4>Where you’ll use it</h4><p>{data.example}</p>

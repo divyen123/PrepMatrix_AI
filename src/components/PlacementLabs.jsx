@@ -14,7 +14,7 @@ import { labCalendar } from "../utils/labProgress.js";
 import { algorithms, defaults } from "../utils/labAlgorithms.js";
 import { exampleIds, visualSample } from "../utils/labAlgorithmPrograms.js";
 import useLabProgress from "../hooks/useLabProgress.js";
-import LabModes, { AlgorithmSelect } from "./LabModes";
+import LabModes, { AlgorithmSelect, LabSelect } from "./LabModes";
 import LabViewTools from "./LabViewTools";
 import LabTransport from "./LabTransport";
 import LabTopicGuide from "./LabTopicGuide";
@@ -23,6 +23,7 @@ const LabMission = lazy(() => import("./LabMission"));
 const LabAlgorithm = lazy(() => import("./LabAlgorithm"));
 const LabVisualizer = lazy(() => import("./LabVisualizer"));
 const NetworkLab = lazy(() => import("./NetworkLab"));
+const NetworkLessonSelect = lazy(() => import("./NetworkLab").then(module => ({ default: module.NetworkLessonSelect })));
 const CodeMatrixPage = lazy(() => import("../pages/CodeMatrixPage"));
 const Scene = lazy(() => import("./PlacementLabScene"));
 const icons = { stack: Layers3, queue: ListStart, linked: Link2, sorting: ChartNoAxesColumn, networks: Network, search: Binary, cpu: Cpu };
@@ -165,12 +166,12 @@ function OperationControls({ labId, session, change, issue }) {
   }
   return (
     <div className="pl-operations">
-      <div className="pl-options" role="group" aria-label={labId === "sorting" ? "Sorting algorithm" : "Operation"}>
+      {labId !== "sorting" && <div className="pl-options" role="group" aria-label="Operation">
         {LABS[labId].operations.map(op => (
           <button type="button" key={op.id} className="pl-btn" aria-pressed={op.id === operation.id}
             onClick={() => change(op, input)}>{op.label}</button>
         ))}
-      </div>
+      </div>}
       {operation.usesValue && field("value", "Value", 1)}
       {operation.usesIndex && field("index", "Index")}
       {labId === "sorting" && (
@@ -197,7 +198,8 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [scenarioId, setScenarioId] = useState("");
   const [methods, setMethods] = useState(defaults);
   const hasMethods = !!algorithms[subject] && !scenarioId && ["explore", "play", "challenge"].includes(mode);
-  const showMethodBoard = hasMethods && (mode !== "explore" || lesson === "walk");
+  const isSimulator = mode === "explore" && lesson === "simulator";
+  const showMethodSelect = hasMethods && !isSimulator;
   const algorithm = hasMethods && methods[subject];
   const { progress, status, retry, record: storeResult } = useLabProgress(academicProfileDataId);
   const [extraSample, setExtraSample] = useState(null);
@@ -243,6 +245,10 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     shell.current.scrollTop = 0;
     setPlaying(false);
     setLesson(page);
+  }
+  function selectNetworkLesson(id) {
+    shell.current.scrollTop = 0;
+    setNetworkSession(current => ({ id, message: current.message, step: 0 }));
   }
   function navigate(nextMode, id, { scenario: nextScenario = "", page = "overview" } = {}) {
     if (mode === nextMode && selectedTopic === id && scenarioId === nextScenario) return;
@@ -394,19 +400,26 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
           </button>
         </div>
       </header>
-      <LabModes {...{ mode, subject, progress, navigate, status, retry, algorithm, openProgressItem }} today={calendar.day}/>
-      {mode === "explore" && <nav className="ltg-nav" aria-label="Explore topic">
-        {[["overview", "Overview"], ["walk", "Walkthrough"], ...(simulator ? [["simulator", "Simulator"]] : [])].map(([page, label]) =>
-          <button className="pl-btn pl-quiet" key={page} aria-pressed={lesson === page} onClick={() => showLesson(page)}>{label}</button>)}
-      </nav>}
-      {showMethodBoard && !algorithm && <div className="lab-classic">
-        <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>
-      </div>}
+      <LabModes {...{ mode, subject, progress, navigate, status, retry, algorithm, openProgressItem }} today={calendar.day}>
+        {showMethodSelect && <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>}
+        {isSimulator && subject === "sorting" &&
+          <LabSelect label="Sorting algorithm" value={operation.id}
+            onChange={id => change(lab.operations.find(op => op.id === id), input)}>
+            {lab.operations.map(op => <option key={op.id} value={op.id}>{op.label}</option>)}
+          </LabSelect>}
+        {isSimulator && subject === "networks" &&
+          <Suspense fallback={null}>
+            <NetworkLessonSelect value={networkSession.id} onChange={selectNetworkLesson}/>
+          </Suspense>}
+        {mode === "explore" && <LabSelect label="Explore view" value={lesson} onChange={showLesson}>
+          <option value="overview">Overview</option>
+          <option value="walk">Walkthrough</option>
+          {simulator && <option value="simulator">Simulator</option>}
+        </LabSelect>}
+      </LabModes>
       {mode === "explore" && lesson === "overview" ? (
-        <LabTopicGuide key={subject} subject={subject} algorithm={algorithm} onStart={showLesson} simulator={simulator}>
-          {hasMethods && <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>}
-        </LabTopicGuide>
-      ) : showMethodBoard && algorithm ? (
+        <LabTopicGuide key={subject} subject={subject} algorithm={algorithm} onStart={showLesson} simulator={simulator}/>
+      ) : showMethodSelect && algorithm ? (
         <Suspense fallback={<div className="pl-loading">Preparing the 3D board…</div>}>
           <LabAlgorithm key={roundKey} {...{ mode, subject, algorithm, selectMethod, progress, calendar, record,
             language, saveRound, navigate }} world={algorithmWorld} setWorld={setAlgorithmWorld} round={rounds[roundKey]}/>

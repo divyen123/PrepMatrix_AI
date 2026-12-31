@@ -11,17 +11,23 @@ const modes = {
   visualize: ["Visualizer", Boxes], challenge: ["Challenge", Swords],
 };
 
-export function AlgorithmSelect({ subject, algorithm, selectMethod }) {
-  const name = subject === "cpu" ? "CPU scheduling" : SUBJECTS[subject].title + " algorithm";
-  return <label className="lab-method">
-    <select aria-label={name} value={algorithm} onChange={e => selectMethod(e.target.value)}>
-      <optgroup label={name}>
-        {Object.entries(algorithms[subject]).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
-      </optgroup>
-      <option value="">Classic missions</option>
+export function LabSelect({ label, value, onChange, children }) {
+  return <label className="lab-select">
+    <select aria-label={label} value={value} onChange={e => onChange(e.target.value)}>
+      {children}
     </select>
     <ChevronDown size={16}/>
   </label>;
+}
+
+export function AlgorithmSelect({ subject, algorithm, selectMethod }) {
+  const name = subject === "cpu" ? "CPU scheduling" : SUBJECTS[subject].title + " algorithm";
+  return <LabSelect label={name} value={algorithm} onChange={selectMethod}>
+    <optgroup label={name}>
+      {Object.entries(algorithms[subject]).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+    </optgroup>
+    <option value="">Classic missions</option>
+  </LabSelect>;
 }
 
 function Progress({ stats, progress, close, navigate, status, retry, today }) {
@@ -91,7 +97,7 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
   </dialog>;
 }
 
-export default function LabModes({ mode, subject, progress, today, navigate, status, retry, algorithm, openProgressItem }) {
+export default function LabModes({ mode, subject, progress, today, navigate, status, retry, algorithm, openProgressItem, children }) {
   const [open, setOpen] = useState(false);
   const stats = labStats(progress, today);
   return <div className="lab-modes">
@@ -109,9 +115,12 @@ export default function LabModes({ mode, subject, progress, today, navigate, sta
           onClick={() => { if (key !== mode) navigate(key, subject); }}><Icon size={16}/>{label}{completed && <Check size={12}/>}</button>;
       })}
     </nav>
-    <button type="button" className="pl-btn lab-xp" aria-haspopup="dialog" aria-label="Lab progress" onClick={() => { setOpen(true); retry(); }}>
-      {status === "offline" ? <CloudOff size={16}/> : <Trophy size={16}/>}<span>Level {stats.level}</span><b>{stats.xp} XP</b><ChevronDown size={14}/>
-    </button>
+    <div className="lab-mode-actions">
+      {children}
+      <button type="button" className="pl-btn lab-xp" aria-haspopup="dialog" aria-label={`Level ${stats.level}, lab progress`} onClick={() => { setOpen(true); retry(); }}>
+        {status === "offline" ? <CloudOff size={16}/> : <Trophy size={16}/>}<b>Level {stats.level}</b><ChevronDown size={14}/>
+      </button>
+    </div>
     {open && <Progress {...{ stats, progress, status, retry, today }} close={() => setOpen(false)}
       navigate={(key, id, method) => { setOpen(false); openProgressItem(key, id, method); }}/>}
   </div>;

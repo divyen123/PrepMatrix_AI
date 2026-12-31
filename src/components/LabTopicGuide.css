@@ -7,7 +7,7 @@
   grid-template-columns: minmax(0, .92fr) minmax(365px, 1.08fr); gap: 22px clamp(24px, 4vw, 64px);
 }
 .ltg-copy, .ltg-practice { min-width: 0; }
-.ltg-kicker, .ltg-quiz strong, .ltg-example > div, .ltg-quiz > div, .ltg-card footer, .ltg-nav {
+.ltg-kicker, .ltg-quiz strong, .ltg-example > div, .ltg-quiz > div, .ltg-card footer {
   display: flex; align-items: center; gap: 9px;
 }
 .ltg-kicker { font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 720; color: var(--pl-teal); }
@@ -15,7 +15,6 @@ body .placement-labs .ltg-copy h3 { color: #eff6ff; margin: 13px 0; font-size: c
 body .placement-labs .ltg-copy h4 { margin: 22px 0 6px; color: #e5f1ff; font-size: .98rem; text-align: left; }
 body .placement-labs .ltg-page p { margin: 0; text-align: left; color: #c2d4e9; font-size: .91rem; line-height: 1.6; }
 body .placement-labs .ltg-page p.ltg-intro { color: #e3edfd; margin: 12px 0 17px; }
-.ltg-copy .lab-method { width: fit-content; }
 .ltg-quiz > div { flex-wrap: wrap; }
 .ltg-quiz { border-top: 1px solid #314059; margin-top: 22px; padding-top: 18px; }
 .ltg-quiz strong { font-size: .86rem; color: #ffd38e; }
@@ -41,8 +40,6 @@ body .placement-labs .ltg-example > p { padding: 15px 20px 10px; min-height: 4.7
 .ltg-player button:first-child { margin-right: auto !important; }
 .ltg-player button:last-child { margin-left: auto !important; }
 .ltg-card footer { justify-content: flex-end; flex-wrap: wrap; padding-top: 16px; }
-.ltg-nav { justify-content: center; border-bottom: 1px solid var(--pl-border); padding: 5px; gap: 3px; flex: none; }
-body .placement-labs .ltg-nav .pl-btn { min-height: 30px !important; height: 30px !important; font-size: .78rem; }
 @media (prefers-reduced-motion: no-preference) {
   .ltg-frame { animation: ltg-shift .22s ease-out; }
   @keyframes ltg-shift { from { opacity: .6; transform: translateY(4px); } }
@@ -66,5 +63,4 @@ body .placement-labs .ltg-nav .pl-btn { min-height: 30px !important; height: 30p
   body .placement-labs .ltg-example > p { padding: 10px 12px; min-height: 5.5em; }
   body .placement-labs .ltg-page p { font-size: .83rem; }
   .ltg-player { padding: 4px 8px 12px; gap: 4px !important; }
-  body .placement-labs .ltg-nav .pl-btn { padding-inline: 7px !important; font-size: .72rem; }
 }

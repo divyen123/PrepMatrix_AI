@@ -13,6 +13,7 @@
 }
 .algo-toolbar, .algo-hud, .algo-row { justify-content: space-between; }
 .algo-toolbar { padding: 13px 16px 9px; }
+.algo-board[data-board-expanded] .algo-toolbar { justify-content: flex-end; }
 .algo-hud { padding: 3px 18px 11px; color: #aec3db; font-size: .78rem; }
 .algo-hud strong { color: #edf6ff; font-weight: 600; margin-right: auto; }
 .algo-hud > span:last-child { font: .78rem var(--pl-code); white-space: nowrap; }
@@ -113,8 +114,8 @@ body .placement-labs .algo-diagram[data-topic=sorting] button.pl-btn { justify-c
   .algo-actions { gap: 4px; }
   .algo-cells { gap: 4px; }
   .algo-cells b { font-size: .75rem; padding: 4px 6px; }
-  body .placement-labs .algo-toolbar .lab-method select { font-size: .83rem; padding-left: 9px; padding-right: 22px; }
-  .algo-toolbar .lab-method svg { right: 6px; }
+  body .placement-labs .algo-toolbar .lab-select select { font-size: .83rem; padding-left: 9px; padding-right: 22px; }
+  .algo-toolbar .lab-select svg { right: 6px; }
   body .placement-labs .algo-actions button.pl-btn { padding-inline: 6px !important; min-width: 30px !important; font-size: .75rem; }
 }
 @media(max-height: 540px) {
@@ -123,8 +124,8 @@ body .placement-labs .algo-diagram[data-topic=sorting] button.pl-btn { justify-c
 }
 @media(max-width: 530px) {
   .algo-toolbar:has(select[aria-label="CPU scheduling"]) { flex-wrap: wrap; gap: 4px; }
-  .algo-toolbar:has(select[aria-label="CPU scheduling"]) .lab-method { flex: 1 1 100%; }
-  body .placement-labs .algo-toolbar .lab-method select { max-width: none; }
+  .algo-toolbar:has(select[aria-label="CPU scheduling"]) .lab-select { flex: 1 1 100%; }
+  body .placement-labs .algo-toolbar .lab-select select { max-width: none; }
   .algo-toolbar:has(select[aria-label="CPU scheduling"]) .algo-view { width: 100%; justify-content: space-between; }
   .algo-hud { gap: 4px; }
   .algo-health { gap: 1px; }

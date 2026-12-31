@@ -172,7 +172,8 @@ export default function LabAlgorithm({ subject, algorithm, mode, round, saveRoun
   return <div className="algo-layout">
     <section className="algo-board" ref={board} data-board-expanded={expanded || undefined} aria-label={method.label + " board"}>
       <div className="algo-toolbar">
-        <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>
+        {expanded ? <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/> :
+          <strong>{method.label.split(" · ")[0]}</strong>}
         <div className="algo-view">
           <LabViewTools flat={flat} world={world} setWorld={setWorld} reset={world ? () => setCamera(c => c + 1) : null}/>
           <button type="button" ref={button} className="pl-btn pl-quiet" onClick={toggle} aria-pressed={expanded}

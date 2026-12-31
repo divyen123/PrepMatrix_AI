@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { buildNetworkTrace, buildTcpExchange, NETWORK_LABS, TCP_PHASES } from "../utils/networkLab.js";
 import { buildSignalTrace, SIGNAL_LAB } from "../utils/signalLab.js";
+import { LabSelect } from "./LabModes";
 import LabTransport from "./LabTransport";
 import { createNetworkScene } from "./networkScene.js";
 import "./NetworkLab.css";
@@ -15,35 +16,24 @@ const lessons = [
   { id: "routing", title: "Routing", component: lazy(() => import("./RoutingLab")) },
   { id: "waves", title: "Transmission", component: lazy(() => import("./WaveLab")) },
 ];
-const shortTitles = { routed: "Routed", tcp: "Handshake", signals: "Bits & parity", waves: "Waves" };
+
+export function NetworkLessonSelect({ value, onChange }) {
+  return <LabSelect label="Network lesson" value={value} onChange={onChange}>
+    {lessons.map(({ id, title, description }) =>
+      <option key={id} value={id} title={description}>{title}</option>)}
+  </LabSelect>;
+}
 
 export default function NetworkLab({ session, setSession, speed, setSpeed }) {
   const current = lessons.find(lesson => lesson.id === session.id);
   const Experiment = current.component;
-  return (
-    <>
-      <nav className="net-lessons pl-options" aria-label="Network lesson">
-        {lessons.map(lesson => (
-          <button type="button" key={lesson.id} className="pl-btn" aria-pressed={lesson === current}
-            aria-label={lesson.title} title={lesson.description || lesson.title}
-            onClick={event => {
-              if (lesson === current) return;
-              event.currentTarget.closest(".pl-shell").scrollTop = 0;
-              setSession({ id: lesson.id, message: session.message, step: 0 });
-            }}>
-            <span>{lesson.title}</span><b>{shortTitles[lesson.id] || lesson.title}</b>
-          </button>
-        ))}
-      </nav>
-      {Experiment ? (
-        <Suspense fallback={<div role="status" className="pl-loading">Opening {current.title}…</div>}>
-          <Experiment speed={speed} setSpeed={setSpeed} message={session.message}
-            onMessage={message => setSession(state => ({ ...state, message }))}/>
-        </Suspense>
-      ) : (
-        <PacketLab key={session.id} session={session} setSession={setSession} lesson={current} speed={speed} setSpeed={setSpeed}/>
-      )}
-    </>
+  return Experiment ? (
+    <Suspense fallback={<div role="status" className="pl-loading">Opening {current.title}…</div>}>
+      <Experiment speed={speed} setSpeed={setSpeed} message={session.message}
+        onMessage={message => setSession(state => ({ ...state, message }))}/>
+    </Suspense>
+  ) : (
+    <PacketLab key={session.id} session={session} setSession={setSession} lesson={current} speed={speed} setSpeed={setSpeed}/>
   );
 }
 
