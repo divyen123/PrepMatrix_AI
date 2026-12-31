@@ -101,6 +101,9 @@ export default function CodeMatrixWindow({ children, onClose, topLayer = false }
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (event.key !== "Tab" && event.key !== "Escape") return;
+      // A nested native dialog owns Tab and Escape until it closes.
+      if (windowRef.current?.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         if (windowRef.current?.querySelector(".cmx-reset-dialog")) return;
         if (event.target instanceof Element && event.target.closest(".cm-editor")) return;
@@ -108,7 +111,6 @@ export default function CodeMatrixWindow({ children, onClose, topLayer = false }
         requestClose();
         return;
       }
-      if (event.key !== "Tab") return;
       const focusable = Array.from(windowRef.current?.querySelectorAll(FOCUSABLE_SELECTOR) || [])
         .filter((element) => !element.closest('[aria-hidden="true"]') && !element.hasAttribute("hidden"));
       if (!focusable.length) return;

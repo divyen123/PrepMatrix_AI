@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Boxes, ChartColumn, ChevronLeft, ChevronRight, Crosshair, FileCode2, Layers3, Lightbulb, LoaderCircle, Maximize2, Minimize2, MousePointer2,
+  Boxes, ChartColumn, ChevronRight, Crosshair, FileCode2, Layers3, Lightbulb, LoaderCircle, Maximize2, Minimize2, MousePointer2,
   Orbit, Play, RotateCcw, Square, Table2, Terminal, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { createCodeMatrixBrowserRun } from "../utils/codeMatrixRuntime.js";
 import { traceProgram, readCodeTrace } from "../utils/labCodeTrace.js";
 import { visualExamples } from "../utils/labVisualExamples.js";
 import {
-  buildSeries, chooseVariable, CONSOLE, displayValue, lineSummary, nextPrediction, PAGE_SIZE, samplePointers,
+  buildSeries, chooseVariable, CONSOLE, displayValue, lineSummary, nextPrediction, samplePointers,
 } from "../utils/labVisualData.js";
 import CodeMatrixEditor from "./CodeMatrixEditor";
 import LabTransport from "./LabTransport";
@@ -44,35 +44,27 @@ function DataStage({ series, step, name, pointers, pause, busy, empty, trace, se
   const [fallback, setFallback] = useState(false);
   const [table, setTable] = useState(false);
   const [vertical, setVertical] = useState(null);
-  const [page, setPage] = useState(null);
   const [picked, setPicked] = useState(null);
   const [displayed, setDisplayed] = useState(name);
   if (displayed !== name) {
     setDisplayed(name);
     setPicked(null);
-    setPage(null);
   }
   const host = useRef(null);
   const view = useRef(null);
   const handler = useRef(null);
   const cells = series[step];
-  const pages = Math.max(1, Math.ceil(cells.length / PAGE_SIZE));
-  // Follow the current index on longer boards until a student chooses a page.
-  const follow = Math.max(0, picked ?? pointers.points[0] ?? 0);
-  const start = Math.min(page ?? Math.floor(follow / PAGE_SIZE), pages - 1) * PAGE_SIZE;
-  const visible = useMemo(() => cells.slice(start, start + PAGE_SIZE), [cells, start]);
   const flat = table || fallback;
   const selected = cells[picked];
   const caption = name === CONSOLE ? "Output" : name;
   const stack = vertical ?? name === "stack";
-  const capacity = stack ? Math.min(PAGE_SIZE, Math.max(1, ...series.map(items => items.length))) : 0;
 
   function pick(index) {
     pause();
     setPicked(current => current === index ? null : index);
   }
   useLayoutEffect(() => {
-    handler.current = i => pick(i === null ? null : start + i);
+    handler.current = pick;
   });
   useLayoutEffect(() => {
     if (flat) return;
@@ -82,8 +74,8 @@ function DataStage({ series, step, name, pointers, pause, busy, empty, trace, se
     return () => { view.current?.dispose(); view.current = null; };
   }, [flat]);
   useLayoutEffect(() => {
-    view.current?.update(visible, name, picked, pointers, capacity);
-  }, [visible, name, picked, pointers, flat, capacity]);
+    view.current?.update(cells, name, picked, pointers, stack);
+  }, [cells, name, picked, pointers, flat, stack]);
 
   return <div className="lv-stage">
     <div className="lv-bar">
@@ -104,18 +96,13 @@ function DataStage({ series, step, name, pointers, pause, busy, empty, trace, se
     </div>
     <div className="lv-viewport">
       {flat ? <div className="lv-flat" key="flat">
-        {visible.map(cell => <button className="pl-btn" key={cell.index} data-new={cell.changed}
+        {cells.map(cell => <button className="pl-btn" key={cell.index} data-new={cell.changed}
           aria-pressed={cell.index === picked} onClick={() => pick(cell.index)}>
           <small>{displayValue(cell.label, 10)}</small>{displayValue(cell.value, 18)}</button>)}
       </div> : <div className="lv-canvas" key="webgl" ref={host}/>}
       {(!cells.length || busy) && <div className="lv-empty">
         {busy ? <><LoaderCircle className="lv-spinner" size={24}/>Tracing your program…</> :
         <><Boxes size={29}/>{empty || (name === CONSOLE ? "Nothing printed at this step." : "This collection is empty.")}</>}
-      </div>}
-      {pages > 1 && <div className="lv-pages">
-        <button className="pl-btn" aria-label="Previous values" disabled={!start} onClick={() => { setPicked(null); setPage(start / PAGE_SIZE - 1); }}><ChevronLeft size={15}/></button>
-        {start + 1}–{start + visible.length} of {cells.length}
-        <button className="pl-btn" aria-label="Next values" disabled={start + PAGE_SIZE >= cells.length} onClick={() => { setPicked(null); setPage(start / PAGE_SIZE + 1); }}><ChevronRight size={15}/></button>
       </div>}
     </div>
     <div className="lv-inspect">

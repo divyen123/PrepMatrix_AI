@@ -688,8 +688,8 @@ export default function CodeMatrixPage({
               <div className="cmx-panel-bar">
                 {isWeb ? <div className="cmx-file-tabs" role="tablist" aria-label="Web files">{["html", "css", "javascript"].map((id) => <button type="button" role="tab" aria-selected={editorLanguage === id} key={id} onClick={() => { setWebTab(id); setActiveLine(0); setLineRequest(null); }}>{CODE_MATRIX_LANGUAGES.find((item) => item.id === id).file}</button>)}</div> : <span><FileCode2 size={15} />{editorFile}</span>}
                 <div className="cmx-file-actions">
-                  {!embedded && <CodeMatrixSaveNote academicProfileId={academicProfileDataId} language={editorLanguage}
-                    code={code} webFiles={isWeb ? codeMatrixCompanions(editorLanguage, drafts) : undefined} />}
+                  <CodeMatrixSaveNote academicProfileId={academicProfileDataId} language={editorLanguage}
+                    code={code} webFiles={isWeb ? codeMatrixCompanions(editorLanguage, drafts) : undefined} />
                   <button type="button" aria-label="Download code" title="Download current code file · Ctrl / ⌘ + S" onClick={downloadCode}><Download size={16} /></button>
                   <button type="button" aria-label={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} title={sourceFullscreen ? "Exit code fullscreen" : "Open code fullscreen"} onClick={() => void toggleSourceFullscreen()}>{sourceFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
                   <button type="button" aria-label="Reset code to starter" title="Reset code to starter" onClick={() => setResetOpen(true)}><RotateCcw size={15} /></button>

@@ -22,7 +22,7 @@ body .placement-labs .lv-view[data-board-expanded] {
   body .placement-labs .lv-view[data-board-expanded] { inset: 4px; border-radius: 10px; }
 }
 .lv-source { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; }
-.lv-heading, .lv-heading > div, .lv-bar, .lv-inspect, .lv-pages,
+.lv-heading, .lv-heading > div, .lv-bar, .lv-inspect,
 .lv-variables > div, .lv-explanation, .lv-explanation > div, .lv-console > div, .lv-console strong, .lv-lesson {
   display: flex; align-items: center; gap: 9px;
 }
@@ -54,7 +54,7 @@ body .placement-labs button.lv-value, .lv-slot {
 body .placement-labs button.lv-value {
   color: #effaff !important;
   background: transparent !important; box-shadow: none !important; border: 0 !important;
-  padding: 5px 4px !important; border-radius: 5px !important; height: auto !important;
+  padding: .12em !important; border-radius: 5px !important; height: auto !important;
   min-height: 0 !important; min-width: 0 !important; width: auto !important; cursor: pointer; transition: none !important;
 }
 body .placement-labs button.lv-value:hover { color: var(--pl-teal) !important; }
@@ -62,7 +62,7 @@ body .placement-labs button.lv-value[aria-pressed=true] { color: #ffdb8b !import
 .lv-canvas .lv-slot { color: #b7d6ff; pointer-events: none; }
 .lv-canvas [hidden] { display: none !important; }
 .lv-flat, .lv-empty { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 12px; }
-.lv-flat { align-content: center; overflow: auto; }
+.lv-flat { align-content: safe center; overflow: auto; }
 body .placement-labs .lv-flat button.pl-btn { height: auto !important; padding: 10px !important; flex-direction: column; font-family: var(--pl-code); }
 .lv-flat small { color: #95a8c3; }
 .lv-flat button[data-new=true] small { color: var(--pl-teal); }
@@ -72,7 +72,6 @@ body .placement-labs .lv-flat button.pl-btn { height: auto !important; padding: 
   .lv-spinner { animation: lv-spin 1s linear infinite; }
   @keyframes lv-spin { to { transform: rotate(360deg); } }
 }
-.lv-pages { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); font-size: .74rem; z-index: 2; border-radius: 10px; background: #0d1729db; }
 .lv-inspect { position: relative; padding: 4px 17px 10px; font-size: .75rem; color: var(--pl-muted); min-height: 43px; }
 .lv-inspect code { color: #ffda87; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body .placement-labs .lv-inspect button.pl-btn { height: 29px !important; min-height: 29px !important; font-size: .75rem; }

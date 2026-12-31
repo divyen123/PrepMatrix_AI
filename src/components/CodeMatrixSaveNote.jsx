@@ -17,8 +17,16 @@ export default function CodeMatrixSaveNote({ academicProfileId, language, code, 
   const [folderId, setFolderId] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 2200);
+    return () => clearTimeout(timer);
+  }, [saved]);
 
   function openPicker() {
+    setSaved(false);
     setFolderId("");
     setFolders(null);
     setFolderLoadFailed(false);
@@ -72,6 +80,11 @@ export default function CodeMatrixSaveNote({ academicProfileId, language, code, 
       }, { academicProfileId });
       if (!noteId) throw new Error("Could not confirm the save. Try again.");
       setDraft(null);
+      // The app's toast sits behind the native dialog used by Interactive Labs.
+      if (triggerRef.current?.closest("dialog[open]")) {
+        setSaved(true);
+        return;
+      }
       const destination = folders.find(folder => folder.id === folderId);
       toast.success(destination ? `Code saved to ${destination.name}` : "Code saved to Notes", {
         actionLabel: "Open",
@@ -96,12 +109,12 @@ export default function CodeMatrixSaveNote({ academicProfileId, language, code, 
       <button ref={triggerRef} type="button" className="cmx-save-note" aria-label="Save to Notes" aria-haspopup="dialog"
         title={webFiles ? "Save all three web files to Notes" : "Save to Notes"}
         disabled={!code.trim()} onClick={openPicker}>
-        <NotebookPen size={15} />
-        <span>Save to Notes</span>
+        {saved ? <Check size={15} /> : <NotebookPen size={15} />}
+        <span aria-live="polite">{saved ? "Saved to Notes" : "Save to Notes"}</span>
       </button>
       {draft && (
         <dialog ref={dialogRef} className="cmx-save-dialog" aria-labelledby="cmx-save-title"
-          onCancel={event => { event.preventDefault(); close(); }}
+          onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}
           onClick={event => { if (event.target === event.currentTarget) close(); }}>
           <form onSubmit={save}>
             <header>

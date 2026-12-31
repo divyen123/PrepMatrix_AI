@@ -62,6 +62,7 @@ const FIXTURE = `
 
 let vite;
 let page;
+let SaveNote;
 let hooks;
 let state;
 let previousWindow;
@@ -72,7 +73,7 @@ before(async () => {
   globalThis.window = new EventTarget();
   globalThis.document = { body: {}, querySelector: () => null, addEventListener() {}, removeEventListener() {} };
   const modules = { 'virtual:celebration-hooks': HOOKS, 'virtual:celebration-fixture': FIXTURE,
-    'virtual:celebration-router': 'export const useLocation = () => ({ key: "test", state: null }); export const Link = () => null;' };
+    'virtual:celebration-router': 'export const useLocation = () => ({ key: "test", state: null }); export const useNavigate = () => () => {}; export const Link = () => null;' };
   vite = await createServer({
     appType: 'custom', logLevel: 'silent', server: { middlewareMode: true },
     plugins: [{
@@ -104,6 +105,7 @@ before(async () => {
     }],
   });
   ({ default: page } = await vite.ssrLoadModule('/src/pages/CodeMatrixPage.jsx'));
+  ({ default: SaveNote } = await vite.ssrLoadModule('/src/components/CodeMatrixSaveNote.jsx'));
   hooks = await vite.ssrLoadModule('virtual:celebration-hooks');
   ({ state } = await vite.ssrLoadModule('virtual:celebration-fixture'));
 });
@@ -163,6 +165,17 @@ test('only a note launch runs its saved file once, after the editor has loaded i
     await settle();
     assert.equal(state.compilerRuns[1].code, 'console.log(7)');
   }
+});
+
+test('the lab popup passes the edited draft and active profile to Save to Notes', () => {
+  const launch = { source: 'lab', title: 'Stack', task: 'Push', language: 'python', code: 'stack = []' };
+  reset(false, launch);
+  const edited = 'stack = [1, 2, 3]';
+  editor(render(launch)).props.onChange(edited);
+  const save = find(render(launch), element => element.type === SaveNote);
+  assert.equal(save.props.academicProfileId, 'celebration-test-profile');
+  assert.equal(save.props.language, 'python');
+  assert.equal(save.props.code, edited);
 });
 
 test('a complete correct practice suite celebrates once and retains grading and reward behavior', async () => {

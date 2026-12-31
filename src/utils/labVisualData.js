@@ -1,6 +1,5 @@
 // Keep the console independent of student-defined identifiers.
 export const CONSOLE = ":stdout";
-export const PAGE_SIZE = 8;
 const own = (object, key) => Object.hasOwn(object, key);
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
