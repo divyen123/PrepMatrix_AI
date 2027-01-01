@@ -1,6 +1,7 @@
 import { normalizeAcademicProfile } from "./academicProfile.js";
 import { normalizeLearningState } from "./learningMastery.js";
 import { normalizeLearningMemoryState } from "./learningMemoryDecay.js";
+import { normalizeTopicVisuals } from "./studyVisual.js";
 
 export const MAX_LEARNING_NOTEBOOKS_PER_USER = 30;
 export const MAX_LEARNING_NOTEBOOK_TITLE_LENGTH = 180;
@@ -1280,6 +1281,8 @@ export function normalizeLearningNotebook(value = {}, options = {}) {
     )
     : "";
   const revisedNotes = normalizeRevisedNotes(source?.revisedNotes ?? source?.notes, topics);
+  const topicVisuals = normalizeTopicVisuals(source?.topicVisuals, topics);
+  const visualRequestsLeft = Number(source?.visualRequestsLeft);
   const learningNotebookContext = {
     ...(notebookId ? { id: notebookId } : {}),
     subjectName,
@@ -1345,6 +1348,9 @@ export function normalizeLearningNotebook(value = {}, options = {}) {
       },
     ),
     sources: normalizeSources(options.sources ?? source?.sources ?? source?.sourceFiles),
+    ...(Object.keys(topicVisuals).length ? { topicVisuals } : {}),
+    // AI requests still included with this notebook. Only the server changes it.
+    ...(Number.isInteger(visualRequestsLeft) && visualRequestsLeft > 0 ? { visualRequestsLeft } : {}),
     learningState,
     memoryDecayState,
     model: cleanInline(options.model ?? source?.model, 120),

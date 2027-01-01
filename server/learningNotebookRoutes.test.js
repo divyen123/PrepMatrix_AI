@@ -2008,6 +2008,9 @@ test("keeps ordinary nonmedical postgraduate notebooks placement-aware", async (
   assert.equal(response.body.notebook.careerPreparation.enabled, true);
   assert.equal(response.body.notebook.medicalTraining.enabled, false);
   assert.equal(harness.stored.length, 1);
+  // Enough AI requests to draw a visual for each of its eight topics come with the notebook.
+  assert.equal(response.body.notebook.visualRequestsLeft, 5);
+  assert.equal(harness.stored[0].visualRequestsLeft, 5);
   assert.equal(harness.aiQuota.calls.refund.length, 0);
 });
 

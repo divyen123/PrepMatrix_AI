@@ -24,6 +24,12 @@ test("pointer zoom stays anchored through desktop density, existing pan and both
   }
 });
 
+test("a large map fitted below the usual limit never zooms in when zooming out", () => {
+  const fitted = { zoom: 0.3, x: 10, y: 10 };
+  assert.equal(zoomAt(fitted, -0.1, { x: 0, y: 0 }), fitted);
+  assert.equal(zoomAt(fitted, 0.1, { x: 0, y: 0 }).zoom, 0.4);
+});
+
 test("the map claims wheel and pinch zoom locally while other scrolling passes through", () => {
   const calls = [];
   let wheel;
@@ -77,6 +83,10 @@ test("fullscreen fits the measured graph including negative coordinates and wrap
   assert.equal(view.x + 125 * view.zoom, canvas.clientWidth / 2);
   assert.ok(view.y + 100 * view.zoom >= 24);
   assert.ok(view.y + 560 * view.zoom <= canvas.clientHeight - 56);
+
+  const wide = [0, 4_000].map(offsetLeft => ({ offsetLeft, offsetTop: 0, offsetWidth: 180, offsetHeight: 60 }));
+  const small = fitWorktree({ ...canvas, querySelectorAll: () => wide });
+  assert.ok(small.x >= 0 && small.x + 4_180 * small.zoom <= canvas.clientWidth, "a wide map is not cut off");
 });
 
 test("new children use the nearest free space below their parent without moving siblings", () => {

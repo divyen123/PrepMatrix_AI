@@ -116,6 +116,19 @@ export function prepmatrixPwaBuildPlugin() {
   }
 }
 
+// Every browser the app supports reads woff2, so the maths fonts' older formats stay out of the build
+// and out of the offline cache.
+export function mathFontsPlugin() {
+  return {
+    name: "prepmatrix-math-fonts",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/[\\/]katex[\\/]dist[\\/]katex(?:\.min)?\.css/u.test(id)) return null
+      return { code: code.replace(/,\s*url\([^)]+\)\s*format\("(?:woff|truetype)"\)/gu, ""), map: null }
+    },
+  }
+}
+
 function codeMatrixRuntimeCors(server) {
   server.middlewares.use('/code-matrix/runtime/', (_req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -139,7 +152,7 @@ const testOptimizerOff = {
 // https://vite.dev/config/
 export default defineConfig({
   ...(testRunner && { optimizeDeps: { noDiscovery: true } }),
-  plugins: [react(), prepmatrixPwaBuildPlugin(), {
+  plugins: [react(), mathFontsPlugin(), prepmatrixPwaBuildPlugin(), {
     name: 'code-matrix-runtime-cors',
     configureServer: codeMatrixRuntimeCors,
     configurePreviewServer: codeMatrixRuntimeCors,

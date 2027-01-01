@@ -186,3 +186,40 @@ test("keeps wide answer tables contained and aligned in the chat message", async
     /\.assistant-code-block pre\s*\{[\s\S]*?white-space:\s*pre\s*!important;/u,
   );
 });
+
+test("sets maths in textbook notation and leaves money and code alone", async () => {
+  const vite = await createServer({
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+
+  try {
+    const { default: ChatMessageText } = await vite.ssrLoadModule("/src/components/ChatMessageText.jsx");
+    const markup = renderToStaticMarkup(React.createElement(ChatMessageText, {
+      text: [
+        "Energy is $E = mc^2$, so **use $c$ in m/s**.",
+        "$$",
+        "x = \\frac{-b}{2a}",
+        "$$",
+        "* Area: \\(\\pi r^2\\)",
+        "It costs $5 or $6. Use `$HOME$`.",
+        "```sh",
+        "$$",
+        "```",
+      ].join("\n"),
+    }));
+    // Until the maths fonts load, the typed form is shown, so nothing is ever blank.
+    assert.deepEqual([...markup.matchAll(/<span class="math-text([^"]*)"[^>]*>([^<]*)<\/span>/gu)].map(([, kind, tex]) => [kind, tex]), [
+      [" is-plain", "E = mc^2"],
+      [" is-plain", "c"],
+      [" is-display is-plain", "x = \\frac{-b}{2a}"],
+      [" is-plain", "\\pi r^2"],
+    ]);
+    assert.match(markup, /<strong>use <span[^>]*>c<\/span> in m\/s<\/strong>/u);
+    assert.match(markup, /It costs \$5 or \$6\. Use <code[^>]*>\$HOME\$<\/code>/u);
+    assert.equal(markup.match(/\$\$/gu)?.length, 1, "only the code block still shows its dollar signs");
+  } finally {
+    await vite.close();
+  }
+});

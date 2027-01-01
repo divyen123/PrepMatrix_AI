@@ -1,6 +1,6 @@
 import StudyShare, { ShareForm, StudyDialog } from "./StudyShare";
 import { chatItem } from "../utils/studyContent";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { getPlannerMetrics } from "../utils/plannerMetrics";
@@ -24,6 +24,7 @@ import { getChatExperienceCopy, getNewChatPrompt } from "../utils/chatExperience
 import { normalizeChatAssistantContext } from "../utils/chatAssistantContext";
 import { formatChatSubjectOutline, isChatSubjectOutlineRequest, normalizeChatSubjectOutline } from "../utils/chatSubjectOutline";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
+import { normalizeStudyVisual, studyVisualLines } from "../utils/studyVisual";
 import { readStoredWakeMode } from "../utils/voicePreferences";
 import api, { AI_SETTINGS_CHANGED_EVENT } from "../utils/apiClient";
 import {
@@ -70,6 +71,8 @@ import {
   Pin,
   PinOff,
 } from "lucide-react";
+
+const StudyVisual = lazy(() => import("./visuals/StudyVisual"));
 
 function ChatMaterialSuggestions({
   academicLevel,
@@ -1164,6 +1167,7 @@ function Chatbot({
           plannerContext,
           assistantContext,
           supportsSubjectOutlines: acceptsSubjectOutlines && !assistantContext,
+          supportsVisuals: !childMode && !assistantContext,
           materials: materialSuggestions,
           attachments: selectedAttachments.map(({ name, type, size, dataUrl }) => ({
             name,
@@ -1185,6 +1189,7 @@ function Chatbot({
         const subjectOutline = !childMode && !assistantContext
           ? normalizeChatSubjectOutline(payload.subjectOutline)
           : null;
+        const visual = !childMode && !assistantContext ? normalizeStudyVisual(payload.visual) : null;
 
         setMessages((current) => [
           ...current,
@@ -1194,6 +1199,7 @@ function Chatbot({
             text: reply,
             ...(replyMaterials.length ? { materials: replyMaterials } : {}),
             ...(subjectOutline ? { subjectOutline } : {}),
+            ...(visual ? { visual } : {}),
           },
         ]);
 
@@ -2038,6 +2044,11 @@ function Chatbot({
                         && message.role === "assistant"
                         && /\byou\s*tube\b|\byoutube\b/iu.test(message.text)}
                     />
+                    {!childMode && message.role === "assistant" && message.visual ? (
+                      <Suspense fallback={null}>
+                        <StudyVisual visual={message.visual} />
+                      </Suspense>
+                    ) : null}
                     {!childMode && !assistantContext && message.role === "assistant" && onAddSubjectOutline ? (
                       <ChatSubjectOutlineCard
                         academicProfileDataId={academicProfileDataId}
@@ -2070,6 +2081,7 @@ function Chatbot({
                       onClick={() => handleCopyMessage([
                         message.text,
                         message.role === "assistant" ? formatChatSubjectOutline(message.subjectOutline) : "",
+                        message.role === "assistant" ? studyVisualLines(message.visual).join("\n") : "",
                       ].filter(Boolean).join("\n\n"))}
                       title="Copy"
                       type="button"

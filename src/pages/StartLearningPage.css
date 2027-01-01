@@ -1913,7 +1913,7 @@ body .notebook-attach {
   font-size: 0.78rem;
 }
 .notebook-content-topics { display: grid; gap: 28px; }
-.notebook-content-topic { padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.notebook-content-topic { padding-bottom: 24px; border-bottom: 1px solid var(--border); scroll-margin-top: 110px; }
 .notebook-content-topic > header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .notebook-content-topic > header > span { color: var(--accent); font-size: 0.9rem; }
 .notebook-content-topic > header > div { flex: 1; min-width: 0; }
@@ -1928,6 +1928,29 @@ body .notebook-attach {
 body .notebook-content-topic button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border-radius: 10px; font-size: 0.76rem; background: var(--surface-muted) !important; border: 1px solid var(--border); color: var(--text) !important; }
 body .notebook-content-topic button.is-complete, body .learning-map-smart-actions button.is-complete { background: color-mix(in srgb, #22c55e 12%, transparent) !important; color: #22a66b !important; border-color: color-mix(in srgb, #22c55e 35%, transparent); }
 .notebook-content-questions > article { padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.notebook-visuals-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.notebook-visuals-banner > svg { flex: none; color: var(--accent); }
+.notebook-visuals-banner > p { display: grid; flex: 1 1 240px; gap: 2px; margin: 0; }
+.notebook-visuals-banner strong { color: var(--text); font-size: 0.86rem; }
+.notebook-visuals-banner span { color: var(--text-muted); font-size: 0.78rem; line-height: 1.5; }
+.notebook-visuals-banner > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+body .notebook-visuals-banner button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; padding: 9px 14px; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent) !important; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent) !important; color: var(--text) !important; font-size: 0.78rem; }
+body .notebook-content-topic .study-visual .notebook-visual-redraw { --button-fill: transparent; --button-line: transparent; --button-ink: var(--text-muted); min-height: 28px; padding: 3px 8px; font-size: 0.72rem; font-weight: 600; }
+.notebook-visual-waiting { display: grid; gap: 14px; margin: 20px 0; padding: 22px 18px; border: 1px dashed color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 16px; }
+.notebook-visual-waiting i { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); animation: notebook-visual-waiting 1.5s ease-in-out infinite alternate; }
+.notebook-visual-waiting i:nth-child(2) { width: 82%; animation-delay: 0.2s; }
+.notebook-visual-waiting i:nth-child(3) { width: 64%; animation-delay: 0.4s; }
+@keyframes notebook-visual-waiting { from { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .notebook-visual-waiting i { animation: none; } }
 
 @media (max-width: 600px) {
   .notebook-create-backdrop { padding: 16px; align-items: center; }

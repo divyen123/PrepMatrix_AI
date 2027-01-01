@@ -21,6 +21,18 @@ test("sharing previews exclude private state, sensitive attachments and exam acc
   assert.equal(paperItem({ ...paper, includeAnswerKey: false }).sections.length, 1);
 });
 
+test("a shared chat carries the words of its visuals", () => {
+  const visual = {
+    kind: "comparison", title: "TCP or UDP", tip: "", columns: ["TCP", "UDP"],
+    rows: [{ aspect: "Speed", cells: ["Slower", "Faster"] }, { aspect: "Order", cells: ["Kept", "Not kept"] }],
+  };
+  const [question, answer] = chatItem("Chat", [
+    { role: "user", text: "Compare them" }, { role: "assistant", text: "TCP checks delivery.", visual },
+  ]).sections;
+  assert.equal(question.text, "Compare them");
+  assert.equal(answer.text, "TCP checks delivery.\n\nTCP or UDP\nSpeed: TCP - Slower; UDP - Faster\nOrder: TCP - Kept; UDP - Not kept");
+});
+
 test("schedule import merges dates, respects pace and preserves existing task history", () => {
   const original = [{ day: 1, date: "2026-12-31", tasks: [{ task: "Review" }] }];
   const tasks = ["Review","Read","Quiz"].map(text => ({ text, group: "First day", title: "Evening" }));

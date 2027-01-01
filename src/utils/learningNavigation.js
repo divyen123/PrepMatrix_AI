@@ -17,6 +17,12 @@ export function learningItemPath(workspace, notebookId, historyId = "", recall =
   return `/learn?${params}`;
 }
 
+/** Opens a notebook at one of its topics. Without a notebook, opens the notebook list. */
+export function learningTopicPath(notebookId, topicId) {
+  const path = learningItemPath("notebook", notebookId);
+  return notebookId && topicId ? `${path}&${new URLSearchParams({ topic: topicId })}` : path;
+}
+
 export function learningLocationPath(location) {
   return `${location.pathname || "/learn"}${location.search || ""}${location.hash || ""}`;
 }

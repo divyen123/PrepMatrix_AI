@@ -21,8 +21,8 @@ export function supportsChatSubjectOutlines({
   return clientSupportsOutlines === true && !youngKidsChat && !assistantContext && !hasVisionImages;
 }
 
-export const CHAT_SUBJECT_OUTLINE_SYSTEM_RULE = [
-  "Return one JSON object, with no outer Markdown fence, using exactly these fields: reply and subjectOutline.",
+export const chatSubjectOutlineSystemRule = ({ visuals = false } = {}) => [
+  `Return one JSON object, with no outer Markdown fence, using exactly these fields: ${visuals ? "reply, subjectOutline and visual" : "reply and subjectOutline"}.`,
   "reply must be a nonempty string containing your complete readable answer, with Markdown lists and code fences where useful.",
   "subjectOutline must be null for ordinary explanations, code, study status, resource requests, or a clarification question.",
   "Only provide subjectOutline when the student asks for a subject's chapter list, topic list, syllabus, course outline, or asks to revise an outline already discussed. Resolve short follow-ups using conversation history. Do not turn incidental mentions of chapters or topics into a proposed outline.",

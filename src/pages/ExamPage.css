@@ -1664,7 +1664,7 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
 
 .exam-result-modal > section {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   width: min(960px, 100%);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
@@ -1785,6 +1785,128 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
   margin-top: 7px;
   font-size: 0.65rem;
   line-height: 1.5;
+}
+
+.exam-result-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 12px 20px 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.exam-result-views[hidden] { display: none; }
+
+/* The app styles every button with !important, so these set their own once and the states change only the values. */
+body .exam-result-modal :is(.exam-result-views, .exam-result-squares) button,
+body .exam-result-modal .exam-result-plan {
+  --fill: transparent;
+  --line: transparent;
+  --ink: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line) !important;
+  border-radius: 9px;
+  background: var(--fill) !important;
+  box-shadow: none;
+  color: var(--ink) !important;
+  font-size: 0.74rem;
+  font-weight: 700;
+  transform: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+body .exam-result-modal .exam-result-views button[aria-pressed="true"] {
+  --fill: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
+  --line: color-mix(in srgb, var(--accent) 34%, transparent);
+  --ink: var(--text);
+}
+
+.exam-result-map {
+  padding: 14px 20px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.exam-result-map :is(.is-right, .is-wrong, .is-blank) { --tone: var(--text-muted); --mark: color-mix(in srgb, var(--tone) 70%, var(--text)); }
+.exam-result-map .is-right { --tone: var(--exam-success); }
+.exam-result-map .is-wrong { --tone: var(--exam-danger); }
+.exam-result-map-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; color: var(--text-secondary); font-size: 0.72rem; }
+.exam-result-map-key span { display: inline-flex; align-items: center; gap: 5px; }
+.exam-result-map-key b { color: var(--text); }
+.exam-result-map-key svg,
+.exam-result-squares svg { color: var(--mark); }
+.exam-result-map ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.exam-result-map ol > li { padding: 12px 0; border-top: 1px solid var(--border); }
+.exam-result-topic { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) 132px; align-items: center; gap: 10px 18px; }
+.exam-result-topic h3 { margin: 0; font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere; }
+.exam-result-topic h3 small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 0.7rem; font-weight: 500; }
+.exam-result-squares { display: flex; flex-wrap: wrap; gap: 6px; }
+body .exam-result-modal .exam-result-squares button {
+  --fill: color-mix(in srgb, var(--tone) 17%, transparent);
+  --line: color-mix(in srgb, var(--tone) 48%, transparent);
+  --ink: var(--text);
+  flex-direction: column;
+  gap: 2px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: exam-square-in 0.28s ease-out backwards;
+}
+body .exam-result-modal .exam-result-squares button.is-blank { border-style: dashed !important; }
+body .exam-result-modal .exam-result-squares button:hover { --fill: color-mix(in srgb, var(--tone) 32%, transparent); }
+body .exam-result-modal .exam-result-squares button[aria-expanded="true"] { --fill: color-mix(in srgb, var(--tone) 32%, transparent); outline: 2px solid var(--accent); outline-offset: 2px; }
+body .exam-result-modal .exam-result-plan {
+  min-width: 100%;
+  --fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  --line: color-mix(in srgb, var(--accent) 36%, transparent);
+  --ink: var(--text);
+  white-space: nowrap;
+}
+body .exam-result-modal .exam-result-plan:hover:not(:disabled) { --fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+body .exam-result-modal .exam-result-plan:disabled { --fill: transparent; --line: transparent; --ink: var(--accent); opacity: 1; }
+body .exam-result-modal .exam-result-plan:disabled::after { display: none; }
+body .exam-result-modal :is(.exam-result-views, .exam-result-map) button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.exam-result-answer {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-muted));
+  animation: exam-answer-in 0.25s ease-out;
+}
+.exam-result-answer > small { color: var(--text-secondary); font-size: 0.7rem; }
+.exam-result-answer h4 { margin: 4px 0 10px; font-size: 0.86rem; line-height: 1.5; }
+.exam-result-answer ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.exam-result-answer li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.78rem; line-height: 1.45; }
+.exam-result-answer li:is(.is-right, .is-wrong) { border-color: color-mix(in srgb, var(--tone) 48%, transparent); background: color-mix(in srgb, var(--tone) 13%, transparent); }
+.exam-result-answer li i { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; color: var(--mark, var(--text-secondary)); font-size: 0.68rem; font-style: normal; font-weight: 700; }
+.exam-result-answer li:is(.is-right, .is-wrong) i { border-color: currentColor; }
+.exam-result-answer li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.exam-result-answer li small { color: var(--mark); font-size: 0.7rem; font-weight: 700; }
+.exam-result-answer > p { margin: 12px 0 0; color: var(--text); font-size: 0.78rem; line-height: 1.6; }
+@keyframes exam-square-in { from { opacity: 0; transform: scale(0.5); } }
+@keyframes exam-answer-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (max-width: 720px) {
+  .exam-result-topic { grid-template-columns: minmax(0, 1fr) auto; }
+  .exam-result-squares { grid-row: 2; grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body .exam-result-modal .exam-result-squares button,
+  .exam-result-answer { animation: none; }
 }
 
 .exam-result-footer-actions {

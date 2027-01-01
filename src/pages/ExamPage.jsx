@@ -26,6 +26,7 @@ import {
   Gauge,
   GraduationCap,
   Info,
+  LayoutGrid,
   ListChecks,
   LoaderCircle,
   Maximize2,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import DistractionAwareFocusRoom from "../components/DistractionAwareFocusRoom";
 import AnswerCoachPanel from "../components/AnswerCoachPanel";
+import ExamResultMap from "../components/ExamResultMap";
 import AnswerCoachInfo from "../components/AnswerCoachInfo";
 import LatticeLoader from "../components/LatticeLoader";
 import SquishSwitch from "../components/SquishSwitch";
@@ -67,6 +69,7 @@ import {
   getExamCertificateId,
 } from "../utils/examCertificate";
 import { EXAM_ELIGIBILITY_THRESHOLD } from "../utils/plannerMetrics";
+import { hasRevisionTask } from "../utils/answerCoachPlanner";
 import {
   getExamPaperScopeBlocks,
   getExamPaperScopePrefill,
@@ -1529,11 +1532,20 @@ function CertificateModal({ result, userProfile, onClose }) {
   );
 }
 
-function ResultsPanel({ results, onRefresh, userProfile }) {
+function ResultsPanel({ onAddRevisionTask, results, onRefresh, schedule, userProfile }) {
   const [selectedResult, setSelectedResult] = useState(null);
+  const [showMap, setShowMap] = useState(true);
   const [selectedCertificate, setSelectedCertificate] = useState(null);
   const [loadingId, setLoadingId] = useState("");
   const selectedResultCertificate = getExamCertificate(selectedResult);
+  const hasMap = selectedResult?.questions?.length > 0;
+  const revisionTask = (topic) => ({
+    paperId: getId(selectedResult),
+    paperTitle: selectedResult.title || selectedResult.subjectName,
+    questionId: `topic:${topic.key}`,
+    subjectName: selectedResult.subjectName,
+    topic: topic.name,
+  });
 
   const openResult = async (item) => {
     const id = getId(item);
@@ -1597,16 +1609,28 @@ function ResultsPanel({ results, onRefresh, userProfile }) {
               <div><span>Correct</span><strong>{selectedResult.correctCount}</strong></div>
               <div><span>Unanswered</span><strong>{selectedResult.unansweredCount}</strong></div>
             </div>
-            <div className="exam-result-review">
-              {(selectedResult.questions || []).map((question, index) => (
-                <article className={question.isCorrect ? "is-correct" : "is-wrong"} key={question.id || index}>
-                  <h4>{index + 1}. {question.question}</h4>
-                  <p><span>Your answer</span>{question.selectedAnswer || "Not answered"}</p>
-                  <p><span>Correct answer</span>{question.correctAnswer}</p>
-                  <small>{question.explanation}</small>
-                </article>
-              ))}
+            <div aria-label="Result views" className="exam-result-views" hidden={!hasMap} role="group">
+              <button aria-pressed={showMap} onClick={() => setShowMap(true)} type="button"><LayoutGrid aria-hidden="true" size={14} /> Result map</button>
+              <button aria-pressed={!showMap} onClick={() => setShowMap(false)} type="button"><ListChecks aria-hidden="true" size={14} /> All answers</button>
             </div>
+            {hasMap && showMap ? (
+              <ExamResultMap
+                isPlanned={(topic) => hasRevisionTask(schedule, revisionTask(topic))}
+                onPlan={(topic) => onAddRevisionTask?.(revisionTask(topic))}
+                questions={selectedResult.questions}
+              />
+            ) : (
+              <div className="exam-result-review">
+                {(selectedResult.questions || []).map((question, index) => (
+                  <article className={question.isCorrect ? "is-correct" : "is-wrong"} key={question.id || index}>
+                    <h4>{index + 1}. {question.question}</h4>
+                    <p><span>Your answer</span>{question.selectedAnswer || "Not answered"}</p>
+                    <p><span>Correct answer</span>{question.correctAnswer}</p>
+                    <small>{question.explanation}</small>
+                  </article>
+                ))}
+              </div>
+            )}
             <footer>
               <span>Submission: {String(selectedResult.submissionReason || "manual").replaceAll("_", " ")}</span>
               <div className="exam-result-footer-actions">
@@ -2374,7 +2398,7 @@ function ExamPage({
         </>
       )}
 
-      {section === "results" && <ResultsPanel onRefresh={loadResults} results={results} userProfile={userProfile} />}
+      {section === "results" && <ResultsPanel onAddRevisionTask={onAddRevisionTask} onRefresh={loadResults} results={results} schedule={schedule} userProfile={userProfile} />}
 
       {section === "coach" && <AnswerCoachPanel key={academicProfileDataId || userProfile?.id || "default-profile"} onAddRevisionTask={onAddRevisionTask} papers={papers} />}
 

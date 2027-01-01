@@ -10,7 +10,8 @@ export function canvasPoint(canvas, pointer) {
 }
 
 export function zoomAt(view, delta, point) {
-  const zoom = Math.max(0.4, Math.min(2, view.zoom + delta));
+  // A large map can already be fitted smaller than the usual limit.
+  const zoom = Math.max(Math.min(0.4, view.zoom), Math.min(2, view.zoom + delta));
   if (zoom === view.zoom) return view;
   const ratio = zoom / view.zoom;
   return {
@@ -63,7 +64,7 @@ export function fitWorktree(canvas) {
   const top = Math.min(...nodes.map(node => node.offsetTop));
   const right = Math.max(...nodes.map(node => node.offsetLeft + node.offsetWidth));
   const bottom = Math.max(...nodes.map(node => node.offsetTop + node.offsetHeight));
-  const zoom = Math.max(0.4, Math.min(1.5,
+  const zoom = Math.max(0.15, Math.min(1.5,
     (canvas.clientWidth - 48) / (right - left),
     (canvas.clientHeight - 84) / (bottom - top),
   ));

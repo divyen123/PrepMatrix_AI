@@ -8,6 +8,7 @@ import {
 } from "../utils/voiceAssistantCommands";
 import { resolveVoicePlannerAnswer } from "../utils/voicePlannerAnswers";
 import { selectVoiceRecognitionTranscript } from "../utils/voiceRecognition";
+import { speakChatMath } from "../utils/chatMath";
 import {
   AI_FEATURES,
   createAiIdempotencyKey,
@@ -143,7 +144,7 @@ function resolveQuickVoiceAnswer(spokenText = "") {
 }
 
 function cleanAssistantTextForSpeech(text = "") {
-  return text
+  return speakChatMath(text)
     .replace(/^\s*(?:`{3,}|~{3,})[^\n]*$/gm, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")

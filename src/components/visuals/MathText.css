@@ -1,0 +1,6 @@
+/* The app gives every span its own font. Inside maths each sign has to keep the textbook one. */
+.math-text :where(.katex span) { font-family: inherit; font-weight: inherit; }
+/* Hidden words for screen readers. Left selectable, they would be copied along with the maths. */
+.math-text .katex-mathml { user-select: none; }
+.math-text.is-display { display: block; max-width: 100%; overflow: auto hidden; }
+.math-text.is-plain { font-family: "Cambria Math", Georgia, serif; font-style: italic; }

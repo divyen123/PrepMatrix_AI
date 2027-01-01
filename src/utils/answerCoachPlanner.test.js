@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addAnswerCoachRevisionTask } from "./answerCoachPlanner.js";
+import { addAnswerCoachRevisionTask, hasRevisionTask } from "./answerCoachPlanner.js";
 
 const weakQuestion = {
   paperId: "paper-1",
@@ -78,4 +78,16 @@ test("uses a schedule day derived from the plan start date", () => {
 
   assert.equal(added.length, 2);
   assert.equal(added[1].tasks[0].source, "answer-coach");
+});
+
+test("a whole exam topic is planned once and can be recognised afterwards", () => {
+  const topic = { paperId: "result-1", paperTitle: "Systems mock", questionId: "topic:cpu scheduling", subjectName: "Operating Systems", topic: "CPU scheduling" };
+  assert.equal(hasRevisionTask([], topic), false);
+  const added = addAnswerCoachRevisionTask([{ day: 1, date: "2026-09-27", tasks: [] }], topic, "2026-09-27");
+
+  assert.equal(added[0].tasks[0].task, "Revise Operating Systems: CPU scheduling (Systems mock)");
+  assert.equal(hasRevisionTask(added, topic), true);
+  assert.equal(hasRevisionTask(added, { ...topic, questionId: "topic:deadlocks", topic: "Deadlocks" }), false);
+  assert.equal(hasRevisionTask(added, { ...topic, paperId: "result-2" }), false);
+  assert.equal(addAnswerCoachRevisionTask(added, topic, "2026-09-28"), added);
 });

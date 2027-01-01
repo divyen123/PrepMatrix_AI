@@ -1,0 +1,58 @@
+/* Worktree maps grown from a notebook. Plain rgb() only inside the canvas: the PDF export cannot read newer colour functions. */
+.worktree-node.has-mastery {
+  --mastery: 123 135 150;
+  --depth: 0.16;
+  display: block;
+  border-color: rgb(var(--mastery));
+  border-radius: 16px;
+  background:
+    linear-gradient(rgb(var(--mastery) / var(--depth)), rgb(var(--mastery) / var(--depth))),
+    rgba(15, 23, 42, 0.94);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.worktree-node.has-mastery.is-ready { --mastery: 82 139 190; --depth: 0.24; }
+.worktree-node.has-mastery.is-learning { --mastery: 139 112 185; --depth: 0.34; }
+.worktree-node.has-mastery.is-learned { --mastery: 54 158 102; --depth: 0.34; }
+.worktree-node.has-mastery.is-review_due { --mastery: 194 139 64; --depth: 0.34; }
+.worktree-node.has-mastery.is-mastered { --mastery: 40 168 98; --depth: 0.66; }
+.worktree-node.has-mastery.root-node { border-width: 2.5px; }
+.worktree-node.has-mastery > span {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.worktree-node.has-mastery > small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: rgba(243, 245, 246, 0.88);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Level by level, like something growing. */
+.worktree-canvas-viewport.is-growing .worktree-node { animation: worktree-grow 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+.worktree-canvas-viewport.is-growing path[stroke] { animation: worktree-grow-line 0.5s ease-out backwards; }
+@keyframes worktree-grow { from { opacity: 0; transform: translateY(-26px) scale(0.5); } }
+@keyframes worktree-grow-line { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .worktree-canvas-viewport.is-growing :is(.worktree-node, path[stroke]) { animation: none; }
+}
+
+.notebook-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.notebook-map-bar > p { flex: 1 1 240px; margin: 0; color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; }
+.notebook-map-list { display: flex; flex-basis: 100%; min-width: 0; gap: 12px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+body .notebook-map-bar .preset-selector-card {
+  flex: 0 0 min(230px, 72vw);
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+  white-space: normal;
+}
+body .notebook-map-bar .preset-selector-card strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fullscreen-modal-mode > .notebook-map-bar { flex: none; }

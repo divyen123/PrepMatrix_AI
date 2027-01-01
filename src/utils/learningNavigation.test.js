@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { learningBackDelta, learningItemPath, learningLocationPath, learningRouteParents, learningWorkspacePath } from "./learningNavigation.js";
+import { learningBackDelta, learningItemPath, learningLocationPath, learningRouteParents, learningTopicPath, learningWorkspacePath } from "./learningNavigation.js";
 import { workspaceParent } from "../hooks/useWorkspaceHistory.js";
 
 test("learning workspaces and saved items have stable parent routes", () => {
@@ -17,6 +17,15 @@ test("learning workspaces and saved items have stable parent routes", () => {
   }
   assert.equal(learningBackDelta([], "/learn"), 0);
   assert.deepEqual(learningRouteParents({ pathname: "/learn", hash: "#subject-mastery" }), []);
+});
+
+test("a topic opens inside its notebook, and no notebook opens the notebook list", () => {
+  const topic = new URL(learningTopicPath("book 1", "chapter-1 & 2"), "https://local.test");
+  assert.equal(topic.searchParams.get("resume"), "book 1");
+  assert.equal(topic.searchParams.get("topic"), "chapter-1 & 2");
+  assert.deepEqual(learningRouteParents(topic), ["/learn", learningWorkspacePath("notebook")]);
+  assert.equal(learningTopicPath("book 1"), learningItemPath("notebook", "book 1"));
+  assert.equal(learningTopicPath(), learningItemPath("notebook"));
 });
 
 test("nested workspace pages resolve their own parent", () => {

@@ -28,7 +28,11 @@ import apiClient from "../utils/apiClient";
 import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
 import { canvasPoint, childPosition, fitWorktree, listenForWorktreeZoom, revealNode, zoomAt } from "../utils/worktreeViewport";
+import { sortStartLearningNotebooks } from "../utils/startLearningWorkspace";
+import { getNotebookMastery, growNotebookMap, withNotebookMastery } from "../utils/worktreeNotebook";
 import { toast, ToastContainer } from "../utils/toast";
+import { MASTERY_STATUS_META } from "./LearningMasteryMap.config";
+import "./WorktreeNotebook.css";
 
 // Default curated templates
 const MOOD_PRESETS = [
@@ -70,6 +74,8 @@ const MOOD_PRESETS = [
   }
 ];
 
+const growDelay = (index) => `${Math.min(index * 45, 1200)}ms`;
+
 function defaultView() {
   return window.innerWidth < 768 ? { zoom: 0.65, x: -100, y: 15 } : { zoom: 1, x: 0, y: 0 };
 }
@@ -104,14 +110,67 @@ function WorktreePrompt({ title, icon, onClose, children, action }) {
   );
 }
 
-function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
+// Says in words what the colour shows.
+function NodeMastery({ mastery }) {
+  const { icon: Icon, label } = MASTERY_STATUS_META[mastery.status];
+  return (
+    <small>
+      <Icon aria-hidden="true" size={12} />
+      {mastery.total ? `${mastery.count} of ${mastery.total} learned` : label}
+      {mastery.due && mastery.status !== "review_due" && " · review due"}
+    </small>
+  );
+}
+
+function NotebookPicker({ activeId, failed, loading, notebooks, onGrow, onOpenNotebook, onSave }) {
+  if (!notebooks.length) {
+    return (
+      <div className="notebook-map-bar">
+        <p role="status">
+          {loading ? "Loading your notebooks…"
+            : failed ? "Your notebooks could not be loaded. Please try again shortly."
+              : "Your study notebooks will appear here, ready to grow into maps."}
+        </p>
+        {!loading && !failed && <button className="secondary-btn" onClick={() => onOpenNotebook()} type="button">Create a notebook</button>}
+      </div>
+    );
+  }
+  return (
+    <div className="notebook-map-bar">
+      <p>Pick a notebook to grow its map. Colours show how well you know each topic.</p>
+      {activeId && <button className="secondary-btn" onClick={onSave} type="button"><Save size={16} />Save map</button>}
+      <div className="notebook-map-list">
+        {notebooks.map(({ notebook, mastery }) => (
+          <button aria-pressed={notebook.id === activeId} className={`preset-selector-card ${notebook.id === activeId ? "active" : ""}`}
+            key={notebook.id} onClick={() => onGrow(notebook)} type="button">
+            <strong>{notebook.title}</strong>
+            <span>{mastery.count} of {mastery.total} topics learned</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const NO_ITEMS = [];
+
+function WorktreeMapper({
+  academicProfile = {}, completed = NO_ITEMS, notebooks = NO_ITEMS, notebooksFailed = false, notebooksLoading = false,
+  onOpenNotebook, schedule = NO_ITEMS, variant = "default",
+}) {
   const curriculumExamples = useMemo(
     () => getAcademicProfileExamples(academicProfile),
     [academicProfile]
   );
-  const [activeTab, setActiveTab] = useState("presets"); // "presets" | "builder"
+  const [activeTab, setActiveTab] = useState("presets"); // "presets" | "builder" | "notebook"
   const [activePresetId, setActivePresetId] = useState("unwind-calm");
   const [nodes, setNodes] = useState(MOOD_PRESETS[0].nodes);
+  const shownNodes = useMemo(() => withNotebookMastery(nodes, notebooks, { completed, schedule }), [nodes, notebooks, completed, schedule]);
+  const growable = useMemo(() => (activeTab !== "notebook" ? [] : sortStartLearningNotebooks(notebooks)
+    .map((notebook) => ({ notebook, mastery: getNotebookMastery(notebook, { completed, schedule })[""] }))
+    .filter(({ mastery }) => mastery)), [activeTab, completed, notebooks, schedule]);
+  const mapNotebook = nodes.find((node) => node.isRoot)?.notebook;
+  const [growing, setGrowing] = useState(false);
   const [worktreeName, setWorktreeName] = useState("My Worktree Mind Map");
   const [savedWorktrees, setSavedWorktrees] = useState([]);
   const [activeWorktreeId, setActiveWorktreeId] = useState(null);
@@ -140,8 +199,9 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
   const drag = useRef(null);
   const didDrag = useRef(false);
   const addedNodeId = useRef(null);
+  const fitPending = useRef(false);
   const { anchor: nodeMenu, open: openNodeMenu, close: closeNodeMenu } = useCardMenu();
-  const menuNode = nodeMenu && nodes.find(node => node.id === nodeMenu.itemId);
+  const menuNode = nodeMenu && shownNodes.find(node => node.id === nodeMenu.itemId);
   const [renamingNode, setRenamingNode] = useState(null);
   const [editingText, setEditingText] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
@@ -243,6 +303,19 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     const added = [...canvas.querySelectorAll(".worktree-node")].find(node => node.dataset.nodeId === id);
     if (added) setView(revealNode(view, canvas, added));
   }, [autoFit, isLocked, nodes, setView, view]);
+
+  // A notebook's map can be much larger than a preset, so it opens showing all of it.
+  useLayoutEffect(() => {
+    if (!fitPending.current || isFullscreen) return;
+    fitPending.current = false;
+    setInlineView(fitWorktree(containerRef.current));
+  }, [isFullscreen, nodes]);
+
+  useEffect(() => {
+    if (!growing) return undefined;
+    const timer = setTimeout(() => setGrowing(false), 1800);
+    return () => clearTimeout(timer);
+  }, [growing]);
 
   const zoomMap = useCallback((delta, point) => {
     closeNodeMenu(false);
@@ -349,6 +422,17 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     resetMapView();
   };
 
+  const handleGrowNotebook = (notebook) => {
+    const canvas = containerRef.current;
+    setNodes(growNotebookMap(notebook, { width: canvas.clientWidth - 48, height: canvas.clientHeight - 84 }));
+    setWorktreeName(notebook.title);
+    setActiveWorktreeId(null);
+    setActivePresetId(null);
+    resetMapView();
+    fitPending.current = true;
+    setGrowing(true);
+  };
+
   const addNode = (label, parentId) => {
     const parent = nodes.find(node => node.id === parentId);
     const newNode = {
@@ -432,13 +516,13 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
       if (activeWorktreeId) {
         await apiClient.put(`/api/worktrees/${activeWorktreeId}`, {
           name: worktreeName.trim(),
-          nodes
+          nodes: shownNodes
         });
         showToast("success", "Mind Map updated successfully!");
       } else {
         const res = await apiClient.post("/api/worktrees", {
           name: worktreeName.trim(),
-          nodes
+          nodes: shownNodes
         });
         if (res?.id) {
           setActiveWorktreeId(res.id);
@@ -460,6 +544,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
     setActiveWorktreeId(wt.id);
     setActiveTab("builder");
     resetMapView();
+    fitPending.current = wt.nodes.some((node) => node.notebook);
     showToast("success", `Loaded "${wt.name}"`);
   };
 
@@ -509,7 +594,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
   // Reset Zoom & Pan
   const handleResetViewport = () => {
-    setView(isFullscreen ? null : defaultView());
+    setView(isFullscreen ? null : mapNotebook ? fitWorktree(containerRef.current) : defaultView());
   };
 
   // Export mind map as PDF
@@ -664,6 +749,14 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
             >
               Custom Builder
             </button>
+            {variant !== "kids" && (
+              <button
+                className={activeTab === "notebook" ? "tab-pill active" : "tab-pill"}
+                onClick={() => setActiveTab("notebook")}
+              >
+                From Notebook
+              </button>
+            )}
           </div>
 
           <button className="secondary-btn worktree-icon-btn" onClick={() => setShowResetConfirm(true)} title="Reset zoom/pan">
@@ -799,6 +892,11 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
         </div>
       )}
 
+      {activeTab === "notebook" && (
+        <NotebookPicker activeId={mapNotebook?.id} failed={notebooksFailed} loading={notebooksLoading} notebooks={growable}
+          onGrow={handleGrowNotebook} onOpenNotebook={onOpenNotebook} onSave={handleSaveWorktree} />
+      )}
+
       {/* Canvas Viewport */}
       <div 
         ref={containerRef}
@@ -830,7 +928,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
         {/* Dynamic Zoom & Pan Transform Canvas */}
         <div 
-          className="worktree-canvas-viewport"
+          className={`worktree-canvas-viewport${growing ? " is-growing" : ""}`}
           style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
             transformOrigin: "0 0",
@@ -880,9 +978,10 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
               </marker>
             </defs>
 
-            {nodes.map((node) => {
+            {shownNodes.map((node, index) => {
               if (!node.parentId) return null;
-              const parent = nodes.find((n) => n.id === node.parentId);
+              // Topics in one column hang from each other, though all of them belong to the chapter.
+              const parent = (node.stemId && shownNodes.find((n) => n.id === node.stemId)) || shownNodes.find((n) => n.id === node.parentId);
               if (!parent) return null;
 
               // Node dimensions center calculation (approx node pill width is 180px, height is 44px)
@@ -904,6 +1003,7 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
                   stroke={isCompletedEdge ? "#10b981" : "rgba(var(--accent-rgb), 0.28)"}
                   strokeWidth="2"
                   strokeDasharray={isCompletedEdge ? "0" : "4 3"}
+                  style={growing ? { animationDelay: growDelay(index) } : undefined}
                   fill="none"
                   markerEnd={isCompletedEdge ? "url(#arrow-completed)" : "url(#arrow)"}
                 />
@@ -912,28 +1012,35 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
           </svg>
 
           {/* Active Nodes Cards */}
-          {nodes.map((node) => {
+          {shownNodes.map((node, index) => {
             const isCompleted = node.completed;
             const isRoot = node.isRoot;
 
             return (
               <div
                 key={node.id}
-                className={`worktree-node ${isRoot ? "root-node" : ""} ${isCompleted ? "completed" : ""}`}
+                className={`worktree-node ${isRoot ? "root-node" : ""} ${isCompleted ? "completed" : ""} ${node.mastery ? `has-mastery is-${node.mastery.status}` : ""}`}
                 style={{
                   left: `${node.x}px`,
-                  top: `${node.y}px`
+                  top: `${node.y}px`,
+                  animationDelay: growing ? growDelay(index) : undefined
                 }}
                 data-node-id={node.id}
                 role="button"
-                aria-pressed={node.completed}
+                aria-pressed={node.notebook ? undefined : node.completed}
                 {...nodeMenuProps(node)}
-                onClick={() => { if (!didDrag.current) handleToggleNodeCompleted(node.id); }}
-                title="Right-click for actions • Click to complete • Double-click to rename • Drag to move"
+                onClick={event => {
+                  if (didDrag.current) return;
+                  // A notebook card is completed by studying it, so a click offers to open it instead.
+                  if (node.notebook) openNodeMenu(event, node.id);
+                  else handleToggleNodeCompleted(node.id);
+                }}
+                title={node.notebook ? node.label : "Right-click for actions • Click to complete • Double-click to rename • Drag to move"}
               >
-                {node.completed && <Check size={14} className="node-check-icon" />}
+                {node.completed && !node.mastery && <Check size={14} className="node-check-icon" />}
                 
                 <span>{node.label}</span>
+                {node.mastery && <NodeMastery mastery={node.mastery} />}
               </div>
             );
           })}
@@ -942,7 +1049,8 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
 
       {menuNode && (
         <WorktreeNodeMenu key={menuNode.id} node={menuNode} anchor={nodeMenu} onClose={closeNodeMenu}
-          onRename={renameNode} onAddChild={addNode} onToggle={handleToggleNodeCompleted} onDelete={handleDeleteNode} />
+          onRename={renameNode} onAddChild={addNode} onToggle={handleToggleNodeCompleted} onDelete={handleDeleteNode}
+          onOpenNotebook={onOpenNotebook} />
       )}
 
       {savedWorktrees.length > 0 && (isFullscreen ? (

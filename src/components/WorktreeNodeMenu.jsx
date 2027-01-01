@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Check, CornerDownRight, Edit2, Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Check, CornerDownRight, Edit2, Trash2, Undo2 } from "lucide-react";
 import CardMenu from "./CardMenu";
 import "./WorktreeNodeMenu.css";
 
-export default function WorktreeNodeMenu({ anchor, node, onClose, onRename, onAddChild, onToggle, onDelete }) {
+export default function WorktreeNodeMenu({ anchor, node, onClose, onRename, onAddChild, onToggle, onDelete, onOpenNotebook }) {
   const [action, setAction] = useState(null);
   const [value, setValue] = useState("");
   const adding = action === "child";
@@ -38,6 +38,11 @@ export default function WorktreeNodeMenu({ anchor, node, onClose, onRename, onAd
         </form>
       ) : (
         <>
+          {node.notebook && onOpenNotebook && (
+            <button type="button" role="menuitem" onClick={() => onOpenNotebook(node.notebook.id, node.notebook.topicId)}>
+              <BookOpen size={16} />Open in notebook
+            </button>
+          )}
           <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => setAction("child")}>
             <CornerDownRight size={16} />Add child node
           </button>
@@ -47,12 +52,14 @@ export default function WorktreeNodeMenu({ anchor, node, onClose, onRename, onAd
           }}>
             <Edit2 size={16} />Rename
           </button>
-          <button type="button" role="menuitem" onClick={() => {
-            onToggle(node.id);
-            onClose(true);
-          }}>
-            <CompletionIcon size={16} />{node.completed ? "Mark as incomplete" : "Mark as completed"}
-          </button>
+          {!node.notebook && (
+            <button type="button" role="menuitem" onClick={() => {
+              onToggle(node.id);
+              onClose(true);
+            }}>
+              <CompletionIcon size={16} />{node.completed ? "Mark as incomplete" : "Mark as completed"}
+            </button>
+          )}
           <button type="button" role="menuitem" className="is-danger" disabled={node.isRoot}
             title={node.isRoot ? "The root node cannot be deleted" : undefined}
             onClick={() => {

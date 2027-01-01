@@ -15,6 +15,14 @@ function taskIdentity(details) {
   return `answer-coach:${encodeURIComponent(paper)}:${encodeURIComponent(question)}`;
 }
 
+/** Whether this revision task is already somewhere in the plan. */
+export function hasRevisionTask(schedule, details = {}) {
+  const id = taskIdentity(details);
+  return Array.isArray(schedule) && schedule.some((day) => (
+    Array.isArray(day?.tasks) && day.tasks.some((task) => task?.id === id)
+  ));
+}
+
 function uniqueTaskName(schedule, preferredName) {
   const occupied = new Set(schedule.flatMap((day) => (
     Array.isArray(day?.tasks)
@@ -52,9 +60,7 @@ export function addAnswerCoachRevisionTask(schedule, details = {}, now = new Dat
   if (!topic) return currentSchedule;
 
   const id = taskIdentity(details);
-  if (currentSchedule.some((day) => (
-    Array.isArray(day?.tasks) && day.tasks.some((task) => task?.id === id)
-  ))) return currentSchedule;
+  if (hasRevisionTask(currentSchedule, details)) return currentSchedule;
 
   const todayKey = toLocalDateKey(now) || toLocalDateKey(new Date());
   const subjectName = cleanText(details.subjectName);

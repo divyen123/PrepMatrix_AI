@@ -17,6 +17,13 @@ test("map nodes open actions for the chosen node", () => {
   assert.match(menuSource, /disabled=\{node\.isRoot\}[\s\S]*?onDelete\(node\.id\)/u);
 });
 
+test("notebook cards are completed by studying them, and Kids maps have no notebook tab", () => {
+  assert.match(componentSource, /if \(node\.notebook\) openNodeMenu\(event, node\.id\);\s*else handleToggleNodeCompleted\(node\.id\);/u);
+  assert.match(componentSource, /variant !== "kids" && \([^)]*activeTab === "notebook"/u);
+  assert.match(menuSource, /onOpenNotebook\(node\.notebook\.id, node\.notebook\.topicId\)[\s\S]*?Open in notebook/u);
+  assert.match(menuSource, /!node\.notebook && \([\s\S]*?onToggle\(node\.id\)/u);
+});
+
 test("saved Worktree cards expose an accessible delete-only icon", () => {
   assert.match(
     componentSource,

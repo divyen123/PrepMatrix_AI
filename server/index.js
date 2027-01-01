@@ -33,12 +33,8 @@ import {
   prepareChatAttachmentContext,
 } from "./chatAttachments.js";
 import { buildChatSessionListFilter } from "./chatSessionSearch.js";
-import {
-  CHAT_SUBJECT_OUTLINE_SYSTEM_RULE,
-  chatSubjectOutlineHistoryText,
-  parseChatSubjectOutlineResponse,
-  supportsChatSubjectOutlines,
-} from "./chatSubjectOutline.js";
+import { chatSubjectOutlineSystemRule, supportsChatSubjectOutlines } from "./chatSubjectOutline.js";
+import { CHAT_MATH_RULE, CHAT_VISUAL_RULE, chatHistoryText, parseChatResponse, refusedChatAnswer } from "./chatVisuals.js";
 import {
   buildMedicalTrainingChatSystemRule,
   hasMedicalTrainingModule,
@@ -447,7 +443,7 @@ const aiActions = new Set([
   "/api/subjects/import-syllabus", "/api/code-matrix/review",
   "/api/learning-notebooks/analyze", "/api/learning-notebooks/career-analyze",
   "/api/learning-notebooks/:id/career-analyze", "/api/learning-notebooks/medical-training-analyze",
-  "/api/learning-notebooks/:id/medical-training-analyze",
+  "/api/learning-notebooks/:id/medical-training-analyze", "/api/learning-notebooks/:id/visuals",
 ]);
 
 function parseCookies(cookieHeader = "") {
@@ -2570,6 +2566,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       attachments: rawAttachments = [],
       materials: rawMaterialSuggestions = [],
       supportsSubjectOutlines = false,
+      supportsVisuals = false,
     } = req.body ?? {};
     const cleanMessage = typeof message === "string" ? message.trim() : "";
     const assistantContextProvided = Object.prototype.hasOwnProperty.call(
@@ -2772,6 +2769,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       assistantContext,
       hasVisionImages: Boolean(attachmentContext?.visionImages?.length),
     });
+    const visualAnswersEnabled = supportsVisuals === true && !youngKidsChat && !assistantContext;
     const learnerContext = buildLearnerAcademicContext(req.user);
     const contextSummary = [
       "Academic stage: " + learnerContext.academicLevel,
@@ -2812,11 +2810,13 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
           ? item.source === "medical_training"
           : item.source !== "medical_training"))
       .slice(-8)
-      .map((item) => {
+      .map((item, index, history) => {
         const attachmentNames = Array.isArray(item.attachments)
           ? item.attachments.map((attachment) => attachment?.name).filter(Boolean)
           : [];
-        const historyText = !youngKidsChat && !assistantContext ? chatSubjectOutlineHistoryText(item) : item.text;
+        const historyText = !youngKidsChat && !assistantContext
+          ? chatHistoryText(item, { newestVisual: item === history.findLast((message) => message.visual) })
+          : item.text;
         return {
           role: item.role,
           content: attachmentNames.length
@@ -2884,8 +2884,13 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
           ...(materialSuggestionContext
             ? [{ role: "system", content: materialSuggestionContext }]
             : []),
+          ...(visualAnswersEnabled ? [{ role: "system", content: CHAT_MATH_RULE }] : []),
           ...(outlineResponseEnabled
-            ? [{ role: "system", content: CHAT_SUBJECT_OUTLINE_SYSTEM_RULE }]
+            ? [{
+                role: "system",
+                content: chatSubjectOutlineSystemRule({ visuals: visualAnswersEnabled })
+                  + (visualAnswersEnabled ? "\n" + CHAT_VISUAL_RULE : ""),
+              }]
             : []),
           ...safeHistory,
           { role: "user", content: userContent },
@@ -2893,11 +2898,16 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw createProviderAiError(response, "The study assistant");
+    const refusedAnswer = outlineResponseEnabled ? refusedChatAnswer(response.status, payload) : "";
+    if (!response.ok && !refusedAnswer) throw createProviderAiError(response, "The study assistant");
 
-    const { reply: outputText, subjectOutline } = parseChatSubjectOutlineResponse(
-      payload?.choices?.[0]?.message?.content,
-      { enabled: outlineResponseEnabled, finishReason: payload?.choices?.[0]?.finish_reason },
+    const { reply: outputText, subjectOutline, visual } = parseChatResponse(
+      refusedAnswer || payload?.choices?.[0]?.message?.content,
+      {
+        finishReason: payload?.choices?.[0]?.finish_reason,
+        structured: outlineResponseEnabled,
+        visuals: visualAnswersEnabled,
+      },
     );
     if (assistantContext && hasUnsafeMedicalTrainingChatOutput(outputText)) {
       throw createStructuredAiError(
@@ -2922,6 +2932,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       role: "assistant",
       text: outputText,
       ...(subjectOutline ? { subjectOutline } : {}),
+      ...(visual ? { visual } : {}),
       ...(materialSuggestions.length ? { materials: materialSuggestions } : {}),
       ...(assistantContext ? { source: "medical_training", assistantContext } : {}),
       createdAt: new Date(),
@@ -2993,6 +3004,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       reply: outputText,
       assistantMessageId,
       ...(subjectOutline ? { subjectOutline } : {}),
+      ...(visual ? { visual } : {}),
       model: requestModel,
       sessionId: session._id.toString(),
       sessionTitle: titleUpdate.title || session.title,

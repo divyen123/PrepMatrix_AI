@@ -22,6 +22,14 @@ import {
   needsLearningNotebookAccuracyReview,
 } from "./learningNotebookReview.js";
 import {
+  VISUAL_TOPICS_PER_REQUEST,
+  buildNotebookVisualPrompts,
+  buildNotebookVisualSchema,
+  includedVisualRequests,
+  readNotebookVisuals,
+} from "./notebookVisuals.js";
+import { topicsWithoutVisuals } from "../src/utils/studyVisual.js";
+import {
   buildPlacementPreparationResponseSchema,
   canonicalizePlacementPreparationIds,
   hasPlacementPreparationOutput,
@@ -120,6 +128,7 @@ const LEARNING_TEXT_TYPES = new Set([
 const GROQ_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GEMINI_GENERATE_CONTENT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const MEDICAL_GENERATION_DEADLINE_MS = 105_000;
+const NOTEBOOK_VISUALS_DEADLINE_MS = 90_000;
 const PROVIDER_RETRY_BASE_DELAY_MS = 650;
 const PROVIDER_RETRY_MAX_DELAY_MS = 65_000;
 const PROVIDER_RETRY_DEADLINE_BUFFER_MS = 500;
@@ -2259,7 +2268,7 @@ export function registerLearningNotebookRoutes(app, {
       });
       await assertProfileWritable(db, req);
       const document = persistenceDocument(
-        notebook,
+        { ...notebook, visualRequestsLeft: includedVisualRequests(topicsWithoutVisuals(notebook).length) },
         req.user._id,
         academicProfileId,
         generatedAt,
@@ -2887,6 +2896,136 @@ export function registerLearningNotebookRoutes(app, {
     }
   }));
 
+  // Draws the next few topics that have no visual yet, or one chosen topic again.
+  // A new notebook comes with enough requests for all its topics. Anything else
+  // costs a credit, and only when the learner agreed to spend one.
+  app.post("/api/learning-notebooks/:id/visuals", requireAuth(async (req, res) => {
+    let reservation = null;
+    let committed = null;
+    let returnIncludedRequest = null;
+    try {
+      const privacyConsent = req.body?.privacyConsent;
+      if (
+        privacyConsent?.accepted !== true
+        || privacyConsent?.version !== LEARNING_PRIVACY_CONSENT_VERSION
+      ) {
+        return res.status(428).json({
+          code: "LEARNING_PRIVACY_CONSENT_REQUIRED",
+          error: "Review and accept the AI source privacy notice before drawing visuals.",
+          consentVersion: LEARNING_PRIVACY_CONSENT_VERSION,
+        });
+      }
+
+      const filter = academicProfileFilter(req, { _id: objectIdFromParam(req.params.id) });
+      const db = await getDb();
+      const collection = db.collection(LEARNING_NOTEBOOKS_COLLECTION);
+      const existing = await collection.findOne(filter);
+      const notebook = existing && !existing.artifactKind ? notebookResponse(existing, req.user) : null;
+      const topicId = cleanInline(req.body?.topicId, 80);
+      const undrawn = notebook ? topicsWithoutVisuals(notebook) : [];
+      const topics = topicId
+        ? notebook?.chapters.flatMap((chapter) => chapter.topics).filter((topic) => topic.id === topicId)
+        : undrawn.slice(0, VISUAL_TOPICS_PER_REQUEST);
+      if (!notebook || (topicId && !topics.length)) {
+        return res.status(404).json({
+          code: "LEARNING_NOTEBOOK_NOT_FOUND",
+          error: "This notebook topic could not be found.",
+        });
+      }
+      const sendVisuals = ({ topicVisuals = {}, visualRequestsLeft = 0 }) => res.json({ topicVisuals, visualRequestsLeft });
+      if (!topics.length) return sendVisuals(notebook);
+
+      const providers = providersFor(req, { analysis: true })
+        .flatMap(({ models, ...provider }) => models.slice(0, 2).map((model) => ({ ...provider, model })));
+      const included = !topicId && (await collection.updateOne(
+        { ...filter, visualRequestsLeft: { $gt: 0 } },
+        { $inc: { visualRequestsLeft: -1 } },
+      )).matchedCount === 1;
+      if (included) {
+        returnIncludedRequest = () => collection.updateOne(filter, { $inc: { visualRequestsLeft: 1 } });
+      } else if (req.body?.useCredit !== true) {
+        return res.status(409).json({
+          code: "LEARNING_VISUALS_CREDIT_NEEDED",
+          error: "Drawing these visuals uses AI credits. Choose Draw visuals to continue.",
+        });
+      } else {
+        const quotaResult = await reserveLearningAiAction(aiQuota, req, "notebook_visuals");
+        setLearningQuotaHeaders(res, aiQuota, quotaResult?.quota, quotaResult?.cost);
+        if (quotaResult?.state === "replay") return sendVisuals(notebook);
+        reservation = quotaResult;
+      }
+
+      const deadline = Date.now() + Math.min(resolvedGenerationDeadlineMs, NOTEBOOK_VISUALS_DEADLINE_MS);
+      const { systemPrompt, userPrompt } = buildNotebookVisualPrompts({
+        current: notebook.topicVisuals?.[topicId],
+        learnerContext: buildLearnerAcademicContext(req.user),
+        subjectName: notebook.subjectName,
+        topics,
+      });
+      const generated = await tryLearningProviders(providers, ({ provider, apiKey, model }, index) => {
+        const request = {
+          apiKey, deadline, fetchImpl, model, systemPrompt,
+          hasModelFallback: index + 1 < providers.length,
+          outputDescription: "visuals",
+          responseSchema: buildNotebookVisualSchema(topics),
+          validateResponse: (value) => Object.keys(readNotebookVisuals(value, topics)).length > 0,
+        };
+        return provider === "gemini"
+          ? requestGeminiLearningJson({ ...request, maximumCompletionTokens: 8_192, userPrompt })
+          : requestLearningJson({
+            ...request, maximumCompletionTokens: 3_200, schemaName: "notebook_visuals", userContent: userPrompt,
+          });
+      });
+      const drawn = readNotebookVisuals(generated, topics);
+
+      await assertProfileWritable(db, req);
+      const saved = await withProfileWriteFence(db, req, async () => {
+        // Topic ids hold only letters, digits, "-", "_" and ":", so each is safe in a field path.
+        // Setting one field per topic never disturbs progress that is being saved at the same time.
+        const document = await collection.findOneAndUpdate(filter, {
+          $set: {
+            ...Object.fromEntries(Object.entries(drawn).map(([id, visual]) => [`topicVisuals.${id}`, visual])),
+            // One credit covers the whole notebook, so its other topics are now included.
+            ...(reservation && !topicId
+              ? { visualRequestsLeft: includedVisualRequests(undrawn.length - Object.keys(drawn).length) }
+              : {}),
+          },
+        }, { returnDocument: "after" });
+        if (!document) {
+          throw new LearningNotebookError("This notebook was deleted while its visuals were being drawn.", {
+            code: "LEARNING_NOTEBOOK_NOT_FOUND", status: 404,
+          });
+        }
+        if (reservation) {
+          committed = await aiQuota.commit({
+            eventId: reservation.eventId,
+            reservationToken: reservation.reservationToken,
+            resultRef: { type: "notebook_visuals", id: String(existing._id) },
+          });
+        }
+        return document;
+      });
+      setLearningQuotaHeaders(res, aiQuota, committed?.quota, reservation?.cost);
+      return sendVisuals(notebookResponse(saved, req.user));
+    } catch (error) {
+      let finalError = error;
+      let creditsRefunded = false;
+      // An unusable answer did use the AI. A provider that never answered did not.
+      if (returnIncludedRequest && error?.code !== "LEARNING_OUTPUT_INVALID") {
+        await returnIncludedRequest().catch(() => {});
+      }
+      if (reservation?.state === "reserved" && !committed) {
+        const refund = await refundLearningAiAction(aiQuota, res, reservation, error);
+        creditsRefunded = refund.refunded;
+        if (refund.error) finalError = refund.error;
+      }
+      if (finalError && typeof finalError === "object" && finalError.cost === undefined) {
+        finalError.cost = reservation?.cost;
+      }
+      return sendLearningError(res, finalError, { aiQuota, creditsRefunded });
+    }
+  }));
+
   app.patch("/api/learning-notebooks/:id", requireAuth(async (req, res) => {
     try {
       if (!req.body?.notebook || typeof req.body.notebook !== "object" || Array.isArray(req.body.notebook)) {
@@ -2946,6 +3085,8 @@ export function registerLearningNotebookRoutes(app, {
             title: isRename ? newTitle : existing.title,
             // Artifact identity is server-owned; a client may preserve but cannot promote it.
             artifactKind: existing.artifactKind,
+            topicVisuals: existing.topicVisuals,
+            visualRequestsLeft: existing.visualRequestsLeft,
           },
           {
             id: String(existing._id),
@@ -2992,13 +3133,17 @@ export function registerLearningNotebookRoutes(app, {
           updatedAt,
           existing.createdAt,
         );
+        // Visuals have their own route. Writing this copy back could undo one drawn a moment ago.
+        const progress = { ...document };
+        delete progress.topicVisuals;
+        delete progress.visualRequestsLeft;
         const update = await withProfileWriteFence(db, req, () => collection.updateOne(
           academicProfileFilter(req, {
             _id: notebookId,
             ...learningNotebookRevisionFilter(existing),
           }),
           { $set: isRename ? { title: newTitle, updatedAt }
-            : rename ? { [historyField]: document[historyField], updatedAt } : document },
+            : rename ? { [historyField]: document[historyField], updatedAt } : progress },
         ));
         if (update.matchedCount !== 1) continue;
 

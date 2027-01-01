@@ -1,5 +1,7 @@
+import { readMathBlock } from "../utils/chatMath";
 import { tokenizeChatMessageInline } from "../utils/chatMessageLinks";
 import AssistantCodeBlock from "./AssistantCodeBlock";
+import MathText, { TextWithMath } from "./visuals/MathText";
 
 function isEscaped(source, index) {
   let slashCount = 0;
@@ -103,6 +105,13 @@ function parseChatMessageBlocks(text = "") {
       continue;
     }
 
+    const math = readMathBlock(lines, index);
+    if (math) {
+      blocks.push({ type: "math", value: math.value, sourceIndex: index });
+      index = math.next;
+      continue;
+    }
+
     const headers = splitTableRow(lines[index]);
     const alignments = headers?.length > 1
       ? tableAlignments(lines[index + 1] ?? "", headers.length)
@@ -150,7 +159,10 @@ export default function ChatMessageText({
       youtubeContext: youtubeContext && enableYouTubeTitleLinks,
     }).map((token, index) => {
       if (token.type === "strong") {
-        return <strong key={`strong-${index}`}>{token.value}</strong>;
+        return <strong key={`strong-${index}`}><TextWithMath text={token.value} /></strong>;
+      }
+      if (token.type === "math") {
+        return <MathText display={token.display} key={`math-${index}`} tex={token.value} />;
       }
       if (token.type === "code") {
         return <code className="chat-inline-code" key={`code-${index}`}>{token.value}</code>;
@@ -182,6 +194,10 @@ export default function ChatMessageText({
           onExecute={onExecuteCode}
         />
       );
+    }
+
+    if (block.type === "math") {
+      return <MathText display key={`math-${block.sourceIndex}`} tex={block.value} />;
     }
 
     if (block.type === "table") {

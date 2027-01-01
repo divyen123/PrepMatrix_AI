@@ -1,6 +1,7 @@
 import { getRevisedNoteTopicIds } from "./learningRevisedNoteActions.js";
 import { getScheduleDateKey } from "./scheduleDates.js";
 import { scheduleSectionTime } from "./sharedSchedule.js";
+import { studyVisualLines } from "./studyVisual.js";
 
 export const studyHistories = {
   note: { name: "Notes", endpoint: "note", save: "Save to my notes", open: "Open my note", item: "note", action: "noteCopying" },
@@ -157,7 +158,8 @@ export const medicalItem = guide => ({
 export const chatItem = (title, messages) => ({
   type: "chat", title: title || "AI conversation",
   sections: messages.filter(m => ["user", "assistant"].includes(m.role) && m.text?.trim()).map(m => ({
-    title: m.role === "user" ? "Student" : "Study assistant", role: m.role, text: m.text,
+    title: m.role === "user" ? "Student" : "Study assistant", role: m.role,
+    text: [m.text, studyVisualLines(m.visual).join("\n")].filter(Boolean).join("\n\n"),
   })),
 });
 export const noteItem = note => ({

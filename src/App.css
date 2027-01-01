@@ -24671,7 +24671,8 @@ body .resource-detail-back:focus-visible {
 
 /* This stays last so structured answers remain wider than optional material cards. */
 .sidebar-chatbot-portal .chat-message.assistant:has(.chat-table-scroll),
-.sidebar-chatbot-portal .chat-message.assistant:has(.assistant-code-block) {
+.sidebar-chatbot-portal .chat-message.assistant:has(.assistant-code-block),
+.sidebar-chatbot-portal .chat-message.assistant:has(.study-visual) {
   align-self: flex-start;
   width: min(100%, 980px);
   max-width: 100% !important;

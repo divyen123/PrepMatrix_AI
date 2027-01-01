@@ -1,3 +1,5 @@
+import { matchChatMath } from "./chatMath.js";
+
 const MAX_CHAT_LINK_LENGTH = 2048;
 const MAX_LINK_LABEL_LENGTH = 240;
 
@@ -84,6 +86,9 @@ function matchAt(source, offset, youtubeToken, linksAllowed) {
       token: { type: "link", href: youtubeToken.href, value: youtubeToken.label },
     };
   }
+
+  const math = matchChatMath(source, offset);
+  if (math) return math;
 
   const remaining = source.slice(offset);
   const markdownLink = remaining.match(/^\[([^\]\n]{1,240})\]\(([^)\s]{1,2048})\)/u);

@@ -3,6 +3,7 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { SAMPLE_VISUALS } from "../../server/test-fixtures/sampleVisuals.js";
 
 test("legacy revised-note teaching remains readable in notebook content without the old outline page", async () => {
   const vite = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true } });
@@ -42,6 +43,45 @@ test("legacy revised-note teaching remains readable in notebook content without 
     assert.doesNotMatch(notesOnly, /YouTube lectures/u);
     assert.match(notesOnly, /Paging divides memory into fixed-size units\./u);
     assert.match(notesOnly, /A page fault can require a disk read\./u);
+  } finally {
+    await vite.close();
+  }
+});
+
+test("topics show their visuals, what is being drawn, and what drawing more would cost", async () => {
+  const vite = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true } });
+  try {
+    const { default: NotebookContent } = await vite.ssrLoadModule("/src/components/NotebookContent.jsx");
+    const { AiQuotaContext, getAiCreditPolicy } = await vite.ssrLoadModule("/src/utils/aiQuota.js");
+    const notebook = {
+      id: "n1", subjectName: "Operating Systems",
+      chapters: [{ id: "c1", title: "Processes", topics: ["Process states", "Context switching"].map((title, index) => ({ id: `t${index + 1}`, title, explanation: `${title}, explained.`, keyPoints: ["Point"] })) }],
+    };
+    const render = (visuals, quota = {}) => renderToStaticMarkup(React.createElement(
+      AiQuotaContext.Provider, { value: getAiCreditPolicy(quota) },
+      React.createElement(NotebookContent, {
+        notebook, isSaving: () => false,
+        visuals: visuals && { byTopic: {}, draw() {}, drawing: [], error: "", included: false, missing: ["t1", "t2"], working: false, ...visuals },
+      }),
+    ));
+
+    const older = render({});
+    assert.match(older, /See these topics as visuals.*Draw visuals.*1 AI credit</u);
+    assert.doesNotMatch(render({ included: true }), /AI credit/u);
+    assert.doesNotMatch(render(null), /visuals/u);
+
+    const drawing = render({ byTopic: { t1: SAMPLE_VISUALS.cycle }, drawing: ["t2"], included: true, missing: ["t2"], working: true });
+    assert.match(drawing, /role="status".*Drawing visuals for your topics.*1 of 2 ready/u);
+    assert.doesNotMatch(drawing, /Draw visuals</u);
+    assert.match(drawing, /Process states, explained\..*aria-label="Cycle: Process states".*Context switching, explained\..*notebook-visual-waiting/u);
+
+    const complete = { byTopic: { t1: SAMPLE_VISUALS.cycle, t2: SAMPLE_VISUALS.steps }, missing: [] };
+    assert.match(render(complete), /Redraw \(1 credit\)/u);
+    assert.doesNotMatch(render(complete), /notebook-visuals-banner/u);
+    assert.match(render(complete, { source: "personal" }), /Redraw</u);
+
+    const failed = render({ error: "The AI is busy right now.", included: true, byTopic: { t1: SAMPLE_VISUALS.cycle }, missing: ["t2"] });
+    assert.match(failed, /1 topic has no visual yet.*The AI is busy right now\..*Try again/u);
   } finally {
     await vite.close();
   }

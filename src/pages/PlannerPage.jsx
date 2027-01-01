@@ -24,6 +24,7 @@ import WorktreeMapper from "../components/WorktreeMapper";
 import PredictiveMemoryReview from "../components/PredictiveMemoryReview";
 import PlannerExamInvitation from "../components/PlannerExamInvitation";
 import api from "../utils/apiClient";
+import { learningTopicPath } from "../utils/learningNavigation.js";
 import { buildMemoryReviewRoute } from "../utils/memoryReviewNavigation.js";
 import { isEditableShortcutTarget } from "../utils/appKeyboardShortcuts.js";
 import "./PlannerPage.css";
@@ -418,7 +419,13 @@ function PlannerPage({
             {plannerView === "worktree" && (
               <WorktreeMapper
                 academicProfile={academicProfile}
+                completed={completed}
                 key={academicProfileDataId || "default-academic-profile"}
+                notebooks={memoryNotebooks}
+                notebooksFailed={Boolean(memoryNotebooksError)}
+                notebooksLoading={memoryNotebooksLoading}
+                onOpenNotebook={(notebookId, topicId) => navigate(learningTopicPath(notebookId, topicId))}
+                schedule={schedule}
                 variant={kidsMode ? "kids" : "default"}
               />
             )}

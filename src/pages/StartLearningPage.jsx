@@ -45,6 +45,7 @@ import PreparationCard from "../components/PreparationCard";
 import PlacementCreateDialog from "../components/PlacementCreateDialog";
 import { placementLibraryShortcut } from "../components/placementLibraryModel.js";
 import NotebookContent from "../components/NotebookContent";
+import useNotebookVisuals from "../hooks/useNotebookVisuals.js";
 import { isNotebookBackShortcut, notebookLibraryShortcut } from "../components/notebookLibraryModel.js";
 import LearningMasteryMap from "../components/LearningMasteryMap";
 import PlacementPrepTopicCard from "../components/PlacementPrepTopicCard";
@@ -98,6 +99,7 @@ import {
 import { buildLearningTopicNote } from "../utils/learningNoteIntegration";
 import { getRevisedNoteTopicIds } from "../utils/learningRevisedNoteActions.js";
 import { notifyLearningNotebookSaved } from "../utils/learningNotebookEvents.js";
+import { studyVisualLines } from "../utils/studyVisual.js";
 import {
   buildPlacementActionTarget,
   buildPlacementChatPrompt,
@@ -732,6 +734,7 @@ function StartLearningPage({
   const [analysisError, setAnalysisError] = useState("");
   const [activeTab, setActiveTab] = useState("notes");
   const [selectedNodeId, setSelectedNodeId] = useState("");
+  const [focusTopicId, setFocusTopicId] = useState("");
 
   const [dirty, setDirty] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -2378,6 +2381,19 @@ function StartLearningPage({
     setPrivacyConsentOpen(false);
   };
 
+  const hasVisualsConsent = useCallback(() => hasLearningPrivacyConsent(userProfile?.id), [userProfile?.id]);
+  const notebookVisuals = useNotebookVisuals({ academicProfileDataId, hasConsent: hasVisualsConsent, notebook: activeNotebook });
+  const drawNotebookVisuals = async (request) => {
+    if (!hasVisualsConsent()) {
+      pendingAnalysisRef.current = { kind: "visuals", request };
+      setPrivacyConsentOpen(true);
+      return;
+    }
+    const problem = await notebookVisuals.draw(request);
+    // Missing visuals explain themselves above the notes. A visual being replaced has no such place.
+    if (problem && request.topicId) toast.error(problem);
+  };
+
   const agreeToPrivacyConsent = () => {
     const pending = pendingAnalysisRef.current;
     if (!pending) {
@@ -2397,6 +2413,8 @@ function StartLearningPage({
       runCareerAnalysis(pending.request);
     } else if (pending.kind === "medical") {
       runMedicalAnalysis(pending.request);
+    } else if (pending.kind === "visuals") {
+      drawNotebookVisuals(pending.request);
     } else {
       runNotebookAnalysis(pending.request || pending);
     }
@@ -3051,6 +3069,7 @@ function StartLearningPage({
       activeNotebook.chapters.forEach((chapter) => chapter.topics.forEach((topic) => {
         addHeading(topic.title, 11.5);
         addParagraph(topic.explanation || topic.summary);
+        studyVisualLines(notebookVisuals.byTopic[topic.id]).forEach((line, index) => addParagraph(line, { bold: index === 0, indent: 3 }));
         topic.keyPoints.forEach((point) => addParagraph(`• ${point}`, { indent: 3 }));
         topic.examples.forEach((example) => addParagraph(example, { indent: 3 }));
         topic.subtopics.forEach((subtopic) => {
@@ -3418,12 +3437,32 @@ function StartLearningPage({
     else {
       selectNotebook(item);
       if (params.has("recall")) setActiveTab("recall");
+      if (params.has("topic")) {
+        setSelectedNodeId(params.get("topic"));
+        setFocusTopicId(params.get("topic"));
+      }
     }
   });
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (!notebooksLoading && params.has("resume")) restore(params);
   }, [location.search, notebooksLoading]);
+  // Lectures and visuals above the topic change height as they load, so it is held in place until the student moves.
+  useEffect(() => {
+    const topic = focusTopicId && document.getElementById(`notebook-topic-${focusTopicId}`);
+    if (!topic) return undefined;
+    const stop = () => setFocusTopicId("");
+    const timer = window.setTimeout(stop, 5_000);
+    const resize = new ResizeObserver(() => topic.scrollIntoView({ behavior: "instant", block: "start" }));
+    resize.observe(topic.parentElement);
+    const moves = ["wheel", "touchstart", "pointerdown", "keydown"];
+    moves.forEach((type) => window.addEventListener(type, stop, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      resize.disconnect();
+      moves.forEach((type) => window.removeEventListener(type, stop));
+    };
+  }, [activeNotebook?.id, focusTopicId]);
   const medicalIntakeOpen = workspaceView === "intake" && intakeMode === "medical";
   return (
     <div className={`learning-page${medicalIntakeOpen ? " is-medical-intake" : ""}`} ref={selectionScopeRef}>
@@ -3870,6 +3909,7 @@ function StartLearningPage({
                   </div>
                   <div {...learningTabPanelProps(activeTab, "notes", "learning-notes-view")}>
                     <NotebookContent notebook={activeNotebook} academicProfileDataId={academicProfileDataId} visible={activeTab === "notes"}
+                      visuals={{ ...notebookVisuals, draw: drawNotebookVisuals }}
                       completionByTopic={getNotebookCompletionSummary(activeNotebook).completionByTopic}
                       onComplete={setTopicCompletion} onPlanner={openPlannerForNode} onSave={saveLearningTopicToNotes} isSaving={isLearningNoteSaving}
                       onRecall={(topic) => { setActiveTab("recall"); startStudySession(topic.id); }} />

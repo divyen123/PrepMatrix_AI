@@ -7,9 +7,11 @@ import { readStudy, saveStudy } from "../utils/studyProgress";
 import { formatScheduleDate, getScheduleDateKey, toLocalDateKey } from "../utils/scheduleDates";
 import { hasSharedSchedule, shiftedSchedule } from "../utils/sharedSchedule";
 import { studyHistories } from "../utils/studyContent";
+import { selectedChatText } from "../utils/chatMath";
 import { AccessFields, Expiry, LinkActions, sharePath, StudyDialog } from "./StudyShare";
 import { FocusButton } from "./StudyFocus";
 import { Explain } from "./StudyPractice";
+import { TextWithMath } from "./visuals/MathText";
 
 function Management({ doc, manage, busy }) {
   const [account, setAccount] = useState("");
@@ -178,8 +180,9 @@ function StudySection({ doc, section, index, profile, saveBookmark, canCopy }) {
     setFailed(!saveStudy(profile, key, next));
   };
   const start = mark.quote ? section.text.indexOf(mark.quote) : -1;
+  const show = text => doc.type === "chat" ? <TextWithMath text={text}/> : text;
   const body = <div className="study-stack">
-    <p ref={content}>{start < 0 ? section.text : <>{section.text.slice(0, start)}<mark>{mark.quote}</mark>{section.text.slice(start + mark.quote.length)}</>}</p>
+    <p ref={content}>{start < 0 ? show(section.text) : <>{show(section.text.slice(0, start))}<mark>{show(mark.quote)}</mark>{show(section.text.slice(start + mark.quote.length))}</>}</p>
     {section.href && <div className="study-actions">
       <a href={section.href} target="_blank" rel="noreferrer">Open · {new URL(section.href).hostname}</a>
       {canCopy && <button onClick={() => saveBookmark({ href: section.href, subject: section.group || "Study materials", provider: new URL(section.href).hostname, title: section.title })}>Save material</button>}
@@ -194,7 +197,7 @@ function StudySection({ doc, section, index, profile, saveBookmark, canCopy }) {
         <button onMouseDown={e => e.preventDefault()} onClick={() => {
           const selection = window.getSelection();
           if (mark.quote) update({ quote: "" });
-          else if (content.current?.contains(selection.anchorNode) && content.current.contains(selection.focusNode)) update({ quote: selection.toString().trim().slice(0, 600) });
+          else if (content.current?.contains(selection.anchorNode) && content.current.contains(selection.focusNode)) update({ quote: selectedChatText(selection).trim().slice(0, 600) });
         }}>{mark.quote ? "Remove highlight" : "Highlight selected text"}</button>
         {failed && <p role="alert">Device storage is unavailable.</p>}
       </details>

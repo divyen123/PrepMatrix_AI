@@ -4,6 +4,7 @@ import { Copy, Link2, Mail, QrCode, Share2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "../utils/apiClient";
 import { studyHistories } from "../utils/studyContent";
+import { TextWithMath } from "./visuals/MathText";
 import "./StudyTools.css";
 
 export const sharePath = "/api/study-shares";
@@ -142,7 +143,7 @@ export function ShareForm({ item, close, onView, onCreated }) {
     <div className="study-parts">
       {item.sections.map((part, i) => <div className="study-part" key={i}>
         <input aria-label={"Include " + part.title} type="checkbox" checked={selected[i]} onChange={() => setSelected(selected.map((v, j) => j === i ? !v : v))}/>
-        <details><summary>{part.group && part.group + " · "}{part.title}</summary><p>{part.text}</p>{part.href && <small>{part.href}</small>}</details>
+        <details><summary>{part.group && part.group + " · "}{part.title}</summary><p>{item.type === "chat" ? <TextWithMath text={part.text}/> : part.text}</p>{part.href && <small>{part.href}</small>}</details>
       </div>)}
     </div>
     <small>{editing
