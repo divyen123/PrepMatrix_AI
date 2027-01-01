@@ -15,7 +15,6 @@ import {
   Unlock, 
   RotateCcw, 
   Edit2, 
-  X, 
   Check, 
   Download, 
   PlusCircle, 
@@ -781,47 +780,6 @@ function WorktreeMapper({ academicProfile = {}, variant = "default" }) {
               </button>
             </div>
           </form>
-
-          {/* Inline list of nodes for deletion/editing */}
-          <div className="builder-nodes-badges">
-            {nodes.map((node) => (
-              <span className={`node-badge ${node.completed ? "completed" : ""}`} key={node.id}
-                role="group" aria-label={node.label} {...nodeMenuProps(node)}>
-                <span 
-                  className="badge-check"
-                  onClick={() => handleToggleNodeCompleted(node.id)}
-                  title="Toggle Complete"
-                >
-                  {node.completed ? "✓" : "○"}
-                </span>
-                
-                <span className="badge-label" onDoubleClick={() => handleStartRename(node)}>
-                  {node.label}
-                </span>
-
-                <button 
-                  className="badge-action-btn edit"
-                  aria-label={`Rename ${node.label}`}
-                  onClick={(e) => { e.stopPropagation(); handleStartRename(node); }}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                  title="Rename"
-                >
-                  <Edit2 size={11} />
-                </button>
-                {!node.isRoot && (
-                  <button 
-                    className="badge-action-btn delete"
-                    aria-label={`Delete node ${node.label}`}
-                    onClick={() => handleDeleteNode(node.id)}
-                    title="Delete Node"
-                  >
-                    <X size={11} />
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
         </div>
       )}
 

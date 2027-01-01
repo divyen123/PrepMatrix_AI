@@ -12827,7 +12827,6 @@ body.has-bg-image .worktree-container.fullscreen-modal-mode {
     font-size: .75rem;
   }
   .fullscreen-modal-mode .builder-controls-panel {
-    gap: 6px;
     padding: 10px;
   }
   .worktree-container.fullscreen-modal-mode .builder-form {
@@ -12877,9 +12876,6 @@ body.has-bg-image .worktree-container.fullscreen-modal-mode {
 }
 
 .builder-controls-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -12916,99 +12912,9 @@ body.has-bg-image .worktree-container.fullscreen-modal-mode {
   gap: 8px;
 }
 
-.builder-nodes-badges {
-  display: flex;
-  flex-wrap: nowrap !important;
-  gap: 6px;
-  margin-top: 6px;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  padding-bottom: 6px;
-  scrollbar-width: thin;
-}
-
-.node-badge {
-  display: inline-flex !important;
-  align-items: center !important;
-  align-self: center !important;
-  flex-shrink: 0 !important;
-  gap: 6px !important;
-  padding: 4px 10px !important;
-  border-radius: 12px !important;
-  background: var(--surface-strong) !important;
-  border: 1px solid var(--border) !important;
-  font-size: 0.76rem !important;
-  color: var(--text) !important;
-  box-sizing: border-box !important;
-}
-
-.node-badge.completed {
-  border-color: #10b981 !important;
-  background: rgba(16, 185, 129, 0.05) !important;
-}
-
-.badge-check {
-  font-size: 0.8rem;
-  font-weight: bold;
-  cursor: pointer;
-  color: var(--text-muted);
-  transition: color 0.15s;
-}
-
-.node-badge.completed .badge-check {
-  color: #10b981;
-}
-
-.badge-label {
-  cursor: pointer;
-}
-
-.badge-edit-input {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgb(var(--accent-rgb));
-  color: var(--text);
-  font-size: 0.76rem;
-  outline: none;
-  width: 90px;
-  padding: 0;
-}
-
-body .worktree-container .node-badge button.badge-action-btn {
-  display: inline-flex !important;
-  flex: 0 0 22px;
-  padding: 0 !important;
-  width: 22px !important;
-  height: 22px !important;
-  min-width: 22px !important;
-  min-height: 22px !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  color: var(--text-muted) !important;
-  cursor: pointer;
-  transform: none !important;
-  transition: color 150ms ease !important;
-}
-
-body .worktree-container .node-badge .badge-action-btn::before,
-body .worktree-container .node-badge .badge-action-btn::after,
 body .worktree-container .history-card .history-load-btn::before,
 body .worktree-container .history-card .history-load-btn::after {
   content: none !important;
-}
-
-body .worktree-container .node-badge .badge-action-btn.edit:is(:hover, :focus-visible) {
-  color: var(--accent) !important;
-}
-
-body .worktree-container .node-badge .badge-action-btn.delete:is(:hover, :focus-visible) {
-  color: var(--danger) !important;
-}
-
-body .worktree-container .node-badge .badge-action-btn:focus-visible {
-  outline: 2px solid currentColor !important;
 }
 
 .presets-select-bar {
@@ -13056,6 +12962,10 @@ body .worktree-container .node-badge .badge-action-btn:focus-visible {
   touch-action: none;
   overscroll-behavior: contain;
   z-index: 1;
+}
+
+.worktree-container.card > .builder-controls-panel + .worktree-canvas-container {
+  height: 504px;
 }
 
 .canvas-grid-overlay {
@@ -14046,17 +13956,14 @@ body button.delete-history-btn:focus-visible {
   color: var(--accent) !important;
 }
 
-/* Thinner scrollbar styles for custom nodes list & saved history scroll */
-.builder-nodes-badges::-webkit-scrollbar,
+/* Thinner scrollbar for saved history */
 .saved-history-scroll::-webkit-scrollbar {
   height: 4px !important;
 }
-.builder-nodes-badges::-webkit-scrollbar-thumb,
 .saved-history-scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.2) !important;
   border-radius: 4px !important;
 }
-.builder-nodes-badges::-webkit-scrollbar-track,
 .saved-history-scroll::-webkit-scrollbar-track {
   background: transparent !important;
 }

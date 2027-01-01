@@ -6,8 +6,8 @@ const componentSource = readFileSync(new URL("./WorktreeMapper.jsx", import.meta
 const menuSource = readFileSync(new URL("./WorktreeNodeMenu.jsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../App.css", import.meta.url), "utf8");
 
-test("map nodes and builder badges open the same actions for the chosen node", () => {
-  assert.equal(componentSource.match(/\{\.\.\.nodeMenuProps\(node\)\}/gu)?.length, 2);
+test("map nodes open actions for the chosen node", () => {
+  assert.match(componentSource, /data-node-id=\{node\.id\}[\s\S]*?\{\.\.\.nodeMenuProps\(node\)\}/u);
   assert.match(componentSource, /onContextMenu: event => \{[^}]*openNodeMenu\(event, node\.id\)/u);
   assert.match(componentSource, /event\.type === "mousedown" && event\.button !== 0/u);
   assert.match(menuSource, /portalTarget=\{anchor\.trigger\.closest\("\.fullscreen-modal-mode"\)\}/u);
@@ -41,12 +41,9 @@ test("fullscreen isolates the document and keeps the canvas flexible", () => {
   assert.doesNotMatch(stylesheet, /\.fullscreen-modal-mode \.worktree-canvas-container \{[^}]*min-height: 800px/u);
 });
 
-test("the node rename and remove icons have transparent hit areas", () => {
-  const rule = stylesheet.match(/\.node-badge button\.badge-action-btn \{([^}]*)\}/u)?.[1] || "";
-  assert.match(rule, /background: transparent !important/u);
-  assert.match(rule, /box-shadow: none !important/u);
-  assert.match(rule, /border: 0 !important/u);
-  assert.match(stylesheet, /\.badge-action-btn:focus-visible \{[^}]*outline: 2px solid currentColor/u);
+test("Custom Builder keeps the node form without a duplicate row of node badges", () => {
+  assert.match(componentSource, /className="builder-form" onSubmit=\{handleAddNode\}/u);
+  assert.doesNotMatch(componentSource, /builder-nodes-badges|node-badge/u);
 });
 
 test("saved Worktree delete icons have no visible background container", () => {
