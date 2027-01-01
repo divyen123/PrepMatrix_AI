@@ -57,7 +57,7 @@ body .placement-labs .lab-records h3 { margin: 0; font-size: 1.25rem; color: #f3
 .lab-level { color: var(--pl-muted); font-size: .76rem; }
 .lab-level progress { flex: 1; min-width: 26px; height: 6px; accent-color: var(--pl-teal); }
 .lab-grid {
-  display: grid; grid-template-columns: 1.25fr repeat(3,1fr); text-align: center; align-items: center; gap: 6px;
+  display: grid; grid-template-columns: 1.25fr repeat(4,1fr); text-align: center; align-items: center; gap: 6px;
   margin: 22px 0 15px; font-size: .78rem;
 }
 .lab-grid > div { display: contents; }
@@ -65,6 +65,12 @@ body .placement-labs .lab-records h3 { margin: 0; font-size: 1.25rem; color: #f3
 .lab-grid span, .lab-records small { color: var(--pl-muted); font-size: .75rem; }
 body .placement-labs .lab-grid button.pl-btn[data-earned=true] { color: #ffe0a7 !important; background: #2a2d37 !important; }
 body .placement-labs .lab-records p { margin: 16px 0; color: #b4c5dc; font-size: .83rem; line-height: 1.55; }
+.lab-view { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid #285860; border-radius: 10px; background: #0c1a28; }
+body .placement-labs .lab-modes .lab-view button.pl-btn {
+  height: 27px !important; min-height: 27px !important; min-width: 0 !important; padding-inline: 10px !important; border-radius: 7px !important;
+  border-color: transparent !important; background: transparent !important; font-size: .8rem;
+}
+body .placement-labs .lab-modes .lab-view button.pl-btn[aria-pressed=true] { background: #16414a !important; color: #8df5e0 !important; }
 @media(min-width: 821px) and (max-width: 1150px) {
   .pl-header nav .pl-btn svg { display: none; }
   body .placement-labs .pl-header nav .pl-btn { font-size: .76rem; padding-inline: 6px !important; }
@@ -117,9 +123,9 @@ body .placement-labs .lab-records p { margin: 16px 0; color: #b4c5dc; font-size:
   .lab-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding-inline: 5px; }
   .lab-modes nav { display: contents; }
   .lab-mode-actions { justify-content: center; }
-  .lab-modes:has(.lab-select) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .lab-modes:has(.lab-select) nav { display: flex; }
-  .lab-modes:has(.lab-select) .lab-mode-actions { justify-content: flex-end; }
+  .lab-modes:has(.lab-select, .lab-view) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .lab-modes:has(.lab-select, .lab-view) nav { display: flex; }
+  .lab-modes:has(.lab-select, .lab-view) .lab-mode-actions { justify-content: flex-end; }
   body .placement-labs .lab-modes button.lab-xp {
     flex-direction: row; padding-inline: 2px !important; font-size: .68rem; height: 34px !important;
   }

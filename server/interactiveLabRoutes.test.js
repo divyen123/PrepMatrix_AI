@@ -111,3 +111,14 @@ test("only progress and write limits need indexes, and deletion covers historica
   assert.deepEqual(removed.interactiveLabDuels, { players: { $elemMatch: { userId: a.userId } } });
   assert.deepEqual(removed[LAB_PROGRESS], { userId: a.userId });
 });
+
+test("a profile with every record earned still fits in one sync request", () => {
+  const every = new Proxy({}, { get: () => 3 }), topics = ["stack", "queue", "linked", "sorting", "networks", "search", "cpu"];
+  const progress = mergeLabProgress({
+    records: every,
+    days: Array.from({ length: 366 }, (_, i) => day - i),
+    weekly: Object.fromEntries(topics.map(id => [id, { week: 3000, score: 99999 }])),
+  }, null, day);
+  for (const id of topics) assert.equal(progress.records[id + ".live.3"], 3);
+  assert.ok(Buffer.byteLength(JSON.stringify({ progress })) < 10000);
+});

@@ -21,6 +21,7 @@ import LabTopicGuide from "./LabTopicGuide";
 
 const LabMission = lazy(() => import("./LabMission"));
 const LabAlgorithm = lazy(() => import("./LabAlgorithm"));
+const LiveGame = lazy(() => import("./live/LiveGame"));
 const LabVisualizer = lazy(() => import("./LabVisualizer"));
 const NetworkLab = lazy(() => import("./NetworkLab"));
 const NetworkLessonSelect = lazy(() => import("./NetworkLab").then(module => ({ default: module.NetworkLessonSelect })));
@@ -197,7 +198,9 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   const [rounds, setRounds] = useState({});
   const [scenarioId, setScenarioId] = useState("");
   const [methods, setMethods] = useState(defaults);
-  const hasMethods = !!algorithms[subject] && !scenarioId && ["explore", "play", "challenge"].includes(mode);
+  const [missions, setMissions] = useState(false);
+  const live = mode === "play" && !missions;
+  const hasMethods = !live && !!algorithms[subject] && !scenarioId && ["explore", "play", "challenge"].includes(mode);
   const isSimulator = mode === "explore" && lesson === "simulator";
   const showMethodSelect = hasMethods && !isSimulator;
   const algorithm = hasMethods && methods[subject];
@@ -250,7 +253,8 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
     shell.current.scrollTop = 0;
     setNetworkSession(current => ({ id, message: current.message, step: 0 }));
   }
-  function navigate(nextMode, id, { scenario: nextScenario = "", page = "overview" } = {}) {
+  function navigate(nextMode, id, { scenario: nextScenario = "", page = "overview", view = "" } = {}) {
+    if (view) setMissions(view === "missions");
     if (mode === nextMode && selectedTopic === id && scenarioId === nextScenario) return;
     setExtraSample(null);
     setScenarioId(nextScenario);
@@ -275,9 +279,9 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
   function selectMethod(key, topic = subject) {
     setMethods(current => ({ ...current, [topic]: key }));
   }
-  function openProgressItem(nextMode, id, method = "") {
-    if (algorithms[id]) selectMethod(method, id);
-    navigate(nextMode, id);
+  function openProgressItem(nextMode, id, method = "", live = false) {
+    if (algorithms[id] && !live) selectMethod(method, id);
+    navigate(nextMode, id, { view: live ? "live" : "missions" });
   }
   function onReviewMoves(m, actions) {
     navigate("code", m.id);
@@ -300,7 +304,7 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
         return { ...current, [key]: { variant: m.variant, hard: m.hard, ...next, saved } };
       });
     }
-    navigate({ explore: "play", play: "code", code: "challenge" }[mode], subject);
+    navigate({ explore: "play", play: "code", code: "challenge" }[mode], subject, { view: "missions" });
   }
   function record(result) {
     storeResult(result, calendar);
@@ -401,6 +405,10 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
         </div>
       </header>
       <LabModes {...{ mode, subject, progress, navigate, status, retry, algorithm, openProgressItem }} today={calendar.day}>
+        {mode === "play" && <div className="lab-view" role="group" aria-label="Play view">
+          <button type="button" className="pl-btn" aria-pressed={live} onClick={() => setMissions(false)}>Live game</button>
+          <button type="button" className="pl-btn" aria-pressed={missions} onClick={() => setMissions(true)}>Missions</button>
+        </div>}
         {showMethodSelect && <AlgorithmSelect {...{ subject, algorithm, selectMethod }}/>}
         {isSimulator && subject === "sorting" &&
           <LabSelect label="Sorting algorithm" value={operation.id}
@@ -419,10 +427,15 @@ export default function PlacementLabs({ onClose, academicProfileDataId }) {
       </LabModes>
       {mode === "explore" && lesson === "overview" ? (
         <LabTopicGuide key={subject} subject={subject} algorithm={algorithm} onStart={showLesson} simulator={simulator}/>
+      ) : live ? (
+        <Suspense fallback={<div className="pl-loading" role="status">Opening the live game…</div>}>
+          <LiveGame key={subject} subject={subject} records={progress.records} profile={academicProfileDataId}
+            onStars={(variant, stars) => record({ id: subject, mode: "live", variant, stars })}/>
+        </Suspense>
       ) : showMethodSelect && algorithm ? (
         <Suspense fallback={<div className="pl-loading">Preparing the 3D board…</div>}>
           <LabAlgorithm key={roundKey} {...{ mode, subject, algorithm, selectMethod, progress, calendar, record,
-            language, saveRound, navigate }} world={algorithmWorld} setWorld={setAlgorithmWorld} round={rounds[roundKey]}/>
+            language, saveRound }} navigate={(to, id, options) => navigate(to, id, { ...options, view: "missions" })} world={algorithmWorld} setWorld={setAlgorithmWorld} round={rounds[roundKey]}/>
         </Suspense>
       ) : mode === "visualize" ? (
         <Suspense fallback={<div className="pl-loading" role="status">Opening the 3D visualizer…</div>}>

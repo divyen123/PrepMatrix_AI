@@ -5,11 +5,16 @@ import { labScenarios } from "./labScenarios.js";
 import { algorithms, algorithmKey, algorithmStatus, tiers } from "./labAlgorithms.js";
 
 export const AWARDS = { play: 20, code: 40, challenge: 30 };
+// Live games have three levels per topic, and the last one is the boss.
+export const LIVE_XP = [30, 50, 80];
+export const liveKey = (id, index) => id + ".live" + (index ? "." + (index + 1) : "");
+export const liveStars = (records, id) => LIVE_XP.map((_, i) => records[liveKey(id, i)] || 0);
 export const missionXP = (mode, variant, scenario) => AWARDS[mode] + (scenario ? 0 : levels[variant].bonus);
 const recordXP = new Map();
 const prerequisites = new Map();
 for (const id of Object.keys(SUBJECTS)) {
   recordXP.set(id + ".code", AWARDS.code);
+  LIVE_XP.forEach((xp, i) => recordXP.set(liveKey(id, i), xp));
   for (const mode of ["play", "challenge"]) {
     levels.forEach((_, i) => recordXP.set(missionKey(id, mode, i), missionXP(mode, i)));
     for (const algorithm of Object.keys(algorithms[id] ?? {})) {
@@ -97,6 +102,11 @@ export function saveLabProgress(profile, data, storage) {
 
 export function awardLab(progress, { id, mode, stars, daily, variant = 0, scenario = "", algorithm = "" }, { day }) {
   if (typeof id !== "string" || !Object.hasOwn(SUBJECTS, id) || typeof mode !== "string") return progress;
+  if (mode === "live") {
+    if (![0, 1, 2].includes(variant) || ![1, 2, 3].includes(stars) || scenario || algorithm) return progress;
+    const key = liveKey(id, variant);
+    return { ...progress, records: { ...progress.records, [key]: Math.max(stars, progress.records[key] || 0) } };
+  }
   if (!Object.hasOwn(AWARDS, mode) || ![1, 2, 3].includes(stars)) return progress;
   if (!Number.isInteger(variant) || !levels[variant] || (!isCampaign(mode) && variant !== 0)) return progress;
   if (typeof scenario !== "string" || (scenario && (mode !== "challenge" || !Object.hasOwn(labScenarios, scenario)))) return progress;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  AWARDS, awardLab, labStats, mergeLabProgress, readLabProgress, saveLabProgress,
+  AWARDS, LIVE_XP, awardLab, labStats, liveKey, liveStars, mergeLabProgress, readLabProgress, saveLabProgress,
 } from "./labProgress.js";
 
 const calendar = { day: 21000, week: 3000 };
@@ -67,4 +67,24 @@ test("older browser saves keep past ratings without changing mission recommendat
   saveLabProgress("student-a", merged, storage);
   assert.deepEqual(readLabProgress("student-a", storage), merged);
   assert.deepEqual(readLabProgress("student-b", storage), mergeLabProgress());
+});
+
+test("live games award each level once, keep the best stars and never count as the daily challenge", () => {
+  let progress = mergeLabProgress();
+  LIVE_XP.forEach((xp, variant) => {
+    const before = labStats(progress, calendar.day).xp;
+    for (const stars of [2, 3, 1]) {
+      progress = awardLab(progress, { id: "queue", mode: "live", variant, stars, daily: true }, calendar);
+      assert.equal(labStats(progress, calendar.day).xp, before + xp);
+    }
+  });
+  assert.deepEqual(liveStars(progress.records, "queue"), [3, 3, 3]);
+  assert.deepEqual(liveStars(progress.records, "stack"), [0, 0, 0]);
+  assert.deepEqual(progress.days, []);
+  assert.deepEqual(mergeLabProgress(progress, { records: { [liveKey("queue", 2)]: 1 } }).records, progress.records);
+  // Live stars stay separate from missions, so they never unlock or hide one.
+  assert.deepEqual(labStats(progress, calendar.day).next, labStats(mergeLabProgress(), calendar.day).next);
+  for (const bad of [{ variant: 3 }, { variant: -1 }, { variant: "1" }, { stars: 0 }, { stars: 4 }, { scenario: "x" }, { algorithm: "quick" }, { id: "bst" }, { id: "toString" }]) {
+    assert.equal(awardLab(progress, { id: "cpu", mode: "live", variant: 0, stars: 3, ...bad }, calendar), progress);
+  }
 });

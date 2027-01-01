@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Boxes, Check, ChevronDown, CloudCheck, CloudOff, Code2, Compass, Flame, Gamepad2, RefreshCw, Star, Swords, Trophy, X, Zap } from "lucide-react";
 import { SUBJECTS } from "../utils/labMissions.js";
-import { AWARDS, labStats } from "../utils/labProgress.js";
+import { AWARDS, labStats, liveStars } from "../utils/labProgress.js";
 import { campaignStatus, isCampaign, levels } from "../utils/labCampaign.js";
 import { algorithms, algorithmStatus, tiers } from "../utils/labAlgorithms.js";
 import "./LabModes.css";
@@ -30,6 +30,12 @@ export function AlgorithmSelect({ subject, algorithm, selectMethod }) {
   </LabSelect>;
 }
 
+function LiveRecord({ id, title, records, open }) {
+  const stars = liveStars(records, id).reduce((a, b) => a + b, 0), label = title + " · Live game · " + stars + " of 9 stars";
+  return <button className="pl-btn" data-earned={!!stars} title={label} aria-label={label} onClick={open}>
+    {stars ? <>{stars}/9<Star size={12} fill="currentColor"/></> : <ArrowRight size={14}/>}</button>;
+}
+
 function Progress({ stats, progress, close, navigate, status, retry, today }) {
   const dialog = useRef(null);
   useEffect(() => {
@@ -48,10 +54,11 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
       </div>
       <div className="lab-level"><span>Level {level}</span><progress value={xp % 150} max={150}/><span>{150 - xp % 150} XP to go</span></div>
       <div className="lab-grid">
-        <span>Topic</span>
+        <span>Topic</span><span>Live</span>
         {Object.keys(AWARDS).map(key => <span key={key}>{modes[key][0]}</span>)}
         {Object.entries(SUBJECTS).map(([id, topic]) => <div key={id}>
           <strong>{topic.title}</strong>
+          <LiveRecord id={id} title={topic.title} records={progress.records} open={() => navigate("play", id, "", true)}/>
           {Object.keys(AWARDS).map(mode => {
             const campaign = isCampaign(mode);
             const rating = campaign ? campaignStatus(progress.records, id, mode).completed : progress.records[id + "." + mode];
@@ -81,7 +88,7 @@ function Progress({ stats, progress, close, navigate, status, retry, today }) {
             </div>))}
         </div>
       </details>
-      <p>Earn XP once per mission, algorithm level, scenario stage and code exercise. Replays can improve your stars.
+      <p>Earn XP once per live game level, mission, algorithm level, scenario stage and code exercise. Replays can improve your stars.
         Complete a daily challenge for 10 bonus XP and a streak day.
         {progress.days.includes(today) && " Today’s bonus collected."}</p>
       <footer><small role="status" className="lab-sync">
@@ -122,6 +129,6 @@ export default function LabModes({ mode, subject, progress, today, navigate, sta
       </button>
     </div>
     {open && <Progress {...{ stats, progress, status, retry, today }} close={() => setOpen(false)}
-      navigate={(key, id, method) => { setOpen(false); openProgressItem(key, id, method); }}/>}
+      navigate={(...item) => { setOpen(false); openProgressItem(...item); }}/>}
   </div>;
 }
