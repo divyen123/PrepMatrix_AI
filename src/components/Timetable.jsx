@@ -4,6 +4,7 @@ import jsPDF from "jspdf";
 import {
   ArrowDownUp,
   ArrowRight,
+  ChartColumn,
   Download,
   Info,
   List,
@@ -69,10 +70,13 @@ function PlannerTreeUnavailable() {
 // The graph library is large, so it loads only when a student opens this view.
 const PlannerScheduleTree = lazy(() => import("./PlannerScheduleTree")
   .catch(() => ({ default: PlannerTreeUnavailable })));
+const PlannerWorkloadBoard = lazy(() => import("./PlannerWorkloadBoard")
+  .catch(() => ({ default: PlannerTreeUnavailable })));
 
 const SCHEDULE_VIEWS = [
   { icon: <List aria-hidden="true" size={15} />, id: "list", label: "List" },
   { icon: <Network aria-hidden="true" size={15} />, id: "tree", label: "Visualize" },
+  { icon: <ChartColumn aria-hidden="true" size={15} />, id: "workload", label: "Workload" },
 ];
 
 export function PlannerDayLock({ choice, disabled, onChange }) {
@@ -377,7 +381,7 @@ function Timetable({
   const timetableTopbarRef = useRef(null);
   const scheduleTreeRef = useRef(null);
   const reorderButtonRef = useRef(null);
-  const reorderUndoRef = useRef(null);
+  const scheduleUndoRef = useRef(null);
   const canManageScheduleRef = useRef(canManageSchedule);
 
   academicProfileIdRef.current = academicProfileDataId;
@@ -403,7 +407,7 @@ function Timetable({
   }, [schedule.length]);
 
   useEffect(() => {
-    const pendingUndo = reorderUndoRef.current;
+    const pendingUndo = scheduleUndoRef.current;
     if (
       pendingUndo
       && (
@@ -415,14 +419,14 @@ function Timetable({
         || !canManageSchedule
       )
     ) {
-      reorderUndoRef.current = null;
+      scheduleUndoRef.current = null;
       toast.dismiss(pendingUndo.toastId);
     }
   }, [academicProfileDataId, canManageSchedule, completed, schedule, scheduleStartDate, subjects]);
 
   useEffect(() => () => {
-    const pendingUndo = reorderUndoRef.current;
-    reorderUndoRef.current = null;
+    const pendingUndo = scheduleUndoRef.current;
+    scheduleUndoRef.current = null;
     if (pendingUndo) toast.dismiss(pendingUndo.toastId);
   }, []);
 
@@ -834,12 +838,13 @@ function Timetable({
           focusedTreeTask.click();
           return;
         }
-        const focusedTask = document.activeElement?.closest?.(".planner-task-row");
+        const focusedTask = document.activeElement?.closest?.(".planner-task-row, .workload-task");
         const dayIndex = Number.parseInt(focusedTask?.dataset.plannerDayIndex || "", 10);
         const taskIndex = Number.parseInt(focusedTask?.dataset.plannerTaskIndex || "", 10);
         const canComplete = focusedTask
           && focusedTask.dataset.plannerTaskCompleted !== "true"
-          && focusedTask.querySelector('input[type="checkbox"]:not([disabled])');
+          && (focusedTask.dataset.plannerCanComplete === "true"
+            || focusedTask.querySelector('input[type="checkbox"]:not([disabled])'));
         if (canComplete && Number.isInteger(dayIndex) && Number.isInteger(taskIndex)) {
           toggleComplete(dayIndex, taskIndex);
         } else {
@@ -1056,6 +1061,66 @@ function Timetable({
     setShowReorderDialog(true);
   };
 
+  /** Saves a changed plan. Undo stays available until anything else in the planner changes. */
+  const applyScheduleWithUndo = (nextSchedule, { message, previous = scheduleRef.current, undoneMessage }) => {
+    const previousUndo = scheduleUndoRef.current;
+    scheduleUndoRef.current = null;
+    if (previousUndo) toast.dismiss(previousUndo.toastId);
+
+    setUnlockQuizTarget(null);
+    setPreviousSchedule(null);
+    setLastAction(null);
+    scheduleRef.current = nextSchedule;
+    setSchedule(nextSchedule);
+
+    const profileId = academicProfileIdRef.current;
+    const completedAtApply = completedRef.current;
+    const subjectsAtApply = subjectsRef.current;
+    const startDateAtApply = scheduleStartDateRef.current;
+    const undoToken = Symbol("planner-schedule-undo");
+    const toastId = toast.success(message, {
+      actionLabel: "Undo",
+      autoClose: 7000,
+      onAction: () => {
+        const pendingUndo = scheduleUndoRef.current;
+        if (
+          pendingUndo?.token !== undoToken
+          || scheduleRef.current !== nextSchedule
+          || completedRef.current !== completedAtApply
+          || subjectsRef.current !== subjectsAtApply
+          || scheduleStartDateRef.current !== startDateAtApply
+          || academicProfileIdRef.current !== profileId
+          || !canManageScheduleRef.current
+        ) return;
+
+        scheduleUndoRef.current = null;
+        scheduleRef.current = previous;
+        setSchedule(previous);
+        toast.success(undoneMessage, { toastId: "planner-change-undone" });
+      },
+      onClose: () => {
+        if (scheduleUndoRef.current?.token === undoToken) scheduleUndoRef.current = null;
+      },
+    });
+    scheduleUndoRef.current = {
+      appliedSchedule: nextSchedule,
+      completed: completedAtApply,
+      profileId,
+      scheduleStartDate: startDateAtApply,
+      subjects: subjectsAtApply,
+      toastId,
+      token: undoToken,
+    };
+  };
+
+  const applyWorkloadChange = (nextSchedule, message) => {
+    if (!canManageSchedule) {
+      requestParentAccess();
+      return;
+    }
+    applyScheduleWithUndo(nextSchedule, { message, undoneMessage: "Your plan is back as it was." });
+  };
+
   const applyScheduleReorder = (mode) => {
     if (!canManageSchedule) {
       requestParentAccess();
@@ -1091,59 +1156,13 @@ function Timetable({
       return;
     }
 
-    const previousUndo = reorderUndoRef.current;
-    reorderUndoRef.current = null;
-    if (previousUndo) toast.dismiss(previousUndo.toastId);
-
-    setUnlockQuizTarget(null);
-    setPreviousSchedule(null);
-    setLastAction(null);
-    scheduleRef.current = result.schedule;
-    setSchedule(result.schedule);
-
-    const profileId = academicProfileIdRef.current;
-    const completedAtApply = completedRef.current;
-    const subjectsAtApply = subjectsRef.current;
-    const startDateAtApply = scheduleStartDateRef.current;
-    const undoToken = Symbol("planner-reorder-undo");
-    const toastId = toast.success(
-      mode === PLANNER_SCHEDULE_REORDER_MODES.PRIORITY
+    applyScheduleWithUndo(result.schedule, {
+      message: mode === PLANNER_SCHEDULE_REORDER_MODES.PRIORITY
         ? "Unfinished tasks reordered by difficulty."
         : "Unfinished tasks reordered by saved syllabus order.",
-      {
-        actionLabel: "Undo",
-        autoClose: 7000,
-        onAction: () => {
-          const pendingUndo = reorderUndoRef.current;
-          if (
-            pendingUndo?.token !== undoToken
-            || scheduleRef.current !== result.schedule
-            || completedRef.current !== completedAtApply
-            || subjectsRef.current !== subjectsAtApply
-            || scheduleStartDateRef.current !== startDateAtApply
-            || academicProfileIdRef.current !== profileId
-            || !canManageScheduleRef.current
-          ) return;
-
-          reorderUndoRef.current = null;
-          scheduleRef.current = previousScheduleSnapshot;
-          setSchedule(previousScheduleSnapshot);
-          toast.success("Reorder undone.", { toastId: "planner-reorder-undone" });
-        },
-        onClose: () => {
-          if (reorderUndoRef.current?.token === undoToken) reorderUndoRef.current = null;
-        },
-      },
-    );
-    reorderUndoRef.current = {
-      appliedSchedule: result.schedule,
-      completed: completedAtApply,
-      profileId,
-      scheduleStartDate: startDateAtApply,
-      subjects: subjectsAtApply,
-      toastId,
-      token: undoToken,
-    };
+      previous: previousScheduleSnapshot,
+      undoneMessage: "Reorder undone.",
+    });
   };
 
   const handleUndo = () => {
@@ -1178,7 +1197,7 @@ function Timetable({
     );
   }
 
-  const showTree = scheduleView === "tree" && schedule.length > 0;
+  const openView = schedule.length > 0 ? scheduleView : "list";
 
   return (
     <section className={`card schedule-card${schedule.length === 0 ? " is-unplanned" : ""}`}>
@@ -1366,7 +1385,22 @@ function Timetable({
           {onAttendExam && <button className="action-btn" onClick={onAttendExam} type="button">Attend exam</button>}
         </div>
       )}
-      {showTree && (
+      {openView === "workload" && (
+        <Suspense fallback={<p className="empty-state" role="status">Opening your workload…</p>}>
+          <PlannerWorkloadBoard
+            canManage={canManageSchedule}
+            completed={completed}
+            key={schedule[0]?.momentumToken || "schedule"}
+            onChange={applyWorkloadChange}
+            onRequestAccess={requestParentAccess}
+            ref={scheduleTreeRef}
+            schedule={schedule}
+            scheduleStartDate={scheduleStartDate}
+            today={today}
+          />
+        </Suspense>
+      )}
+      {openView === "tree" && (
         <Suspense fallback={<p className="empty-state" role="status">Opening your visual schedule…</p>}>
           <PlannerScheduleTree
             completed={completed}
@@ -1382,7 +1416,7 @@ function Timetable({
           />
         </Suspense>
       )}
-      <div className="planner-schedule-list" hidden={showTree}>
+      <div className="planner-schedule-list" hidden={openView !== "list"}>
         <div className="timetable" id="timetable">
           {schedule.length === 0 ? (
             <p className="empty-state">No timetable generated yet.</p>

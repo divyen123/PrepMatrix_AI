@@ -1,0 +1,471 @@
+/* State colours, buttons and the message line come from PlannerScheduleTree.css. */
+.workload-board {
+  --workload-accent: rgb(var(--accent-rgb));
+  --workload-column: 124px;
+  scroll-margin: 88px 0 20px;
+}
+
+.workload-bar,
+.workload-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.workload-bar > :last-child {
+  margin-left: auto;
+}
+
+.workload-bar .planner-tree-tools {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.workload-status {
+  flex-wrap: nowrap;
+  min-height: 36px;
+}
+
+.workload-status .planner-tree-tool {
+  flex: 0 0 auto;
+}
+
+/* The preview explains itself, until a task in it is selected. */
+.workload-status:has(> .planner-tree-message:empty) {
+  position: absolute;
+}
+
+.workload-board .planner-tree-tool span {
+  font-weight: inherit;
+}
+
+body .workload-board button.planner-tree-tool[aria-pressed="true"] {
+  border-color: var(--workload-accent) !important;
+  background: color-mix(in srgb, var(--workload-accent) 18%, var(--planner-tree-paper)) !important;
+}
+
+/* What if I miss some days? */
+.workload-answer {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--workload-accent) 42%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--workload-accent) 8%, var(--planner-tree-paper));
+}
+
+.workload-answer p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.workload-answer p[role="status"] {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.workload-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Every day at a glance */
+.workload-frame {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--planner-tree-paper);
+}
+
+.workload-overview {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 46px;
+  margin: 14px 14px 4px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.workload-overview[hidden] {
+  display: none;
+}
+
+.workload-overview i {
+  flex: 1 1 0;
+  min-height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--tone) 72%, var(--planner-tree-paper));
+  transition: height 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workload-overview i:is(.is-todo, .is-locked, .is-rest) {
+  background: color-mix(in srgb, var(--text-muted) 38%, var(--planner-tree-paper));
+}
+
+.workload-overview span {
+  position: absolute;
+  inset-block: -5px;
+  border: 1.5px solid color-mix(in srgb, var(--text) 60%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+}
+
+/* Days */
+.workload-track {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  /* The overview above is the scrollbar. */
+  scrollbar-width: none;
+}
+
+.workload-track::-webkit-scrollbar {
+  display: none;
+}
+
+.workload-day {
+  position: relative;
+  display: flex;
+  flex: 1 0 var(--workload-column);
+  flex-direction: column;
+  max-width: 180px;
+  border-radius: 12px;
+  transition: opacity 180ms ease, background-color 180ms ease;
+}
+
+.workload-foot {
+  display: grid;
+  order: 2;
+  gap: 2px;
+  min-height: 42px;
+  padding: 7px 2px 0;
+  text-align: center;
+}
+
+.workload-foot strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.workload-foot strong svg {
+  flex: 0 0 auto;
+  color: var(--tone);
+}
+
+.workload-foot small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+/* Tasks pile up from the baseline, the first one at the bottom. */
+.workload-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 3px;
+  border-bottom: 2px solid color-mix(in srgb, var(--text-muted) 38%, transparent);
+  list-style: none;
+  transition: height 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: workload-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--order) * 28ms);
+}
+
+@keyframes workload-rise {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+.workload-day.is-today .workload-stack {
+  border-bottom-color: var(--tone);
+}
+
+.workload-stack > li {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.workload-stack > .workload-total {
+  min-height: 20px;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-align: center;
+}
+
+body .workload-board button.workload-task,
+.workload-lift .workload-task,
+.workload-ghost {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 0;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent) !important;
+  border-radius: 7px;
+  color: var(--text) !important;
+  background: color-mix(in srgb, var(--tone) 17%, var(--planner-tree-paper)) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-weight: 500;
+  text-align: left;
+  transform: none !important;
+}
+
+body .workload-board button.workload-task {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+body .workload-board button.workload-task:hover {
+  border-color: var(--tone) !important;
+  background: color-mix(in srgb, var(--tone) 26%, var(--planner-tree-paper)) !important;
+}
+
+body .workload-board button.workload-task:is(.is-done, .is-locked) {
+  cursor: default;
+}
+
+body .workload-board button.workload-task.is-locked {
+  border-style: dashed !important;
+  background: color-mix(in srgb, var(--tone) 7%, var(--planner-tree-paper)) !important;
+}
+
+/* The task being moved stays outlined where it came from. */
+body .workload-board button.workload-task.is-active {
+  border: 2px solid var(--workload-accent) !important;
+  background: color-mix(in srgb, var(--workload-accent) 20%, var(--planner-tree-paper)) !important;
+}
+
+.workload-board.is-dragging button.workload-task.is-active {
+  opacity: 0.4;
+}
+
+body .workload-board button.workload-task.is-moved {
+  border: 2px solid var(--workload-accent) !important;
+}
+
+.workload-board.is-preview button.workload-task {
+  cursor: default;
+}
+
+.workload-task > svg,
+.workload-ghost > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.workload-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.workload-copy :is(strong, small) {
+  overflow: hidden;
+  font-size: 0.76rem;
+  line-height: 15px;
+}
+
+.workload-copy strong {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+}
+
+.workload-copy small {
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workload-rest {
+  display: grid;
+  height: 34px;
+  place-items: center;
+  border: 1px dashed var(--planner-tree-quiet);
+  border-radius: 7px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+/* Missed days keep the outline of the work that left them. */
+.workload-stack > .workload-ghost {
+  border-style: dashed !important;
+  background: transparent !important;
+  opacity: 0.74;
+}
+
+.workload-day.is-away {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tone) 9%, transparent) 0 7px,
+    transparent 7px 14px
+  );
+}
+
+/* Choosing a day */
+.workload-day.is-blocked {
+  opacity: 0.42;
+}
+
+.is-dragging .workload-day.is-target {
+  background: color-mix(in srgb, var(--workload-accent) 7%, transparent);
+}
+
+.is-dragging .workload-day.is-target.is-over {
+  background: color-mix(in srgb, var(--workload-accent) 17%, transparent);
+}
+
+.workload-stack > .workload-slot {
+  flex: 0 1 auto;
+  min-height: 10px;
+  border: 2px dashed var(--workload-accent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--workload-accent) 12%, transparent);
+}
+
+body .workload-board button.workload-drop {
+  position: absolute;
+  z-index: 4;
+  inset: -4px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  padding: 8px 4px;
+  border: 2px dashed color-mix(in srgb, var(--workload-accent) 70%, transparent) !important;
+  border-radius: 13px;
+  color: var(--text) !important;
+  background: color-mix(in srgb, var(--workload-accent) 9%, transparent) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: none !important;
+}
+
+body .workload-board button.workload-drop:is(:hover, :focus-visible) {
+  border-style: solid !important;
+  background: color-mix(in srgb, var(--workload-accent) 19%, transparent) !important;
+}
+
+.workload-drop span {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--workload-accent) 30%, var(--planner-tree-paper));
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+/* The task in the student's hand */
+.planner-tree.workload-lift {
+  position: fixed;
+  z-index: 4000;
+  top: 0;
+  left: 0;
+  display: block;
+  margin: 0;
+  pointer-events: none;
+}
+
+.workload-lift .workload-task {
+  height: 100%;
+  border: 2px solid rgb(var(--accent-rgb)) !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3) !important;
+  scale: 1.04;
+}
+
+/* Above the task, where neither the pointer nor a finger covers it. */
+.workload-lift > span {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--planner-tree-paper);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+.workload-lift > span.is-target {
+  border-color: rgb(var(--accent-rgb));
+}
+
+.workload-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .workload-board {
+    --workload-column: 116px;
+  }
+
+  .workload-bar {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .workload-bar > :last-child {
+    margin-left: 0;
+  }
+
+  body .workload-board button.planner-tree-tool {
+    min-height: 40px;
+  }
+
+  body .workload-board button.planner-tree-tool.is-icon {
+    width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workload-stack {
+    animation: none;
+  }
+}

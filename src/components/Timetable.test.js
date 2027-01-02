@@ -416,11 +416,11 @@ test("clears a schedule only after a hold, from a button that matches its neighb
     }));
     const headerButtons = markup.match(/<button[^>]*planner-header-btn[^>]*>/gu) || [];
 
-    assert.equal(headerButtons.length, 3);
+    assert.equal(headerButtons.length, 4);
     headerButtons.forEach((button) => {
       assert.match(button, /secondary-btn action-btn planner-header-btn/u);
     });
-    assert.match(headerButtons[2], /class="hold-button /u);
+    assert.match(headerButtons[3], /class="hold-button /u);
     assert.match(markup, /Clear schedule[\s\S]*?Press and hold for 2 seconds to confirm/u);
     assert.doesNotMatch(markup, /alertdialog|Clear this schedule\?/u);
   } finally {
@@ -596,7 +596,7 @@ test("lets long schedules grow with complete intrinsic day-card rows", async () 
   );
 });
 
-test("offers the visual schedule beside the list only when a plan exists", async () => {
+test("offers the visual schedule and the workload beside the list only when a plan exists", async () => {
   const vite = await createServer({
     appType: "custom",
     logLevel: "silent",
@@ -613,10 +613,11 @@ test("offers the visual schedule beside the list only when a plan exists", async
       subjects,
     }));
 
-    assert.doesNotMatch(emptyMarkup, /Visualize|planner-view-switch/u);
+    assert.doesNotMatch(emptyMarkup, /Visualize|Workload|planner-view-switch/u);
     assert.match(plannedMarkup, /aria-label="Schedule view"/u);
     assert.match(plannedMarkup, /<button aria-pressed="true" class="[^"]*planner-header-btn" type="button">[\s\S]*?List<\/button>/u);
     assert.match(plannedMarkup, /<button aria-pressed="false" class="[^"]*planner-header-btn" type="button">[\s\S]*?Visualize<\/button>/u);
+    assert.match(plannedMarkup, /<button aria-pressed="false" class="[^"]*planner-header-btn" type="button">[\s\S]*?Workload<\/button>/u);
     // The list opens first, and it stays in the page so Export can always read it.
     assert.match(plannedMarkup, /<div class="planner-schedule-list"><div class="timetable" id="timetable">/u);
   } finally {
@@ -624,11 +625,12 @@ test("offers the visual schedule beside the list only when a plan exists", async
   }
 });
 
-test("loads the graph library on demand and keeps Export and shortcuts working in the tree", async () => {
+test("loads the tree and the workload board on demand and keeps Export and shortcuts working in them", async () => {
   const componentSource = await readFile(new URL("./Timetable.jsx", import.meta.url), "utf8");
 
   assert.match(componentSource, /lazy\(\(\) => import\("\.\/PlannerScheduleTree"\)/u);
-  assert.doesNotMatch(componentSource, /from "\.\/PlannerScheduleTree/u);
+  assert.match(componentSource, /lazy\(\(\) => import\("\.\/PlannerWorkloadBoard"\)/u);
+  assert.doesNotMatch(componentSource, /from "\.\/Planner(?:ScheduleTree|WorkloadBoard)/u);
   assert.match(componentSource, /onclone:[\s\S]*?\.planner-schedule-list[\s\S]*?removeAttribute\("hidden"\)/u);
   assert.match(componentSource, /scheduleTreeRef\.current\.focusToday\(\)/u);
   assert.match(componentSource, /\.planner-tree-task\[data-planner-can-complete="true"\]/u);

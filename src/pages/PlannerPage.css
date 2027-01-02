@@ -824,3 +824,22 @@ body.no-glass-buttons .schedule-card-actions .planner-header-btn[aria-pressed="t
     flex: 1 1 auto !important;
   }
 }
+
+/* Three views have to share one line on a phone. */
+@media (max-width: 480px) {
+  .planner-view-switch {
+    gap: 6px;
+    width: 100%;
+  }
+
+  body .schedule-card-actions .planner-view-switch .planner-header-btn {
+    min-width: 0;
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .planner-view-switch svg {
+    display: none;
+  }
+}
