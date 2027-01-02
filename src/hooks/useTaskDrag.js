@@ -37,7 +37,7 @@ function dayAt(track, point) {
   return column ? Number(column.dataset.workloadDay) : null;
 }
 
-/** The release of a drag also counts as a click, which must not pick the task up again. */
+/** The release of a drag also counts as a click, which must not tick the task off. */
 function ignoreNextClick() {
   const ignore = (event) => {
     event.preventDefault();
@@ -90,6 +90,7 @@ export function useTaskDrag({ ghostRef, onDrop, onHover, onLift, trackRef }) {
     let over = null;
     let frame = 0;
     let timer = 0;
+    let refused = false;
 
     const position = () => ({
       left: box.left + (point.x - start.x) / box.zoom,
@@ -105,9 +106,8 @@ export function useTaskDrag({ ghostRef, onDrop, onHover, onLift, trackRef }) {
     const finish = (dropped) => {
       const wasLifted = lifted.current;
       stop();
-      if (!wasLifted) return;
-      if (dropped) ignoreNextClick();
-      handlers.current.onDrop(key, dropped ? over : null, position());
+      if (dropped && (wasLifted || refused)) ignoreNextClick();
+      if (wasLifted) handlers.current.onDrop(key, dropped ? over : null, position());
     };
     const follow = () => {
       const track = trackRef.current;
@@ -125,10 +125,9 @@ export function useTaskDrag({ ghostRef, onDrop, onHover, onLift, trackRef }) {
     };
     const lift = () => {
       box = measureBlock(block);
-      if (!handlers.current.onLift(key, box)) {
-        stop();
-        return;
-      }
+      // A task that has to stay still sees its press out, so the release is not a click.
+      refused = !handlers.current.onLift(key, box);
+      if (refused) return;
       lifted.current = true;
       block.setPointerCapture(pointerId);
       follow();
@@ -137,7 +136,7 @@ export function useTaskDrag({ ghostRef, onDrop, onHover, onLift, trackRef }) {
     window.addEventListener("pointermove", (move) => {
       if (move.pointerId !== pointerId) return;
       point = { x: move.clientX, y: move.clientY };
-      if (lifted.current) return;
+      if (lifted.current || refused) return;
       const distance = Math.hypot(point.x - start.x, point.y - start.y);
       if (isTouch && distance > TOUCH_SLOP) stop();
       else if (!isTouch && distance > MOUSE_SLOP) lift();

@@ -17,6 +17,7 @@ import {
   isPlannerTaskPending,
   isPlannerTaskRecheckPending,
   reopenPlannerTask,
+  uncompletePlannerTask,
   withPlannerDayLock,
 } from "./plannerScheduleProgress.js";
 import { getPlannerMetrics } from "./plannerMetrics.js";
@@ -339,6 +340,35 @@ test("first completion appends once while invalid and repeated completions are n
   assert.strictEqual(repeated.schedule, schedule);
   assert.strictEqual(invalid.completed, first.completed);
   assert.strictEqual(invalid.schedule, schedule);
+});
+
+test("taking a completion back leaves the plan as it was before the task was ticked", () => {
+  const schedule = deepFreeze([
+    { day: 1, tasks: [{ task: "Algebra" }, { id: "memory-review-a", source: "memory_review", task: "Recall" }] },
+    { day: 2, tasks: [{ task: "Geometry" }] },
+  ]);
+  const before = deepFreeze(["Geometry"]);
+  const { completed } = completePlannerTask(schedule, before, 0, 0);
+
+  assert.equal(getPlannerMetrics(schedule, completed).completedTasks, 2);
+  assert.deepEqual(uncompletePlannerTask(schedule, completed, 0, 0), before);
+  assert.equal(getPlannerMetrics(schedule, before).completedTasks, 1);
+  assert.deepEqual(uncompletePlannerTask(schedule, ["memory-decay-a", "Geometry"], 0, 1), ["Geometry"]);
+  assert.deepEqual(uncompletePlannerTask(schedule, before, 0, 0), before);
+  assert.deepEqual(uncompletePlannerTask(schedule, before, 5, 0), before);
+  assert.deepEqual(uncompletePlannerTask(schedule, undefined, 0, 0), []);
+});
+
+test("one tick finishes a task that was waiting to be redone when its completion was taken back", () => {
+  const schedule = [
+    { day: 1, tasks: [{ task: "Algebra", [PLANNER_RECHECK_PENDING_FIELD]: true }] },
+    { day: 2, tasks: [{ task: "Algebra" }] },
+  ];
+  const completed = uncompletePlannerTask(schedule, ["Algebra"], 1, 0);
+  const result = completePlannerTask(schedule, completed, 0, 0);
+
+  assert.deepEqual(completed, []);
+  assert.equal(isPlannerTaskPending(result.schedule[0].tasks[0], result.completed), false);
 });
 
 test("clear removes planner progress but preserves subjects and unrelated profile state", () => {

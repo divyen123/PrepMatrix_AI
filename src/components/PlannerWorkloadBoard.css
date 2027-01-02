@@ -242,7 +242,7 @@ body .workload-board button.workload-task,
 }
 
 body .workload-board button.workload-task {
-  cursor: grab;
+  cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -253,11 +253,8 @@ body .workload-board button.workload-task:hover {
   background: color-mix(in srgb, var(--tone) 26%, var(--planner-tree-paper)) !important;
 }
 
-body .workload-board button.workload-task:is(.is-done, .is-locked) {
-  cursor: default;
-}
-
 body .workload-board button.workload-task.is-locked {
+  cursor: default;
   border-style: dashed !important;
   background: color-mix(in srgb, var(--tone) 7%, var(--planner-tree-paper)) !important;
 }

@@ -634,6 +634,7 @@ test("loads the tree and the workload board on demand and keeps Export and short
   assert.match(componentSource, /onclone:[\s\S]*?\.planner-schedule-list[\s\S]*?removeAttribute\("hidden"\)/u);
   assert.match(componentSource, /scheduleTreeRef\.current\.focusToday\(\)/u);
   assert.match(componentSource, /\.planner-tree-task\[data-planner-can-complete="true"\]/u);
+  assert.match(componentSource, /\.workload-task\[data-planner-can-complete="true"\]/u);
 });
 
 test("summarises the visual schedule with counted, labelled status filters", async () => {

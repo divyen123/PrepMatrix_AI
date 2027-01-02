@@ -30,10 +30,10 @@ import {
   WORKLOAD_HOLDS,
 } from "../utils/plannerWorkload.js";
 
-const HINT = "Drag a task to another day, or select it and then choose the day.";
-const LOCKED_HINT = `${HINT} Locked days stay as they are.`;
-const ALL_LOCKED_HINT = "Later days stay locked until their date, so there’s nothing to move yet.";
-const PREVIEW_HINT = "This is only a preview. Go back to your plan to move single tasks.";
+const TICK_HINT = "Select a task to tick it off, and again to undo.";
+const MOVE_HINT = "Drag it to another day to move it.";
+const LOCKED_HINT = "Locked days stay as they are.";
+const PREVIEW_HINT = "This is only a preview. Go back to your plan to tick off or move tasks.";
 const USUAL_MISSED_DAYS = 2;
 const BLOCK_GAP = 3;
 const MIN_BLOCK_HEIGHT = 24;
@@ -111,9 +111,11 @@ function TaskContent({ height, task }) {
   );
 }
 
+/** Whether it is done is what the checkbox itself says. */
 function taskLabel(task, day) {
-  const state = { done: "done", locked: "locked", missed: "missed" }[task.state];
-  return [task.title, formatStudyTime(task.minutes, { long: true }), day.name, state, task.isRedo && "to do again"]
+  const title = task.isMemoryReview && !day.isLocked ? `Open memory recall session for ${task.title}` : task.title;
+  const state = { locked: "locked", missed: "missed" }[task.state];
+  return [title, formatStudyTime(task.minutes, { long: true }), day.name, state, task.isRedo && "to do again"]
     .filter(Boolean).join(", ");
 }
 
@@ -132,7 +134,7 @@ function dayHeading(day, isPreview) {
 }
 
 function WorkloadDay({
-  activeKey, day, hold, isOver, isPreview, onDrop, onFocusTask, onPick, order, scale, slot, stackHeight, swing, tabKey,
+  activeKey, day, hold, isOver, isPreview, onDrop, onFocusTask, onSelect, order, scale, slot, stackHeight, swing, tabKey,
 }) {
   const [Icon, heading] = dayHeading(day, isPreview);
   const isTarget = hold === "";
@@ -162,8 +164,10 @@ function WorkloadDay({
           return (
             <li key={task.key}>
               <button
+                aria-checked={task.isMemoryReview ? undefined : task.state === "done"}
+                aria-disabled={isPreview || day.isLocked || undefined}
+                aria-keyshortcuts="M"
                 aria-label={taskLabel(task, day)}
-                aria-pressed={isActive}
                 className={[
                   "workload-task",
                   `is-${task.state}`,
@@ -174,8 +178,9 @@ function WorkloadDay({
                 data-planner-day-index={task.dayIndex}
                 data-planner-task-index={task.taskIndex}
                 data-workload-key={task.key}
-                onClick={(event) => onPick(task, event.detail === 0)}
+                onClick={() => onSelect(task)}
                 onFocus={() => onFocusTask(task.key)}
+                role={task.isMemoryReview ? undefined : "checkbox"}
                 style={{ height }}
                 tabIndex={task.key === tabKey ? 0 : -1}
                 title={`${task.title} · ${formatStudyTime(task.minutes)}`}
@@ -300,7 +305,10 @@ function PlannerWorkloadBoard({
   canManage = true,
   completed,
   onChange,
+  onComplete,
+  onOpenMemoryReview,
   onRequestAccess,
+  onUncomplete,
   ref,
   schedule,
   scheduleStartDate,
@@ -336,10 +344,11 @@ function PlannerWorkloadBoard({
     [shown],
   );
   const isLockedPlan = isPlannerDayLockEnabled(schedule);
-  const hint = useMemo(() => {
-    if (hasMovableTask(board)) return isLockedPlan ? LOCKED_HINT : HINT;
-    return isLockedPlan && board.days.some(({ isLocked }) => isLocked) ? ALL_LOCKED_HINT : "";
-  }, [board, isLockedPlan]);
+  const hint = useMemo(() => [
+    TICK_HINT,
+    hasMovableTask(board) && MOVE_HINT,
+    board.days.some(({ isLocked }) => isLocked) && LOCKED_HINT,
+  ].filter(Boolean).join(" "), [board]);
   const active = preview ? null : tasks.get(drag?.key || pickedKey) ?? null;
   const holds = useMemo(
     () => active && board.days.map(({ dayIndex }) => planWorkloadMove(board, active, dayIndex).hold),
@@ -415,7 +424,32 @@ function PlannerWorkloadBoard({
     return false;
   };
 
-  const pick = (task, byKeyboard) => {
+  /** Ticks a task off, or takes the tick back. A recall check is only done by doing it. */
+  const select = (task) => {
+    const { dayIndex, taskIndex } = task;
+    setPickedKey("");
+    if (preview || board.days[dayIndex].isLocked) {
+      setMessage(preview ? PREVIEW_HINT : describeHold(WORKLOAD_HOLDS.LOCKED, board.days[dayIndex]));
+      return;
+    }
+    if (task.isMemoryReview) {
+      onOpenMemoryReview(dayIndex, taskIndex);
+      return;
+    }
+    const isDone = task.state === "done";
+    (isDone ? onUncomplete : onComplete)(dayIndex, taskIndex);
+    setMessage(`“${task.label}” is ${isDone ? "not done" : "done"}.`);
+    // Finishing a redo replaces its block, which would drop the keyboard's place.
+    afterRenderRef.current = () => {
+      if (document.activeElement !== document.body) return;
+      trackRef.current
+        .querySelector(`[data-planner-day-index="${dayIndex}"][data-planner-task-index="${taskIndex}"]`)
+        ?.focus({ preventScroll: true });
+    };
+  };
+
+  /** The keyboard's way to drag: pick a task up, then choose its day. */
+  const pick = (task) => {
     if (task.key === pickedKey) {
       stopPicking();
       return;
@@ -428,7 +462,6 @@ function PlannerWorkloadBoard({
     }
     setPickedKey(task.key);
     setMessage(`Choose a day for “${task.label}”.`);
-    if (!byKeyboard) return;
     afterRenderRef.current = () => {
       const drops = [...trackRef.current.querySelectorAll(".workload-drop")];
       const dayOf = (drop) => Number(drop.parentElement.dataset.workloadDay);
@@ -473,8 +506,16 @@ function PlannerWorkloadBoard({
       stopPicking();
       return;
     }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key.toLowerCase() === "m" && !event.repeat) {
+      const task = tasks.get(event.target.dataset.workloadKey);
+      if (!task) return;
+      event.preventDefault();
+      pick(task);
+      return;
+    }
     const step = ARROWS[event.key];
-    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!step) return;
     const [across, up] = step;
     let target = null;
     if (event.target.matches(".workload-drop")) {
@@ -624,7 +665,7 @@ function PlannerWorkloadBoard({
                   move(active, dayIndex);
                 } : null}
                 onFocusTask={setFocusKey}
-                onPick={pick}
+                onSelect={select}
                 order={Math.min(8, Math.max(0, day.dayIndex - openingDayIndex))}
                 scale={scale}
                 slot={isOver && isMoving ? drag.height : 0}

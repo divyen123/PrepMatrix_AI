@@ -48,6 +48,7 @@ export const APP_SHORTCUT_GUIDE_GROUPS = Object.freeze([
       { context: "Planner schedule", keys: ["N"], label: "Open the new-schedule controls" },
       { context: "Planner schedule", keys: ["T"], label: "Jump to today's schedule card" },
       { context: "Planner schedule", keys: ["C"], label: "Complete the focused task" },
+      { context: "Planner workload", keys: ["M"], label: "Move the focused task to another day" },
       { context: "Notes", keys: ["N"], label: "Add a new note" },
       { context: "Notes", keys: ["/"], label: "Focus note search" },
       { context: "Notebook", keys: ["Alt", "Left"], label: "Back to notebook preparation" },

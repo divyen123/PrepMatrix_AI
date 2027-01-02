@@ -21,12 +21,15 @@ after(() => vite.close());
 const study = (task, durationMinutes) => ({ durationMinutes, task, time: `Morning · ${durationMinutes} min` });
 
 /** Three September days, the first of them today: 1h 30m, 1h 30m and a revision day. */
-function render({ completed = [], dated = true, locked = false } = {}) {
-  const days = [[study("Arrays", 60), study("Trees", 30)], [study("Graphs", 90)], []];
+function render({ completed = [], dated = true, extra = [], locked = false } = {}) {
+  const days = [[study("Arrays", 60), study("Trees", 30), ...extra], [study("Graphs", 90)], []];
   return renderToStaticMarkup(React.createElement(PlannerWorkloadBoard, {
     completed,
     onChange: () => {},
+    onComplete: () => {},
+    onOpenMemoryReview: () => {},
     onRequestAccess: () => {},
+    onUncomplete: () => {},
     schedule: days.map((tasks, index) => ({
       day: index + 1,
       ...(dated && { date: `2026-09-0${index + 3}` }),
@@ -66,7 +69,7 @@ test("counts only the study time that is left", () => {
 });
 
 test("can be reached with one press of Tab, which lands on today", () => {
-  const stops = [...render().matchAll(/<button aria-label="([^"]*)"[^>]*tabindex="(-?\d)"/gu)];
+  const stops = [...render().matchAll(/<button aria-checked="false"[^>]*aria-label="([^"]*)"[^>]*tabindex="(-?\d)"/gu)];
   assert.deepEqual(stops.map(([, label, tabIndex]) => [label.split(",")[0], tabIndex]), [
     ["Arrays", "0"], ["Trees", "-1"], ["Graphs", "-1"],
   ]);
@@ -80,6 +83,24 @@ test("lets the shortcut tick off open tasks only", () => {
   );
 });
 
+test("says which tasks are done, and which are locked", () => {
+  const boxes = [...render({ completed: ["Arrays"], locked: true }).matchAll(/<button aria-checked="(\w+)"([^>]*)role="checkbox"/gu)];
+  assert.deepEqual(boxes.map(([, checked, rest]) => [
+    rest.match(/aria-label="([^"]*)"/u)[1], checked, /aria-disabled="true"/u.test(rest), rest.match(/workload-task (is-\w+)/u)[1],
+  ]), [
+    ["Arrays, 1 hour, Today", "true", false, "is-done"],
+    ["Trees, 30 minutes, Today", "false", false, "is-today"],
+    [boxes[2][2].match(/aria-label="([^"]*)"/u)[1], "false", true, "is-locked"],
+  ]);
+  assert.match(boxes[2][2], /aria-label="Graphs, 1 hour 30 minutes, Fri 4 Sept?, locked"/u);
+});
+
+test("opens a recall check instead of ticking it off", () => {
+  const markup = render({ extra: [{ ...study("Mitosis", 10), source: "memory_review" }] });
+  const [recall] = markup.match(/<button [^>]*aria-label="Open memory recall session for Mitosis, 10 minutes, Today"[^>]*>/u);
+  assert.doesNotMatch(recall, /role="checkbox"|aria-checked/u);
+});
+
 test("offers the missed-days preview only while dated work is still ahead", () => {
   assert.match(render(), /aria-pressed="false"[^>]*>[\s\S]*?What if I miss 2 days\?/u);
   assert.match(render({ locked: true }), /What if I miss 2 days\?/u);
@@ -87,10 +108,11 @@ test("offers the missed-days preview only while dated work is still ahead", () =
   assert.doesNotMatch(render({ completed: ["Arrays", "Trees", "Graphs"] }), /What if/u);
 });
 
-test("says how to move a task, or why nothing can move", () => {
+test("says how to tick a task off, and how to move one while any can move", () => {
   const hint = (options) => render(options).match(/class="planner-tree-message">([^<]*)</u)[1];
+  const tick = "Select a task to tick it off, and again to undo.";
 
-  assert.match(hint(), /^Drag a task to another day/u);
-  assert.match(hint({ locked: true }), /^Later days stay locked until their date/u);
-  assert.equal(hint({ completed: ["Arrays", "Trees", "Graphs"] }), "");
+  assert.equal(hint(), `${tick} Drag it to another day to move it.`);
+  assert.equal(hint({ locked: true }), `${tick} Locked days stay as they are.`);
+  assert.equal(hint({ completed: ["Arrays", "Trees", "Graphs"] }), tick);
 });

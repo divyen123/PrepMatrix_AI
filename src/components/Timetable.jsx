@@ -56,6 +56,7 @@ import {
   isPlannerTaskRecheckPending,
   preparePlannerMemoryReviewNavigation,
   reopenPlannerTask,
+  uncompletePlannerTask,
 } from "../utils/plannerScheduleProgress";
 import { buildPlannerUnlockQuizRequest } from "../utils/plannerUnlockQuiz";
 
@@ -833,18 +834,19 @@ function Timetable({
 
       if (key === "c") {
         event.preventDefault();
-        const focusedTreeTask = document.activeElement?.closest?.('.planner-tree-task[data-planner-can-complete="true"]');
-        if (focusedTreeTask) {
-          focusedTreeTask.click();
+        const focusedTile = document.activeElement?.closest?.(
+          '.planner-tree-task[data-planner-can-complete="true"], .workload-task[data-planner-can-complete="true"]',
+        );
+        if (focusedTile) {
+          focusedTile.click();
           return;
         }
-        const focusedTask = document.activeElement?.closest?.(".planner-task-row, .workload-task");
+        const focusedTask = document.activeElement?.closest?.(".planner-task-row");
         const dayIndex = Number.parseInt(focusedTask?.dataset.plannerDayIndex || "", 10);
         const taskIndex = Number.parseInt(focusedTask?.dataset.plannerTaskIndex || "", 10);
         const canComplete = focusedTask
           && focusedTask.dataset.plannerTaskCompleted !== "true"
-          && (focusedTask.dataset.plannerCanComplete === "true"
-            || focusedTask.querySelector('input[type="checkbox"]:not([disabled])'));
+          && focusedTask.querySelector('input[type="checkbox"]:not([disabled])');
         if (canComplete && Number.isInteger(dayIndex) && Number.isInteger(taskIndex)) {
           toggleComplete(dayIndex, taskIndex);
         } else {
@@ -904,6 +906,10 @@ function Timetable({
       taskIndex,
     );
     if (updatedSchedule !== schedule) setSchedule(updatedSchedule);
+  };
+
+  const handleUncompleteTask = (dayIndex, taskIndex) => {
+    setCompleted(uncompletePlannerTask(schedule, completed, dayIndex, taskIndex));
   };
 
   const handleOpenMemoryReview = (dayIndex, taskIndex) => {
@@ -1392,7 +1398,10 @@ function Timetable({
             completed={completed}
             key={schedule[0]?.momentumToken || "schedule"}
             onChange={applyWorkloadChange}
+            onComplete={toggleComplete}
+            onOpenMemoryReview={handleOpenMemoryReview}
             onRequestAccess={requestParentAccess}
+            onUncomplete={handleUncompleteTask}
             ref={scheduleTreeRef}
             schedule={schedule}
             scheduleStartDate={scheduleStartDate}

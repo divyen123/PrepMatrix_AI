@@ -587,24 +587,25 @@ export function completePlannerTask(schedule, completed, dayIndex, taskIndex) {
     return { completed: safeCompleted, schedule };
   }
 
-  if (isPlannerTaskRecheckPending(task)) {
-    const nextSchedule = updateTask(schedule, dayIndex, taskIndex, (currentTask) => {
-      const nextTask = { ...currentTask };
-      delete nextTask[PLANNER_RECHECK_PENDING_FIELD];
-      return nextTask;
-    });
-
-    return { completed: safeCompleted, schedule: nextSchedule };
-  }
-
-  if (isPlannerTaskCompleted(task, safeCompleted)) {
-    return { completed: safeCompleted, schedule };
-  }
-
   return {
-    completed: [...safeCompleted, taskName],
-    schedule,
+    completed: isPlannerTaskCompleted(task, safeCompleted) ? safeCompleted : [...safeCompleted, taskName],
+    schedule: isPlannerTaskRecheckPending(task)
+      ? updateTask(schedule, dayIndex, taskIndex, (currentTask) => {
+        const nextTask = { ...currentTask };
+        delete nextTask[PLANNER_RECHECK_PENDING_FIELD];
+        return nextTask;
+      })
+      : schedule,
   };
+}
+
+/**
+ * Takes a completion back, so the task counts as not done everywhere. Unlike
+ * reopening it to do it again, this leaves no trace of the completion.
+ */
+export function uncompletePlannerTask(schedule, completed, dayIndex, taskIndex) {
+  const task = getTask(schedule, dayIndex, taskIndex);
+  return (Array.isArray(completed) ? completed : []).filter((item) => !isPlannerTaskCompleted(task, [item]));
 }
 
 export function clearPlannerScheduleState(state = {}) {
