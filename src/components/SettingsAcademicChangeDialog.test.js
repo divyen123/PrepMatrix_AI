@@ -37,6 +37,11 @@ test("renders a compact accessible academic-profile confirmation", async () => {
     assert.match(markup, /New[\s\S]*?Postgraduate \/ Master&#x27;s/u);
     assert.match(markup, /<button[^>]*type="button"[^>]*>Cancel<\/button>/u);
     assert.match(markup, /<button[^>]*type="button"[^>]*>Save anyway<\/button>/u);
+    // While closed it stays in the page, where an open-window marker would block the app's shortcuts.
+    assert.doesNotMatch(
+      renderToStaticMarkup(React.createElement(SettingsAcademicChangeDialog, { changes: [], open: false })),
+      /aria-modal/u,
+    );
   } finally {
     await vite.close();
   }

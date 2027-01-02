@@ -97,7 +97,7 @@ export default function PlannerScheduleReorderDialog({
       <section
         aria-busy={busy}
         aria-labelledby={titleId}
-        aria-modal="true"
+        aria-modal={open ? "true" : undefined}
         className="confirm-modal planner-reorder-dialog"
         id="planner-reorder-dialog"
         ref={dialogRef}

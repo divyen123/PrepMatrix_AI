@@ -55,6 +55,11 @@ test("renders both deletable profiles with a current marker and exact actions", 
     assert.match(markup, /checked=""[^>]*value="profile-b"/u);
     assert.match(markup, />Cancel<\/button>/u);
     assert.match(markup, />Delete profile<\/button>/u);
+    // While closed it stays in the page, where an open-window marker would block the app's shortcuts.
+    assert.doesNotMatch(
+      renderToStaticMarkup(React.createElement(Dialog, { open: false, profiles, selectedProfileId: "" })),
+      /aria-modal/u,
+    );
 
     const passwordMarkup = renderToStaticMarkup(React.createElement(Dialog, {
       activeProfileId: "profile-a",

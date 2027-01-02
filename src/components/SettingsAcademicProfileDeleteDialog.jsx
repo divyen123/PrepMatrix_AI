@@ -114,7 +114,7 @@ export default function SettingsAcademicProfileDeleteDialog({
         aria-busy={busy}
         aria-describedby={`settings-profile-delete-description${confirmingPassword && errorMessage ? " settings-profile-delete-password-error" : ""}`}
         aria-labelledby="settings-profile-delete-title"
-        aria-modal="true"
+        aria-modal={open ? "true" : undefined}
         className="confirm-modal danger settings-academic-confirm settings-profile-delete-dialog"
         id="settings-profile-delete-dialog"
         ref={dialogRef}

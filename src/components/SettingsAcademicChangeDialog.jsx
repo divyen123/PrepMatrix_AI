@@ -87,7 +87,7 @@ export default function SettingsAcademicChangeDialog({
         aria-busy={busy}
         aria-describedby={descriptionId}
         aria-labelledby={titleId}
-        aria-modal="true"
+        aria-modal={open ? "true" : undefined}
         className="confirm-modal settings-academic-confirm settings-academic-confirm--warning"
         ref={dialogRef}
         role="alertdialog"

@@ -65,3 +65,23 @@ test("uses an opaque themed surface with a fading, keyboard-dismissible backdrop
   assert.match(stylesheet, /rgb\(var\(--bg-surface-rgb, 16, 21, 26\)\) 20%,\s*#101010 80%/u);
   assert.match(stylesheet, /@media \(prefers-reduced-motion: reduce\)/u);
 });
+
+test("counts as an open window only while it is open, so page shortcuts keep working", async () => {
+  const vite = await createServer({
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+
+  try {
+    const { default: Dialog } = await vite.ssrLoadModule(
+      "/src/components/PlannerScheduleReorderDialog.jsx",
+    );
+    const markup = (open) => renderToStaticMarkup(React.createElement(Dialog, { open }));
+
+    assert.match(markup(true), /aria-modal="true"/u);
+    assert.doesNotMatch(markup(false), /aria-modal/u);
+  } finally {
+    await vite.close();
+  }
+});
