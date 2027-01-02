@@ -26,6 +26,18 @@ function numberScale(chartType, values) {
   return { domain: [ticks[0], ticks.at(-1)], ticks };
 }
 
+/** What the student has picked, in a sentence. Times are only said when both numbers are above zero. */
+function compareMarks(marks, unit) {
+  if (!marks.length) return "";
+  const [big, small] = [...marks].sort((first, second) => second.value - first.value);
+  if (!small) return `${big.name}: ${withUnit(big.value, unit)}. Tap another to compare.`;
+  const values = `${withUnit(big.value, unit)} and ${withUnit(small.value, unit)}`;
+  if (big.value === small.value) return `${big.name} and ${small.name} are the same, ${withUnit(big.value, unit)}.`;
+  const times = small.value > 0 ? big.value / small.value : null;
+  if (times && times >= 1.05) return `${big.name} is ${formatQuantity(Number(times.toPrecision(2)))} times ${small.name} (${values}).`;
+  return `${big.name} is ${withUnit(big.value - small.value, unit)} more than ${small.name} (${values}).`;
+}
+
 function ChartTooltip({ active, label, payload, unit }) {
   if (!active || !payload?.length) return null;
   return (
@@ -42,6 +54,8 @@ export default function ChartVisual({ visual }) {
   const { chartType, labels, series, unit, xLabel, yLabel } = visual;
   const [hidden, setHidden] = useState([]);
   const [asTable, setAsTable] = useState(false);
+  // Up to two bars or slices, as "series:label".
+  const [picked, setPicked] = useState([]);
   const rows = labels.map((label, index) => ({
     label, ...Object.fromEntries(series.map((row, place) => [`s${place}`, row.values[index]])),
   }));
@@ -53,12 +67,25 @@ export default function ChartVisual({ visual }) {
   const numbers = { ...axis, ...numberScale(chartType, shown.flatMap((row) => row.values)), tickFormatter: tickLabel };
   const names = { ...axis, dataKey: "label", interval: sideways ? 0 : "preserveStartEnd" };
   const motion = typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const canPick = chartType !== "line";
+  const pick = (place, index) => {
+    const key = `${place}:${index}`;
+    setPicked(picked.includes(key) ? picked.filter((item) => item !== key) : [...picked, key].slice(-2));
+  };
+  const pickedMarks = picked.map((key) => key.split(":").map(Number)).filter(([place]) => !hidden.includes(place)).map(([place, index]) => ({
+    name: series.length > 1 ? `${series[place].name}, ${labels[index]}` : labels[index], value: series[place].values[index],
+  }));
+  const strengthOf = (place, index) => (pickedMarks.length && !picked.includes(`${place}:${index}`) ? 0.35 : 1);
   const marks = shown.map((row) => (chartType === "line"
     ? <Line activeDot={{ r: 5 }} dataKey={`s${row.place}`} dot={labels.length <= 12 ? { r: 3.5, fill: colourOf(row.place), strokeWidth: 0 } : false} isAnimationActive={motion} key={row.place} name={row.name} stroke={colourOf(row.place)} strokeWidth={2} type="linear" />
-    : <Bar dataKey={`s${row.place}`} fill={colourOf(row.place)} isAnimationActive={motion} key={row.place} maxBarSize={24} name={row.name} radius={sideways ? [0, 4, 4, 0] : [4, 4, 0, 0]} style={{ fill: colourOf(row.place) }} />));
+    : (
+      <Bar cursor="pointer" dataKey={`s${row.place}`} fill={colourOf(row.place)} isAnimationActive={motion} key={row.place} maxBarSize={24} name={row.name} onClick={(_, index) => pick(row.place, index)} radius={sideways ? [0, 4, 4, 0] : [4, 4, 0, 0]}>
+        {labels.map((label, index) => <Cell fill={colourOf(row.place)} fillOpacity={strengthOf(row.place, index)} key={label} style={{ fill: colourOf(row.place) }} />)}
+      </Bar>
+    )));
 
   return (
-    <div className={`study-chart${series.length === 1 && chartType !== "pie" ? " is-single" : ""}`}>
+    <div className="study-chart">
       {(xLabel || yLabel) && chartType !== "pie" && (
         <p className="study-chart-axes">{yLabel}{yLabel && unit ? ` (${unit})` : ""}{yLabel && xLabel ? " by " : ""}{xLabel && (yLabel ? xLabel.toLocaleLowerCase() : xLabel)}</p>
       )}
@@ -72,12 +99,12 @@ export default function ChartVisual({ visual }) {
           </table>
         </div>
       ) : (
-        <div className="study-chart-plot" role="img" aria-label={`${visual.title}. The same numbers are in the table view.`} style={{ height: sideways ? Math.max(200, labels.length * (18 + shown.length * 14) + 40) : 240 }}>
+        <div className="study-chart-plot study-stage" role="img" aria-label={`${visual.title}. The same numbers are in the table view.`} style={{ height: sideways ? Math.max(200, labels.length * (18 + shown.length * 14) + 40) : 240 }}>
           <ResponsiveContainer height="100%" initialDimension={{ width: 320, height: 240 }} width="100%">
             {chartType === "pie" ? (
               <PieChart>
-                <Pie cornerRadius={4} data={rows.map((row, index) => ({ ...row, name: row.label, fill: colourOf(index) }))} dataKey="s0" innerRadius="58%" isAnimationActive={motion} nameKey="label" outerRadius="92%" paddingAngle={2} stroke="none">
-                  {rows.map((row, index) => <Cell fill={colourOf(index)} key={row.label} />)}
+                <Pie cornerRadius={4} data={rows.map((row, index) => ({ ...row, name: row.label, fill: colourOf(index) }))} cursor="pointer" dataKey="s0" innerRadius="58%" isAnimationActive={motion} nameKey="label" onClick={(_, index) => pick(0, index)} outerRadius="92%" paddingAngle={2} stroke="none">
+                  {rows.map((row, index) => <Cell fill={colourOf(index)} fillOpacity={strengthOf(0, index)} key={row.label} />)}
                 </Pie>
                 <Tooltip content={<ChartTooltip unit={unit} />} />
               </PieChart>
@@ -105,6 +132,7 @@ export default function ChartVisual({ visual }) {
           <li key={label}><i style={{ background: colourOf(index) }} />{label}<strong>{Math.round(series[0].values[index] / total * 100)}%</strong></li>
         ))}</ul>
       )}
+      {canPick && !asTable && <p aria-live="polite" className="study-chart-compare">{compareMarks(pickedMarks, unit) || `Tap two ${chartType === "pie" ? "slices" : "bars"} to compare them.`}</p>}
       <div className="study-visual-controls">
         <button onClick={() => setAsTable(!asTable)} type="button">{asTable ? <ChartColumn aria-hidden="true" size={14} /> : <Table2 aria-hidden="true" size={14} />}{asTable ? "Chart" : "Table"}</button>
         {!asTable && series.length > 1 && (

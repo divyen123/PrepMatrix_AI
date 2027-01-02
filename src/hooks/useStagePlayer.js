@@ -6,7 +6,7 @@ const LONGEST_STOP = 7000;
 /** Moves through the stages of a process by hand or by itself, leaving time to read each one. */
 export default function useStagePlayer(items, { loop = false, paused = false } = {}) {
   const last = items.length - 1;
-  // In a loop this keeps counting up, so a turning ring always moves forwards.
+  // In a loop this keeps counting, so a ring that plays always turns forwards.
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const index = ((position % items.length) + items.length) % items.length;
@@ -35,7 +35,11 @@ export default function useStagePlayer(items, { loop = false, paused = false } =
     atEnd,
     back: () => stopAt(position - 1),
     next: () => stopAt(position + 1),
-    goTo: (target) => stopAt(loop ? position + (target - index + items.length) % items.length : target),
+    goTo: (target) => {
+      const ahead = (target - index + items.length) % items.length;
+      // A ring turns the short way round, so it can be dragged back as well as forwards.
+      stopAt(loop ? position + (ahead > items.length / 2 ? ahead - items.length : ahead) : target);
+    },
     toggle: () => {
       if (!playing && atEnd) setPosition(0);
       setPlaying(!playing);

@@ -24,6 +24,7 @@ import { getChatExperienceCopy, getNewChatPrompt } from "../utils/chatExperience
 import { normalizeChatAssistantContext } from "../utils/chatAssistantContext";
 import { formatChatSubjectOutline, isChatSubjectOutlineRequest, normalizeChatSubjectOutline } from "../utils/chatSubjectOutline";
 import { acquireDocumentScrollLock } from "../utils/documentScrollLock";
+import { liveModelsFor } from "../utils/liveModels/match";
 import { normalizeStudyVisual, studyVisualLines } from "../utils/studyVisual";
 import { readStoredWakeMode } from "../utils/voicePreferences";
 import api, { AI_SETTINGS_CHANGED_EVENT } from "../utils/apiClient";
@@ -2046,7 +2047,13 @@ function Chatbot({
                     />
                     {!childMode && message.role === "assistant" && message.visual ? (
                       <Suspense fallback={null}>
-                        <StudyVisual visual={message.visual} />
+                        <StudyVisual
+                          models={liveModelsFor({
+                            title: message.visual.title,
+                            text: [message.text, ...studyVisualLines(message.visual)].join("\n"),
+                          })}
+                          visual={message.visual}
+                        />
                       </Suspense>
                     ) : null}
                     {!childMode && !assistantContext && message.role === "assistant" && onAddSubjectOutline ? (

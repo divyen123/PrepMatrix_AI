@@ -7,6 +7,8 @@ import { SAMPLE_VISUALS } from "../../../server/test-fixtures/sampleVisuals.js";
 
 let vite;
 let StudyVisual;
+const STACK = { id: "stack", name: "Stack", options: {}, title: "Push and pop your own stack" };
+const QUEUE = { id: "queue", name: "Queue", options: {}, title: "Run your own queue" };
 const draw = (visual, props = {}) => renderToStaticMarkup(React.createElement(StudyVisual, { visual, ...props }));
 
 before(async () => {
@@ -20,9 +22,9 @@ test("draws every teaching visual with its title, content and controls", () => {
     steps: [/<ol class="study-stages has-rail">/u, /aria-current="step"[^>]*>.*?Check full/u, /Step 1 of 3/u, /aria-label="Previous Step" disabled=""/u],
     cycle: [/study-cycle-marker/u, /Stage 1 of 3/u, /aria-label="Previous Stage" type="button"/u],
     timeline: [/type="range"[^>]*value="0"/u, /aria-valuetext="1946: Valves"/u, /1964/u],
-    comparison: [/role="table"/u, /role="columnheader">Process</u, /role="cell">Shared</u, /Test yourself/u],
-    formula: [/aria-label="Mass"/u, /max="20" min="0"/u, /<strong>50<small> J<\/small><\/strong>/u, /Graph of Energy as Mass changes\. At 4 kg it is 50 J\./u],
-    diagram: [/aria-pressed="false"[^>]*>Browser</u, /study-diagram-label[^>]*>asks</u, /Tap a box/u],
+    comparison: [/role="table"/u, /role="columnheader"[^>]*><button aria-pressed="false"[^>]*><b class="study-tile">Process</u, /role="cell"[^>]*>Shared</u, /Test yourself/u],
+    formula: [/aria-label="Mass"/u, /max="20" min="0"/u, /<strong>50<small> J<\/small><\/strong>/u, /Hit a target/u, /Graph of Energy as Mass changes\. At 4 kg it is 50 J\./u],
+    diagram: [/aria-pressed="false"[^>]*><b class="study-tile">Browser</u, /study-diagram-label[^>]*>asks</u, /Tap a box/u, /aria-label="Previous Box" disabled=""/u, />\d boxes</u],
   };
   for (const [kind, patterns] of Object.entries(expected)) {
     const markup = draw(SAMPLE_VISUALS[kind]);
@@ -32,6 +34,39 @@ test("draws every teaching visual with its title, content and controls", () => {
   }
   assert.match(draw(SAMPLE_VISUALS.steps), /Watch the rear move\./u);
   assert.match(draw(SAMPLE_VISUALS.steps, { actions: React.createElement("button", null, "Redraw") }), /<button>Redraw<\/button><\/figcaption>/u);
+});
+
+test("live models and the AI's own visual share one card, in tabs", () => {
+  const redraw = React.createElement("button", null, "Redraw");
+  const tabs = (markup) => [...markup.matchAll(/<button aria-pressed="(true|false)" class="study-tone"[^>]*><i>.*?<\/i>([^<]+)<\/button>/gu)].map(([, on, name]) => `${name}${on === "true" ? "*" : ""}`);
+  const modelFirst = draw(SAMPLE_VISUALS.steps, { actions: redraw, models: [STACK], modelsFirst: true });
+  assert.deepEqual(tabs(modelFirst), ["Stack*", "Steps"]);
+  assert.match(modelFirst, /class="study-visual is-live"/u);
+  assert.match(modelFirst, /<strong>Push and pop your own stack<\/strong>/u);
+  assert.doesNotMatch(modelFirst, /Redraw|Watch the rear move/u, "the AI's button and tip stay with its own visual");
+
+  const ownFirst = draw(SAMPLE_VISUALS.comparison, { actions: redraw, models: [STACK, QUEUE] });
+  assert.deepEqual(tabs(ownFirst), ["Compare*", "Stack", "Queue"]);
+  assert.match(ownFirst, /class="study-visual is-comparison"/u);
+  assert.match(ownFirst, /Redraw/u);
+
+  const alone = draw(null, { actions: redraw, models: [STACK] });
+  assert.match(alone, /class="study-visual is-live"/u);
+  assert.deepEqual(tabs(alone), [], "one view needs no tabs");
+});
+
+test("every live model draws its board, its controls and a test", async () => {
+  const { default: LiveModel } = await vite.ssrLoadModule("/src/components/visuals/models/LiveModel.jsx");
+  const { LIVE_MODELS } = await vite.ssrLoadModule("/src/utils/liveModels/index.js");
+  for (const modelId of Object.keys(LIVE_MODELS)) {
+    const markup = renderToStaticMarkup(React.createElement(LiveModel, { modelId }));
+    assert.match(markup, new RegExp(`class="live-model is-${modelId}`, "u"));
+    assert.match(markup, /class="live-board-area" role="group"/u, modelId);
+    assert.match(markup, /<div aria-label="[^"]{12,}" class="live-board-area"/u, `${modelId} is described in words`);
+    assert.match(markup, /class="live-tile study-tone/u, modelId);
+    assert.match(markup, /Test yourself/u, modelId);
+    assert.doesNotMatch(markup, /undefined|NaN/u, modelId);
+  }
 });
 
 test("a formula's graph follows the quantity its title names", () => {
@@ -48,10 +83,10 @@ test("draws nothing for a broken description and never turns its text into marku
   assert.doesNotMatch(markup, /<img/u);
 });
 
-test("charts give every series its own colour, and a single series the theme colour", async () => {
+test("charts give every series its own colour, and a single series the first one", async () => {
   const { default: ChartVisual } = await vite.ssrLoadModule("/src/components/visuals/ChartVisual.jsx");
   const chart = (visual) => renderToStaticMarkup(React.createElement(ChartVisual, { visual }));
-  assert.match(chart(SAMPLE_VISUALS.chart), /^<div class="study-chart is-single">/u);
+  assert.match(chart(SAMPLE_VISUALS.chart), /Tap two bars to compare them\./u);
   const markup = chart({ ...SAMPLE_VISUALS.chart, series: [{ name: "Mine", values: [14, 8] }, { name: "Class", values: [10, 9] }] });
   assert.match(markup, /^<div class="study-chart">/u);
   assert.match(markup, /aria-pressed="true"[^>]*><i style="background:var\(--series-1\)"><\/i>Mine/u);

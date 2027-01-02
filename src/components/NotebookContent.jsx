@@ -4,6 +4,7 @@ import { AiCreditCost } from "./AiQuotaProvider";
 import NotebookLectures, { LecturePlayer } from "./NotebookLectures.jsx";
 import StudyVisual from "./visuals/StudyVisual.jsx";
 import { AI_FEATURES, useAiQuota } from "../utils/aiQuota";
+import { liveModelsFor } from "../utils/liveModels/match.js";
 import { getRevisedNoteTopicIds } from "../utils/learningRevisedNoteActions.js";
 
 function Paragraphs({ text }) {
@@ -66,11 +67,13 @@ export default function NotebookContent({ notebook, academicProfileDataId, visib
       const explanation = topic.explanation?.trim() || legacyNotes.map((note) => note.content).filter(Boolean).join("\n\n") || topic.summary;
       const keyPoints = [...new Set([...(topic.keyPoints || []), ...legacyNotes.flatMap((note) => note.keyPoints || [])])];
       const revisionTips = [...new Set([...(topic.revisionTips || []), ...legacyNotes.flatMap((note) => note.revisionTips || [])])];
+      // A topic with one live model opens on it. With several, the AI's own visual is what ties them together.
+      const models = visuals ? liveModelsFor({ title: topic.title, text: [topic.summary, explanation, ...keyPoints].join("\n") }) : [];
       const hasPractice = topic.applications?.length || topic.commonMistakes?.length || revisionTips.length;
       return <article className={`notebook-content-topic${complete ? " is-complete" : ""}`} id={`notebook-topic-${topic.id}`} key={topic.id}>
         <header><span>{String(index + 1).padStart(2, "0")}</span><div><small>{topic.chapterName !== topic.title ? topic.chapterName : notebook.subjectName}</small><h3>{topic.title}</h3></div><button aria-pressed={complete} className={complete ? "is-complete" : ""} onClick={() => onComplete(topic, !complete)} type="button"><Check size={15} />{complete ? "Completed" : "Mark completed"}</button></header>
         <Paragraphs text={explanation} />
-        {visual && <StudyVisual actions={!visuals.unavailable && <RedrawButton topicId={topic.id} visuals={visuals} />} paused={!visible} visual={visual} />}
+        {(visual || models.length > 0) && <StudyVisual actions={!visuals.unavailable && <RedrawButton topicId={topic.id} visuals={visuals} />} models={models} modelsFirst={models.length === 1} paused={!visible} visual={visual} />}
         {!visual && visuals?.drawing.includes(topic.id) && <div aria-hidden="true" className="notebook-visual-waiting"><i /><i /><i /></div>}
         <Points title="Key points" values={keyPoints} />
         {topic.examples?.length > 0 && <section className="notebook-content-examples"><h4>Explained examples</h4>{topic.examples.map((example, exampleIndex) => <div key={exampleIndex}><Paragraphs text={example} /></div>)}</section>}

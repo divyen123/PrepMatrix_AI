@@ -290,8 +290,9 @@ const strengthOf = (node) => node.type === "binary" ? STRENGTH[node.operator] : 
 /**
  * The formula in the notation used in textbooks. Passing values writes the
  * numbers in place of the letters, so a student sees what was worked out.
+ * `paint` can wrap each variable, for example in a colour.
  */
-export function formulaLatex(tree, values = null) {
+export function formulaLatex(tree, values = null, paint = (_name, text) => text) {
   const startsWithDigit = (node) => {
     if (node.type === "number") return true;
     if (node.type === "symbol") return Boolean(values && Object.hasOwn(values, node.name));
@@ -311,7 +312,7 @@ export function formulaLatex(tree, values = null) {
   function write(node) {
     if (node.type === "number") return literalLatex(node.value);
     if (node.type === "symbol") {
-      return values && Object.hasOwn(values, node.name) ? numberLatex(Number(values[node.name])) : symbolLatex(node.name);
+      return paint(node.name, values && Object.hasOwn(values, node.name) ? numberLatex(Number(values[node.name])) : symbolLatex(node.name));
     }
     if (node.type === "negate") return `-${within(node.value, 2)}`;
     if (node.type === "call") {
