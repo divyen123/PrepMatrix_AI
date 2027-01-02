@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { pdfSafeText } from "./pdfText.js";
 import { formatScheduleDayHeading } from "./scheduleDates.js";
 import {
   getPlannerSessionLabel,
@@ -13,29 +14,6 @@ const COLORS = {
   muted: [91, 106, 132],
   border: [218, 225, 232],
 };
-const TEXT_REPLACEMENTS = new Map([
-  ["\u2010", "-"], ["\u2011", "-"], ["\u2012", "-"], ["\u2013", "-"], ["\u2014", "-"], ["\u2212", "-"],
-  ["\u2018", "'"], ["\u2019", "'"], ["\u201c", '"'], ["\u201d", '"'], ["\u2026", "..."],
-  ["\u2022", "-"], ["\u2190", "<-"], ["\u2192", "->"],
-  ["\u2264", "<="], ["\u2265", ">="], ["\u2260", "!="], ["\u2248", "~"],
-  ["\u221e", "infinity"], ["\u221a", "sqrt"],
-  ["\u03b1", "alpha"], ["\u03b2", "beta"], ["\u03b3", "gamma"], ["\u03b4", "delta"],
-  ["\u03b8", "theta"], ["\u03bb", "lambda"], ["\u03bc", "mu"], ["\u03c0", "pi"],
-  ["\u03c3", "sigma"], ["\u0394", "Delta"], ["\u03a3", "Sigma"], ["\u03a9", "Omega"],
-]);
-
-// Match the other text PDFs: built-in Helvetica supports Latin-1, so normalize
-// smart punctuation instead of allowing jsPDF to emit broken two-byte text.
-function pdfSafeText(value) {
-  return Array.from(String(value ?? "").replace(/\r\n?/gu, "\n"), (character) => {
-    if (character === "\n") return character;
-    if (/\s/u.test(character)) return " ";
-    if (TEXT_REPLACEMENTS.has(character)) return TEXT_REPLACEMENTS.get(character);
-    if (character.codePointAt(0) <= 255) return character;
-    const decomposed = character.normalize("NFKD").replace(/\p{M}/gu, "");
-    return [...decomposed].every((part) => part.codePointAt(0) <= 255) ? decomposed : "?";
-  }).join("");
-}
 
 function studyTasks(day) {
   return Array.isArray(day?.tasks)

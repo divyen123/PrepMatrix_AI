@@ -99,6 +99,7 @@ import {
 import { buildLearningTopicNote } from "../utils/learningNoteIntegration";
 import { getRevisedNoteTopicIds } from "../utils/learningRevisedNoteActions.js";
 import { notifyLearningNotebookSaved } from "../utils/learningNotebookEvents.js";
+import { pdfSafeText } from "../utils/pdfText.js";
 import { studyVisualLines } from "../utils/studyVisual.js";
 import {
   buildPlacementActionTarget,
@@ -3029,11 +3030,11 @@ function StartLearningPage({
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(size);
         pdf.setTextColor(16, 111, 105);
-        pdf.text(cleanText(text, 240), margin, y);
+        pdf.text(pdfSafeText(cleanText(text, 240)), margin, y);
         y += size * 0.45 + 4;
       };
       const addParagraph = (text, options = {}) => {
-        const clean = cleanText(text, 12000);
+        const clean = pdfSafeText(cleanText(text, 12000));
         if (!clean) return;
         pdf.setFont("helvetica", options.bold ? "bold" : "normal");
         pdf.setFontSize(options.size || 9.5);
@@ -3052,10 +3053,10 @@ function StartLearningPage({
       pdf.setTextColor(255, 255, 255);
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(21);
-      pdf.text(activeNotebook.title, margin + 7, 25);
+      pdf.text(pdfSafeText(activeNotebook.title), margin + 7, 25);
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(9);
-      pdf.text(`${activeNotebook.subjectName} · PrepMatrix Learning Notebook`, margin + 7, 34);
+      pdf.text(pdfSafeText(`${activeNotebook.subjectName} · PrepMatrix Learning Notebook`), margin + 7, 34);
       y = 51;
       addParagraph(activeNotebook.summary, { size: 10.5 });
 
@@ -3137,7 +3138,7 @@ function StartLearningPage({
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(9.5);
         pdf.setTextColor(255, 255, 255);
-        const rootLabel = pdf.splitTextToSize(activeNotebook.subjectName, rootWidth - 8).slice(0, 1);
+        const rootLabel = pdf.splitTextToSize(pdfSafeText(activeNotebook.subjectName), rootWidth - 8).slice(0, 1);
         pdf.text(rootLabel, mapCenter, 34, { align: "center" });
 
         if (!chapterGroup.length) {
@@ -3165,7 +3166,7 @@ function StartLearningPage({
           pdf.setFont("helvetica", "bold");
           pdf.setFontSize(7.8);
           pdf.setTextColor(24, 61, 63);
-          const chapterLabel = pdf.splitTextToSize(chapter.title, branchWidth - 7).slice(0, 2);
+          const chapterLabel = pdf.splitTextToSize(pdfSafeText(chapter.title), branchWidth - 7).slice(0, 2);
           pdf.text(chapterLabel, centerX, chapterY + 7, { align: "center" });
 
           const visibleTopics = chapter.topics.slice(0, 4);
@@ -3178,14 +3179,14 @@ function StartLearningPage({
             pdf.setFont("helvetica", "bold");
             pdf.setFontSize(7.2);
             pdf.setTextColor(38, 55, 61);
-            const topicLabel = pdf.splitTextToSize(topic.title, branchWidth - 11).slice(0, 1);
+            const topicLabel = pdf.splitTextToSize(pdfSafeText(topic.title), branchWidth - 11).slice(0, 1);
             pdf.text(topicLabel, x + 5, topicY + 6);
-            const subtopicLabel = topic.subtopics.slice(0, 2).map((item) => item.title).join(" ? ");
+            const subtopicLabel = topic.subtopics.slice(0, 2).map((item) => item.title).join(" · ");
             if (subtopicLabel) {
               pdf.setFont("helvetica", "normal");
               pdf.setFontSize(6.2);
               pdf.setTextColor(100, 112, 119);
-              const subtopicLines = pdf.splitTextToSize(subtopicLabel, branchWidth - 11).slice(0, 1);
+              const subtopicLines = pdf.splitTextToSize(pdfSafeText(subtopicLabel), branchWidth - 11).slice(0, 1);
               pdf.text(subtopicLines, x + 5, topicY + 13);
             }
           });

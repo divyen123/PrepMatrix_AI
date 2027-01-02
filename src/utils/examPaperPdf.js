@@ -4,6 +4,7 @@ import {
   getExamCertificate,
   getExamCertificateId,
 } from "./examCertificate.js";
+import { pdfSafeText } from "./pdfText.js";
 
 const PAGE = { width: 210, height: 297, left: 18, right: 18, top: 18, bottom: 18 };
 
@@ -18,28 +19,6 @@ function cleanFilename(value, fallback) {
 function asText(value, fallback = "") {
   if (value === null || value === undefined) return fallback;
   return String(value);
-}
-
-// Built-in Helvetica cannot render jsPDF's two-byte encoding for characters above Latin-1.
-const PDF_TEXT_REPLACEMENTS = new Map([
-  ["\u2010", "-"], ["\u2011", "-"], ["\u2012", "-"], ["\u2013", "-"], ["\u2014", "-"], ["\u2212", "-"],
-  ["\u2018", "'"], ["\u2019", "'"], ["\u201c", '"'], ["\u201d", '"'], ["\u2026", "..."],
-  ["\u2264", "<="], ["\u2265", ">="], ["\u2260", "!="], ["\u2248", "~"],
-  ["\u2190", "<-"], ["\u2192", "->"], ["\u221e", "infinity"], ["\u221a", "sqrt"],
-  ["\u03b1", "alpha"], ["\u03b2", "beta"], ["\u03b3", "gamma"], ["\u03b4", "delta"],
-  ["\u03b8", "theta"], ["\u03bb", "lambda"], ["\u03bc", "mu"], ["\u03c0", "pi"],
-  ["\u03c3", "sigma"], ["\u0394", "Delta"], ["\u03a3", "Sigma"], ["\u03a9", "Omega"],
-]);
-
-function pdfSafeText(value) {
-  return Array.from(asText(value).replace(/\r\n?/gu, "\n"), (character) => {
-    if (character === "\n") return character;
-    if (/\s/u.test(character)) return " ";
-    if (PDF_TEXT_REPLACEMENTS.has(character)) return PDF_TEXT_REPLACEMENTS.get(character);
-    if (character.codePointAt(0) <= 255) return character;
-    const decomposed = character.normalize("NFKD").replace(/\p{M}/gu, "");
-    return [...decomposed].every((part) => part.codePointAt(0) <= 255) ? decomposed : "?";
-  }).join("");
 }
 
 function questionText(question) {
