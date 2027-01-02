@@ -29,7 +29,7 @@ function questionMarks(question) {
   return Number(question?.marks || question?.mark || question?.points || 0);
 }
 
-function paperQuestions(paper) {
+export function paperQuestions(paper) {
   if (Array.isArray(paper?.questions)) return paper.questions;
   if (!Array.isArray(paper?.sections)) return [];
   return paper.sections.flatMap((section) =>

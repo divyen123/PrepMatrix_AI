@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createDashboardChatVoiceCapture } from "../utils/dashboardChatVoiceCapture";
+import { useEffect, useMemo, useState } from "react";
+import useNotebookDictation from "../hooks/useNotebookDictation";
 import { BookOpenCheck, CheckCircle2, Clock3, Mic, RotateCcw, Square } from "lucide-react";
 import { getNotebookRecallCard, getNotebookRecallTopics } from "../utils/notebookRecall";
 import "./LearningRecallSession.css";
@@ -47,59 +47,11 @@ export default function LearningRecallSession({
   const [response, setResponse] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const capture = useRef(null);
-  const [listening, setListening] = useState(false);
-  const [voiceMessage, setVoiceMessage] = useState("");
-  useEffect(() => {
-    setListening(false);
-    setVoiceMessage("");
-    if (!visible || !sessionActive || revealed) return undefined;
-    const stopWhenHidden = () => {
-      if (document.hidden) capture.current?.finish();
-    };
-    document.addEventListener("visibilitychange", stopWhenHidden);
-    return () => {
-      document.removeEventListener("visibilitychange", stopWhenHidden);
-      const previous = capture.current;
-      capture.current = null;
-      previous?.cancel();
-    };
-  }, [visible, sessionActive, revealed, activeSession?.id, currentNode?.id]);
-
-  const toggleDictation = () => {
-    if (capture.current?.isActive()) {
-      capture.current.finish();
-      return;
-    }
-    const prefix = response && !/\s$/u.test(response) ? response + " " : response;
-    const restoreWake = voiceAssistant?.wakeMode;
-    if (restoreWake) voiceAssistant.pauseWakeMode?.();
-    const voice = createDashboardChatVoiceCapture({
-      onStart: () => {
-        setListening(true);
-        setVoiceMessage("");
-      },
-      onTranscript: (text) => {
-        if (capture.current === voice) setResponse(text ? prefix + text : response);
-      },
-      onError: (message, code) => {
-        setVoiceMessage(code === "not-allowed" || code === "service-not-allowed"
-          ? "Microphone access was denied. You can still type your answer." : message);
-      },
-      onStop: () => {
-        if (capture.current === voice) setListening(false);
-        if (!restoreWake) return;
-        try {
-          if (window.localStorage.getItem("prepmatrix_wake_mode") !== "true") return;
-        } catch {
-          // Keep the existing wake preference when browser storage is restricted.
-        }
-        voiceAssistant.setWakeMode?.(true);
-      },
-    });
-    capture.current = voice;
-    voice.start();
-  };
+  const { capture, listening, voiceMessage, setVoiceMessage, toggleDictation } = useNotebookDictation({
+    enabled: visible && sessionActive && !revealed,
+    promptId: `${activeSession?.id}/${currentNode?.id}`,
+    response, setResponse, voiceAssistant,
+  });
 
   useEffect(() => {
     setResponse("");

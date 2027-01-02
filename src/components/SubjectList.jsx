@@ -7,12 +7,14 @@ import {
   ChevronRight,
   Edit2,
   ListChecks,
+  ListTree,
   Target,
   Trash2,
   X,
 } from "lucide-react";
 import GoalTracker from "./GoalTracker";
 import SubjectPlanDialog from "./SubjectPlanDialog";
+import SubjectSyllabus from "./SubjectSyllabus";
 import { normalizeStudyPreferences, normalizeSubjectTopics } from "../utils/subjectPlanning";
 import "./SubjectList.css";
 
@@ -20,6 +22,7 @@ const GOAL_TRACKER_EXIT_MS = 180;
 
 function SubjectList({
   academicProfile = {},
+  academicProfileDataId,
   completed = [],
   hasActiveSchedule = false,
   kidsMode = false,
@@ -34,6 +37,7 @@ function SubjectList({
   const [goalPopupClosing, setGoalPopupClosing] = useState(false);
   const [deleteConfirmIndex, setDeleteConfirmIndex] = useState(null);
   const [configureIndex, setConfigureIndex] = useState(null);
+  const [syllabusIndex, setSyllabusIndex] = useState(null);
   const [editData, setEditData] = useState({
     name: "",
     chapters: "",
@@ -333,6 +337,17 @@ function SubjectList({
 
                     <div className="subject-right">
                       <button
+                        aria-haspopup="dialog"
+                        aria-label={`Open syllabus for ${subject.name}`}
+                        className="subject-syllabus-launch"
+                        onClick={() => setSyllabusIndex(index)}
+                        title="Syllabus"
+                        type="button"
+                      >
+                        <ListTree size={16} aria-hidden="true" />
+                        <span>Syllabus</span>
+                      </button>
+                      <button
                         aria-label={`Edit ${subject.name}`}
                         className="icon-action-btn"
                         onClick={() => startEdit(index)}
@@ -388,6 +403,21 @@ function SubjectList({
         </div>
       )}
 
+      {syllabusIndex !== null && subjects[syllabusIndex] && (
+        <SubjectSyllabus
+          key={`${academicProfileDataId}/${syllabusIndex}`}
+          academicProfileDataId={academicProfileDataId}
+          subject={subjects[syllabusIndex]}
+          hasActiveSchedule={hasActiveSchedule}
+          kidsMode={kidsMode}
+          onClose={() => setSyllabusIndex(null)}
+          onChange={updated => {
+            const next = [...subjects];
+            next[syllabusIndex] = updated;
+            setSubjects(next, { preserveSchedule: true });
+          }}
+        />
+      )}
       {configureIndex !== null && subjects[configureIndex] && (
         <SubjectPlanDialog
           academicProfile={academicProfile}

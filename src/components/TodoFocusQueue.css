@@ -1,0 +1,103 @@
+.todo-focus-panel { grid-row: 1; }
+.todo-focus-panel .planner-panel-heading { margin-bottom: 8px; }
+.todo-focus-panel.is-dragging, body .todo-focus-action.is-dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+body .goal-reminder-dialog button.todo-focus-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 4px 7px !important;
+  background: var(--surface-muted) !important;
+  color: var(--text-secondary, var(--text-muted)) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  transform: none !important;
+  font-size: 0.69rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+body .goal-reminder-dialog button.todo-focus-action:is(:hover:not(:disabled), [aria-expanded="true"], [aria-pressed="true"], .is-primary) {
+  background: rgba(var(--accent-rgb), 0.13) !important;
+  border-color: rgba(var(--accent-rgb), 0.4) !important;
+  color: var(--accent) !important;
+}
+body .goal-reminder-dialog button.todo-focus-action:disabled { opacity: 0.35; cursor: default; }
+body .goal-reminder-dialog button.todo-focus-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.todo-focus-list, .todo-focus-current {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  gap: 6px;
+  padding: 3px;
+}
+.todo-focus-list .planner-empty-state {
+  flex: 1;
+  border: 1px dashed rgba(var(--accent-rgb), 0.45);
+  border-radius: 12px;
+  background: rgba(var(--accent-rgb), 0.04);
+}
+.todo-focus-row, .todo-focus-start, .todo-focus-current > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.todo-focus-row {
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.72rem;
+  cursor: grab;
+}
+.todo-focus-row span { flex: 1; overflow-wrap: anywhere; }
+.todo-focus-row > svg, .todo-focus-grip { flex: none; color: var(--text-muted); cursor: grab; }
+.todo-focus-grip { margin-right: 5px; }
+.todo-focus-start {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  margin-top: 7px;
+  padding-top: 8px;
+}
+.todo-focus-start span, .todo-focus-current span {
+  color: var(--text-secondary, var(--text-muted));
+  font-size: 0.7rem;
+}
+.todo-focus-current {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.12), transparent);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.todo-focus-current progress {
+  flex-shrink: 0;
+  width: 100%;
+  height: 6px;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+.todo-focus-current progress::-webkit-progress-bar { background: var(--surface-muted); }
+.todo-focus-current progress::-webkit-progress-value { background: var(--accent); }
+.todo-focus-current h4 { margin: auto 0 0; font-size: 1rem; }
+.todo-focus-current > div { justify-content: space-between; flex-wrap: wrap; margin-top: auto; }
+.planner-todo-panel .planner-panel-heading { flex-wrap: wrap; row-gap: 4px; }
+.planner-todo-list .planner-todo-row { flex-shrink: 0; }
+@media (pointer: coarse) {
+  body .goal-reminder-dialog button.todo-focus-action { min-height: 36px; min-width: 36px; }
+}
+@media (max-height: 500px) {
+  .goal-reminder-dialog:has(.todo-focus-panel) { overflow-y: auto; grid-template-rows: minmax(205px, 1fr) minmax(210px, 1fr); }
+}

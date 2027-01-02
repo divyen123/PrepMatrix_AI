@@ -6,6 +6,7 @@ import ProgressBar1 from "../components/Progressbar1";
 import WeeklyReview from "../components/WeeklyReview";
 import SubjectPlanDialog from "../components/SubjectPlanDialog";
 import DashboardSetupChecklist from "../components/DashboardSetupChecklist";
+import ContinueLearning from "../components/ContinueLearning";
 import VoicePill from "../components/VoicePill";
 import BorderGlow from "../components/BorderGlow";
 import {
@@ -818,6 +819,10 @@ function DashboardPage({
           )}
         </div>
       </div>
+
+      {workspaceLoaded && !childMode && academicProfileDataId && (
+        <ContinueLearning key={academicProfileDataId} profile={academicProfileDataId} availableRoutes={availableRoutes} />
+      )}
 
       {/* ── Overview Cards ──────────────────────────────────── */}
       <div className="db-stats-grid">

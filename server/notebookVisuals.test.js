@@ -130,12 +130,55 @@ function createHarness({ answer, commit, gemini = false, reserve, topics = topic
   return {
     collection, quota, requests,
     saved: () => collection.state.document,
+    teachBack: (body = {}) => call("POST /api/learning-notebooks/:id/teach-back", {
+      privacyConsent: { accepted: true, version: LEARNING_PRIVACY_CONSENT_VERSION },
+      topicId: "chapter-1-topic-1", transcript: "I can explain the first step.", ...body,
+    }),
     draw: (body = {}) => call("POST /api/learning-notebooks/:id/visuals", {
       privacyConsent: { accepted: true, version: LEARNING_PRIVACY_CONSENT_VERSION }, ...body,
     }),
     patch: (notebookPatch) => call("PATCH /api/learning-notebooks/:id", { notebook: notebookPatch }),
   };
 }
+
+test("teach-back checks consent, profile ownership, topic and transcript before spending credits", async () => {
+  const harness = createHarness();
+  assert.equal((await harness.teachBack({ privacyConsent: null })).statusCode, 428);
+  assert.equal((await harness.teachBack({ topicId: "missing" })).statusCode, 404);
+  assert.equal((await harness.teachBack({ transcript: " " })).statusCode, 400);
+  assert.equal((await harness.teachBack({ transcript: "a".repeat(5001) })).statusCode, 400);
+  harness.saved().academicProfileId = "another-profile";
+  assert.equal((await harness.teachBack()).statusCode, 404);
+  assert.equal(harness.quota.reserve.length, 0);
+  assert.equal(harness.requests.length, 0);
+});
+
+test("teach-back reviews only the selected topic and saves feedback without the transcript", async () => {
+  const feedback = { covered: ["First step"], missing: ["Second step"], corrections: [], followUp: "What follows?" };
+  const harness = createHarness({ answer: () => ({
+    ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify(feedback) } }] }),
+  }) });
+  const before = structuredClone(harness.saved());
+  const response = await harness.teachBack();
+  assert.equal(response.statusCode, 200, JSON.stringify(response.body));
+  assert.deepEqual(response.body.feedback, feedback);
+  const body = JSON.parse(harness.requests[0].messages[1].content);
+  assert.equal(body.topic, "Topic 1");
+  assert.match(body.reference, /Point one/u);
+  assert.equal(body.transcript, "I can explain the first step.");
+  assert.equal(harness.quota.reserve[0].feature, "teach_back");
+  assert.deepEqual(harness.quota.commit[0].replayPayload, response.body);
+  assert.equal(JSON.stringify(response.body).includes(body.transcript), false);
+  assert.deepEqual(harness.saved(), before);
+});
+
+test("teach-back refunds when the provider returns unusable feedback", async () => {
+  const harness = createHarness({ answer: () => groqAnswer([]) });
+  const response = await harness.teachBack();
+  assert.ok(response.statusCode >= 400);
+  assert.equal(harness.quota.refund.length, 1);
+  assert.equal(harness.quota.commit.length, 0);
+});
 
 test("asks for one visual per topic in a strict format every provider can follow", () => {
   const topics = topicsNamed(2);

@@ -43,6 +43,8 @@ import {
 } from "lucide-react";
 import DistractionAwareFocusRoom from "../components/DistractionAwareFocusRoom";
 import AnswerCoachPanel from "../components/AnswerCoachPanel";
+import PaperPreview from "../components/PaperPreview";
+import { previewKey } from "../utils/examPaperPreview";
 import ExamResultMap from "../components/ExamResultMap";
 import AnswerCoachInfo from "../components/AnswerCoachInfo";
 import LatticeLoader from "../components/LatticeLoader";
@@ -1126,6 +1128,7 @@ function PaperBuilder({
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [includeAnswerKey, setIncludeAnswerKey] = useState(true);
   const [generatedPaper, setGeneratedPaper] = useState(() => recentPaper);
+  const [preview, setPreview] = useState(null);
   const isGenerating = paperTask?.status === "running";
 
   useEffect(() => {
@@ -1423,6 +1426,7 @@ function PaperBuilder({
           <h3>{generatedPaper.paperTitle || generatedPaper.title}</h3>
           <p>{generatedPaper.totalMarks} marks | {generatedPaper.recommendedTimeMinutes || generatedPaper.durationMinutes} minutes | {(generatedPaper.questions || []).length} questions</p>
           <div>
+            <button className="exam-compact-btn" onClick={() => setPreview(generatedPaper)} type="button"><Eye size={15} /> Preview</button>
             {allowSharing && <StudyShare label="Share practice paper" item={() => paperItem(generatedPaper)}/>}
             <button className="exam-compact-btn is-primary" onClick={() => exportQuestionPaperPdf(generatedPaper)} type="button"><Download size={15} /> Export paper</button>
             {generatedPaper.includeAnswerKey !== false && (
@@ -1431,6 +1435,7 @@ function PaperBuilder({
           </div>
         </section>
       )}
+      {preview && <PaperPreview paper={preview} academicProfileDataId={academicProfileDataId} onClose={() => setPreview(null)} />}
     </div>
   );
 }
@@ -1654,6 +1659,7 @@ function ResultsPanel({ onAddRevisionTask, results, onRefresh, schedule, userPro
 
 function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPaperLoaded, onPaperDeleted, allowSharing }) {
   const [search, setSearch] = useState("");
+  const [preview, setPreview] = useState(null);
   const [loadingId, setLoadingId] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
   const [deletingId, setDeletingId] = useState("");
@@ -1688,7 +1694,8 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
     try {
       const payload = await api.get("/api/question-papers/" + id, { academicProfileId: academicProfileDataId });
       const fullPaper = unwrapOne(payload, ["paper"]);
-      onPaperLoaded?.(fullPaper);
+      if (mode === "preview") setPreview(fullPaper);
+      else onPaperLoaded?.(fullPaper);
       if (mode === "paper") exportQuestionPaperPdf(fullPaper);
       if (mode === "answer") exportQuestionPaperPdf(fullPaper, { answerKey: true });
     } catch (error) {
@@ -1703,6 +1710,8 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
     setDeletingId(id);
     try {
       await api.delete("/api/question-papers/" + id, { academicProfileId: academicProfileDataId });
+      const key = previewKey(academicProfileDataId, id);
+      try { if (key) localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
       setConfirmDeleteId("");
       toast.success("Question paper deleted.");
       onPaperDeleted?.(id);
@@ -1733,8 +1742,10 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
           const isDeleting = deletingId === paperId;
           return (
             <article key={paperId}>
-              <div className="exam-heading-icon"><FilePlus2 size={17} /></div>
-              <div><strong>{paperLabel}</strong><span>{(paper.subjectNames || []).join(", ")}</span><small>{paper.totalMarks} marks | {paper.recommendedTimeMinutes || paper.durationMinutes} min | {formatDate(paper.createdAt, false)}</small></div>
+              <button aria-label={`Preview ${paperLabel}`} aria-haspopup="dialog" className="exam-paper-open" disabled={Boolean(loadingId) || isDeleting} onClick={() => loadPaper(paper, "preview")} title="Preview paper" type="button">
+                <span className="exam-heading-icon">{loadingId === paperId ? <LoaderCircle className="spin" size={17} /> : <Eye size={17} />}</span>
+                <span><strong>{paperLabel}</strong><span>{(paper.subjectNames || []).join(", ")}</span><small>{paper.totalMarks} marks | {paper.recommendedTimeMinutes || paper.durationMinutes} min | {formatDate(paper.createdAt, false)}</small></span>
+              </button>
               <div>
                 {allowSharing && <StudyShare compact className="exam-paper-share" iconSize={14} label={"Share " + paperLabel} item={async () => {
                   const data = await api.get("/api/question-papers/" + paperId, { academicProfileId: academicProfileDataId });
@@ -1759,6 +1770,7 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
           );
         }) : <div className="exam-empty-inline">No saved question papers match this search.</div>}
       </div>
+      {preview && <PaperPreview paper={preview} academicProfileDataId={academicProfileDataId} onClose={() => setPreview(null)} />}
     </section>
   );
 }
@@ -2384,6 +2396,7 @@ function ExamPage({
             userProfile={userProfile}
           />
           <PaperHistory
+            key={academicProfileDataId}
             allowSharing={!youngKidsMode}
             academicProfileDataId={academicProfileDataId}
             onPaperDeleted={(id) => {

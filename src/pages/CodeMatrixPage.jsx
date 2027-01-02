@@ -8,6 +8,9 @@ import CodeMatrixTerminal from "../components/CodeMatrixTerminal";
 import CodeMatrixAssistant from '../components/CodeMatrixAssistant';
 import CodeMatrixPracticePanel from '../components/CodeMatrixPracticePanel';
 import CodeMatrixTestResults from '../components/CodeMatrixTestResults';
+import CodeMatrixComparison from '../components/CodeMatrixComparison';
+import { appendExecution, captureExecution } from '../utils/codeMatrixComparison.js';
+import { saveLearningCheckpoint, clearLearningCheckpoint } from '../utils/learningCheckpoint';
 import api, { AI_SETTINGS_CHANGED_EVENT } from '../utils/apiClient';
 import { codeReviewSnapshot, codeReviewMatchesDraft, createCodeReviewSession } from '../utils/codeMatrixReview';
 import useCodeMatrixWorkspace from "../hooks/useCodeMatrixWorkspace.js";
@@ -67,6 +70,7 @@ export default function CodeMatrixPage({
   );
   const popupLaunch = useMemo(() => normalizeCodeMatrixLaunch(launch), [launch]);
   const activeLaunch = popupLaunch || routePlacementHandoff;
+  const resumeCode = !embedded && !activeLaunch && location.state?.resumeCode;
   const labSession = embedded && activeLaunch?.source === "lab";
   const noteSession = embedded && activeLaunch?.source === "note";
   const practiceProfileId = labSession || noteSession ? "" : academicProfileDataId;
@@ -82,6 +86,15 @@ export default function CodeMatrixPage({
   const [showSetup, setShowSetup] = useState(false);
   const insightsOpen = !embedded && new URLSearchParams(location.search).get("panel") === "insights";
   const [result, setResult] = useState(null);
+  const [history, setHistory] = useState({ scope: '', runs: [] });
+  const historyScope = JSON.stringify([academicProfileDataId, activeLaunch?.source, activeLaunch?.id]);
+  const recordRun = useCallback((result, question, debug) => {
+    const snapshot = captureExecution(result, question, debug);
+    setHistory(current => ({
+      scope: historyScope,
+      runs: appendExecution(current.scope === historyScope ? current.runs : [], snapshot),
+    }));
+  }, [historyScope]);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [runtimeMessage, setRuntimeMessage] = useState("");
@@ -120,6 +133,9 @@ export default function CodeMatrixPage({
   const resizeCleanupRef = useRef(null);
   const appliedLaunchRef = useRef("");
   const executedNoteRef = useRef("");
+  const resumedRef = useRef(null);
+  const editRevision = useRef(0);
+  const lastCheckpoint = useRef({});
   const mountedRef = useRef(true);
   const sessionMode = labSession || noteSession || Boolean(embedded && activeLaunch?.source === "chat" && activeLaunch.code);
   const compilerLanguage = sessionMode
@@ -147,7 +163,7 @@ export default function CodeMatrixPage({
   const steps = useMemo(() => getCodeMatrixSetupSteps({ subjects, schedule, completedSteps }), [subjects, schedule, completedSteps]);
   const remaining = steps.filter((step) => !step.complete);
   const setupVisible = !embedded && (showSetup || (
-    !activeLaunch && !workspace.setupDismissed && remaining.length > 0
+    !activeLaunch && !resumeCode && !workspace.setupDismissed && remaining.length > 0
   ));
   const { begin: beginAttempt, finish: finishAttempt, previewError, recordInput, markActivity, pauseActivity, flush: flushInsights } = useCodeMatrixTracking({
     academicProfileDataId,
@@ -165,6 +181,23 @@ export default function CodeMatrixPage({
     ? getCodeMatrixDiagnostics(result?.stderr, diagnosticLanguage) : EMPTY_DIAGNOSTICS, [diagnosticCode, diagnosticLanguage, result]);
   const diagnostics = editorLanguage === diagnosticLanguage ? errorDiagnostics : EMPTY_DIAGNOSTICS;
   const trace = unchanged ? result?.trace || [] : [];
+  const checkpoint = useCallback((completed = false) => {
+    if (!academicProfileDataId || (sessionMode && !practiceQuestion)) return;
+    if (completed) {
+      lastCheckpoint.current = {};
+      clearLearningCheckpoint(academicProfileDataId, 'code');
+      return;
+    }
+    const key = JSON.stringify([academicProfileDataId, workspaceLanguage, editorLanguage, practiceQuestion?.id]);
+    const now = Date.now();
+    if (lastCheckpoint.current.key === key && now - lastCheckpoint.current.at < 500) return;
+    lastCheckpoint.current = { key, at: now };
+    saveLearningCheckpoint(academicProfileDataId, 'code', {
+      title: practiceQuestion?.title || (isWeb ? 'Web preview' : language.label),
+      detail: practiceQuestion ? language.label + ' · Practice' : editorFile + ' · CodeMatrix',
+      language: workspaceLanguage, file: editorLanguage, questionId: practiceQuestion?.id || '',
+    });
+  }, [academicProfileDataId, editorFile, editorLanguage, isWeb, language.label, practiceQuestion, sessionMode, workspaceLanguage]);
 
   useEffect(() => { setResultTab(practice.panelOpen || practiceActive ? 'problem' : isWeb ? "preview" : "output"); }, [isWeb, practice.panelOpen, practiceActive]);
   useEffect(() => {
@@ -233,16 +266,22 @@ export default function CodeMatrixPage({
         // Explicit console.error calls can be intentional; only runtime errors
         // change the web-practice insight for this preview.
         if (data.type === 'error') previewError(preview.trackingAttempt, { status: 'error', stderr: value });
-        setResult((current) => {
-          if (!current || current.previewChannel !== preview.channel) return current;
+        const updateConsole = (current) => {
           const field = data.type === "error" || data.level === "error" ? "stderr" : "stdout";
           return { ...current, [field]: `${current[field] || ""}${value}\n`.slice(0, 24000), status: field === "stderr" ? "error" : current.status };
+        };
+        setResult(current => current?.previewChannel === preview.channel ? updateConsole(current) : current);
+        setHistory(current => {
+          const latest = current.runs.at(-1);
+          return latest?.channel === preview.channel
+            ? { ...current, runs: [...current.runs.slice(0, -1), updateConsole(latest)] } : current;
         });
+        if (data.type === 'error') checkpoint();
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [preview, previewError]);
+  }, [checkpoint, preview, previewError]);
 
   const stop = useCallback(() => {
     runSequenceRef.current += 1;
@@ -301,6 +340,29 @@ export default function CodeMatrixPage({
     setNotice("");
   }, [activeLaunch, busy, embedded, exitPractice, labDrafts, labSession, launchLanguage, location.key, noteSession, ready, sessionMode, stop, update, workspace.drafts, workspace.language]);
 
+  useEffect(() => {
+    if (!ready || !resumeCode || resumedRef.current === resumeCode) return;
+    resumedRef.current = resumeCode;
+    const target = CODE_MATRIX_LANGUAGES.find(item => item.id === resumeCode.language);
+    if (!target) return;
+    stop();
+    setResult(null);
+    setShowSetup(false);
+    if (resumeCode.questionId && CODE_MATRIX_PRACTICE_LANGUAGES.includes(target.id)
+      && practice.selectQuestion(resumeCode.questionId)) {
+      practice.setLanguage(target.id);
+      setPracticeLanguage(target.id);
+      setResultTab('problem');
+    } else {
+      if (practiceActive || practice.panelOpen) exitPractice();
+      setPracticeLanguage('');
+      if (workspace.language !== target.id) update({ language: target.id });
+      const web = target.runtime === 'preview';
+      setWebTab(web && ['html','css','javascript'].includes(resumeCode.file) ? resumeCode.file : '');
+      setResultTab(web ? 'preview' : 'output');
+    }
+  }, [exitPractice, practice, practiceActive, ready, resumeCode, stop, update, workspace.language]);
+
   const run = useCallback(async (debug = false) => {
     if (busy || runRef.current || !compilerAvailable || !ready) return;
     if (new TextEncoder().encode(code).length > CODE_MATRIX_MAX_CODE) { setNotice("Keep this file under 50 KB before running."); return; }
@@ -310,6 +372,7 @@ export default function CodeMatrixPage({
     setActiveLine(0);
     setLineRequest(null);
     const sequence = ++runSequenceRef.current;
+    const revision = editRevision.current;
     if (isWeb) {
       setBusy(true);
       const channel = crypto.randomUUID();
@@ -318,7 +381,10 @@ export default function CodeMatrixPage({
         if (!mountedRef.current || sequence !== runSequenceRef.current) return;
         const trackingAttempt = beginAttempt({ language: 'web', files: { html: drafts.html, css: drafts.css, javascript: drafts.javascript } });
         finishAttempt(trackingAttempt, { status: 'preview' });
-        setResult({ status: "success", stdout: "", stderr: "", code: drafts.javascript, language: "javascript", previewChannel: channel, files: { html: drafts.html, css: drafts.css } });
+        const execution = { status: "success", stdout: "", stderr: "", code: drafts.javascript, language: "javascript", previewChannel: channel, files: { html: drafts.html, css: drafts.css } };
+        setResult(execution);
+        recordRun(execution);
+        if (revision === editRevision.current) checkpoint(true);
         setPreview({ srcDoc, channel, trackingAttempt });
         setResultTab("preview");
       } catch {
@@ -372,7 +438,12 @@ export default function CodeMatrixPage({
       // Persist the outcome even when closing the popup cancels its runtime.
       finishAttempt(trackingAttempt, outcome);
       if (!mountedRef.current || sequence !== runSequenceRef.current) return;
-      setResult({ ...outcome, ...snapshot, ...(isPracticeRun ? { kind: 'practice', rewardRunId } : {}) });
+      const execution = { ...outcome, ...snapshot, ...(isPracticeRun ? { kind: 'practice', rewardRunId } : {}) };
+      setResult(execution);
+      recordRun(execution, question, debug);
+      if (revision === editRevision.current) {
+        checkpoint(question ? isPracticeRun && isSuccessfulPracticeResult(outcome, question) : outcome.status === 'success');
+      }
       if (outcome.status === 'success' && code.trim()) {
         if (isPracticeRun && isSuccessfulPracticeResult(outcome, question)) {
           markPracticeSolved(outcome);
@@ -389,11 +460,16 @@ export default function CodeMatrixPage({
       else if (outcome.stderr) setActiveLine(getCodeMatrixDiagnostics(outcome.stderr, editorLanguage)[0]?.line || 0);
     } catch (error) {
       finishAttempt(trackingAttempt, { status: 'error', errorOrigin: 'environment', stderr: error.message });
-      if (mountedRef.current && sequence === runSequenceRef.current) setResult((current) => ({ ...current, ...snapshot, status: "error", errorOrigin: 'environment', stdout: "", stderr: error.message || "The code could not be executed. Please try again." }));
+      if (mountedRef.current && sequence === runSequenceRef.current) {
+        const execution = { ...snapshot, status: "error", errorOrigin: 'environment', stdout: "", stderr: error.message || "The code could not be executed. Please try again." };
+        setResult(current => ({ ...current, ...execution }));
+        recordRun(execution, question, debug);
+        checkpoint();
+      }
     } finally {
       if (mountedRef.current && sequence === runSequenceRef.current) { setBusy(false); setWaiting(false); setRuntimeMessage(""); runRef.current = null; runAttemptRef.current = null; }
     }
-  }, [beginAttempt, busy, code, compilerAvailable, drafts, editorLanguage, finishAttempt, isWeb, markPracticeSolved, pauseActivity, practiceQuestion, ready, recordSuccessfulRun, workspaceLanguage]);
+  }, [beginAttempt, busy, checkpoint, code, compilerAvailable, drafts, editorLanguage, finishAttempt, isWeb, markPracticeSolved, pauseActivity, practiceQuestion, ready, recordRun, recordSuccessfulRun, workspaceLanguage]);
 
   // Wait for the launch to replace the editor draft. Edits and re-renders
   // after this point must never trigger another run.
@@ -415,6 +491,8 @@ export default function CodeMatrixPage({
 
   const editCode = useCallback((value) => {
     markActivity();
+    editRevision.current++;
+    checkpoint();
     if (practiceActive) updatePracticeDraft(value);
     else if (sessionMode) {
       setSessionDrafts((current) => ({
@@ -426,7 +504,7 @@ export default function CodeMatrixPage({
       update((current) => ({ drafts: { ...current.drafts, [editorLanguage]: value } }));
     }
     setActiveLine(0);
-  }, [editorLanguage, markActivity, practiceActive, sessionMode, update, updatePracticeDraft, workspace.drafts]);
+  }, [checkpoint, editorLanguage, markActivity, practiceActive, sessionMode, update, updatePracticeDraft, workspace.drafts]);
 
   const updateSourceSplit = useCallback((clientX) => {
     const workbench = workbenchRef.current;
@@ -563,7 +641,7 @@ export default function CodeMatrixPage({
       if (!shortcut || !ready || !workspaceLoaded || !compilerAvailable || setupVisible || insightsOpen || (shortcut === 'run' && resetOpen)) return;
 
       const target = event.target;
-      if (target.closest?.(".cmx-save-dialog")) {
+      if (target.closest?.(".cmx-save-dialog, .cmx-compare")) {
         event.preventDefault();
         return;
       }
@@ -676,6 +754,7 @@ export default function CodeMatrixPage({
             {labSession || noteSession ? <span className="cmx-lab-label">{noteSession ? "Saved code" : activeLaunch.title}</span> :
               <button type="button" className="cmx-practice-trigger" onClick={practice.panelOpen || practiceActive ? returnToCompiler : openPractice}>{practice.panelOpen || practiceActive ? <><ArrowLeft size={14} aria-hidden="true" />Return to compiler</> : 'Try to solve?'}</button>}
             <div className="cmx-actions">
+              <CodeMatrixComparison key={historyScope} busy={busy} runs={history.scope === historyScope ? history.runs : []} />
               {(busy || preview) && <button type="button" className="cmx-button" onClick={stop}><Square size={15} />Stop</button>}
               <button type="button" className="cmx-button" disabled={busy} onClick={() => void run(true)} title={workspaceLanguage === "python" ? "Run with a recorded line and variable trace" : "Run code and inspect errors"}><Bug size={16} />Debug</button>
               <button type="button" className="cmx-button cmx-primary" disabled={busy} onClick={() => void run()} title="Ctrl / ⌘ + Enter">{busy ? <LoaderCircle className="cmx-spin" size={16} /> : <Play size={16} fill="currentColor" />} {busy ? "Running…" : practiceActive ? 'Run' : isWeb ? "Run preview" : "Run code"}</button>

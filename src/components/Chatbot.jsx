@@ -52,6 +52,8 @@ import ThoughtLine from "./ThoughtLine";
 import VoicePill from "./VoicePill";
 import {
   MessageSquare,
+  GitBranch,
+  CornerLeftUp,
   Plus,
   Trash2,
   Edit2,
@@ -290,6 +292,11 @@ function Chatbot({
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [activeSessionTitle, setActiveSessionTitle] = useState("New Chat");
+  const [branchOf, setBranchOf] = useState(null);
+  const parentChat = branchOf && sessions.find(item => item._id === branchOf.sessionId);
+  const childChats = useMemo(() => activeSessionId
+    ? sessions.filter(item => item.branchOf?.sessionId === activeSessionId)
+    : [], [activeSessionId, sessions]);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [historySearch, setHistorySearch] = useState("");
   const [historySearchResponse, setHistorySearchResponse] = useState({
@@ -640,38 +647,48 @@ function Chatbot({
     setGeneratingResponse(false);
   }, []);
 
-  // Select a session to load details
-  const handleSelectSession = useCallback(async (sessionId) => {
+  // Loading and branching share the same race guard when the user switches chats.
+  const handleSelectSession = useCallback(async (sessionId, branchMessageId = null) => {
     invalidateViewWork();
     const loadEpoch = viewEpochRef.current;
     const loadId = ++sessionLoadSeqRef.current;
     const isCurrentLoad = () => mountedRef.current
       && viewEpochRef.current === loadEpoch
       && sessionLoadSeqRef.current === loadId;
-    setAttachments([]);
     setAttachmentError("");
-    setAssistantContext(null);
     setLoading(true);
     try {
-      const data = await api.getChatSession(sessionId);
+      const data = branchMessageId
+        ? await api.branchChatSession(sessionId, branchMessageId, { academicProfileId: academicProfileDataId })
+        : await api.getChatSession(sessionId);
+      if (branchMessageId && mountedRef.current) void fetchSessions();
       if (!isCurrentLoad()) return;
       const session = data.session;
       if (session) {
+        if (!branchMessageId) setAttachments([]);
+        setBranchOf(session.branchOf || null);
         setActiveSessionId(session._id);
         setActiveSessionTitle(session.title);
-        setMessages(session.messages || []);
+        setMessages((session.messages || []).map(item => ({ ...item, saved: true })));
         setAssistantContext(normalizeChatAssistantContext(session.assistantContext));
+        if (branchMessageId) {
+          setHistorySearch("");
+          window.requestAnimationFrame(() => chatInputRef.current?.focus({ preventScroll: true }));
+        }
         if (window.innerWidth <= 768) {
           setHistoryOpen(false);
         }
       }
     } catch (err) {
       if (!isCurrentLoad()) return;
+      setAttachmentError(branchMessageId
+        ? "Could not create the branch. Your current conversation is unchanged."
+        : "Could not open this conversation. Try refreshing your history.");
       console.error("Failed to load session details:", err);
     } finally {
       if (isCurrentLoad()) setLoading(false);
     }
-  }, [invalidateViewWork]);
+  }, [academicProfileDataId, fetchSessions, invalidateViewWork]);
 
   // Clear states to start a new chat
   const handleNewChat = useCallback((nextContext = null) => {
@@ -682,6 +699,7 @@ function Chatbot({
     setAttachments([]);
     setAttachmentError("");
     setAssistantContext(normalizeChatAssistantContext(nextContext));
+    setBranchOf(null);
     setActiveSessionId(null);
     setActiveSessionTitle("New Chat");
     if (!childMode) shuffleNewChatPrompt();
@@ -1193,9 +1211,11 @@ function Chatbot({
         const visual = !childMode && !assistantContext ? normalizeStudyVisual(payload.visual) : null;
 
         setMessages((current) => [
-          ...current,
+          ...current.map(item => item === userMessage && payload.userMessageId
+            ? { ...item, id: payload.userMessageId, saved: true } : item),
           {
             id: payload.assistantMessageId || `${Date.now()}-assistant`,
+            saved: Boolean(payload.assistantMessageId),
             role: "assistant",
             text: reply,
             ...(replyMaterials.length ? { materials: replyMaterials } : {}),
@@ -1837,7 +1857,8 @@ function Chatbot({
                       onClick={() => !isEditing && deletingSessionId !== s._id && handleSelectSession(s._id)}
                       onContextMenu={(event) => handleOpenSessionContextMenu(event, s)}
                     >
-                      <MessageSquare size={14} className="session-icon" />
+                      {s.branchOf ? <GitBranch aria-label="Branch" size={14} className="session-icon" />
+                        : <MessageSquare size={14} className="session-icon" />}
 
                       {isEditing ? (
                         <div className="rename-input-wrap" onClick={(e) => e.stopPropagation()}>
@@ -1995,6 +2016,32 @@ function Chatbot({
                 </div>
               </div>
 
+              {(branchOf || childChats.length > 0) && (
+                <div className="chat-branches" aria-label="Related conversations" role="group">
+                  {branchOf && (
+                    <button type="button" disabled={loading || !parentChat}
+                      onClick={() => handleSelectSession(branchOf.sessionId)}
+                      title={parentChat?.title || "Original conversation unavailable"}>
+                      <CornerLeftUp size={14} />
+                      {parentChat ? "Original chat" : "Original unavailable"} · message {branchOf.position}
+                    </button>
+                  )}
+                  {childChats.length > 0 && (
+                    <label>
+                      <GitBranch size={14} />
+                      <select aria-label="Open a branch" disabled={loading} value=""
+                        onChange={event => handleSelectSession(event.target.value)}>
+                        <option value="" disabled>{childChats.length === 1 ? "1 branch" : childChats.length + " branches"}</option>
+                        {childChats.map((chat, index) => (
+                          <option key={chat._id} value={chat._id}>
+                            {index + 1}. {chat.title} · message {chat.branchOf.position}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
               <div className="chat-messages" ref={scrollRef}>
                 {isNewChat ? (
                   <div className="chat-new-chat-prompt">
@@ -2082,6 +2129,18 @@ function Chatbot({
                         savedMaterialLinks={savedMaterialLinks}
                       />
                     ) : null}
+                    {activeSessionId && message.saved && message.id && (
+                      <button
+                        aria-label={`Branch from message ${messageIndex + 1}`}
+                        className="chat-message-copy-btn chat-message-branch"
+                        disabled={loading || preparingAttachments || isVoiceRecording}
+                        onClick={() => handleSelectSession(activeSessionId, message.id)}
+                        title="Branch into a new chat from here"
+                        type="button"
+                      >
+                        <GitBranch size={14} strokeWidth={2.2} />
+                      </button>
+                    )}
                     <button
                       aria-label="Copy chat message"
                       className="chat-message-copy-btn"
@@ -2190,7 +2249,8 @@ function Chatbot({
                         ? "Ask a learning question..."
                         : assistantContext
                           ? "Ask about this fictional conceptual exercise..."
-                        : (attachments.length ? "Ask about the attached file..." : "Ask anything...")
+                        : attachments.length ? "Ask about the attached file..."
+                        : branchOf ? "Explore another explanation in this branch…" : "Ask anything..."
                     }
                     value={input}
                     className="chat-input-field"

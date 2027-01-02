@@ -13,6 +13,7 @@ import {
 import "./SubjectsPage.css";
 
 function SubjectsPage({
+  academicProfileDataId,
   academicLevel,
   academicTrack,
   completed = [],
@@ -146,6 +147,7 @@ function SubjectsPage({
         {hasSubjects && (
           <div className="subject-page-anchor subjects-library" ref={subjectLibraryRef}>
             <SubjectList
+              academicProfileDataId={academicProfileDataId}
               academicProfile={academicProfile}
               completed={completed}
               hasActiveSchedule={hasActiveSchedule}

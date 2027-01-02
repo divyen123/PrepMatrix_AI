@@ -3551,6 +3551,7 @@ function App() {
                 </div>
                 <GoalReminderCenter
                   key={activeAcademicProfileDataId}
+                  academicProfileDataId={activeAcademicProfileDataId}
                   academicProfile={learnerRoutePolicy.academicProfile}
                   data={goalReminderData}
                   onDataChange={setGoalReminderData}
@@ -3982,6 +3983,7 @@ function App() {
                         <Route
                           element={
                             <SubjectsPage
+                              academicProfileDataId={activeAcademicProfileDataId}
                               academicLevel={academicLevel}
                               academicTrack={academicTrack}
                               completed={completed}

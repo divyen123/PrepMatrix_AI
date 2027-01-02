@@ -6,6 +6,7 @@ import SelectionNoteButton from "../components/SelectionNoteButton";
 import { notebookItem, guideItem, medicalItem } from "../utils/studyContent";
 import {
   ArrowLeft,
+  AudioLines,
   BookOpenCheck,
   BrainCircuit,
   BriefcaseBusiness,
@@ -51,6 +52,8 @@ import LearningMasteryMap from "../components/LearningMasteryMap";
 import PlacementPrepTopicCard from "../components/PlacementPrepTopicCard";
 import LearningSubjectMasteryDialog from "../components/LearningSubjectMasteryDialog";
 import LearningRecallSession from "../components/LearningRecallSession";
+import LearningTeachBack from "../components/LearningTeachBack";
+import { clearLearningCheckpoint, getLearningCheckpoints, saveLearningCheckpoint } from "../utils/learningCheckpoint";
 import LatticeLoader from "../components/LatticeLoader";
 import MedicalTrainingLab from "../components/MedicalTrainingLab";
 import AnatomyLabButton from "../components/AnatomyLabButton";
@@ -1102,6 +1105,33 @@ function StartLearningPage({
     () => nodes.find((node) => node.id === selectedNodeId) || nodes[0] || null,
     [nodes, selectedNodeId],
   );
+  useEffect(() => {
+    if (workspaceView !== "notebook" || !activeNotebook?.id || isLearningWorkspaceNotebook(activeNotebook)) return;
+    const { isCompleted, completionByTopic } = getNotebookCompletionSummary(activeNotebook);
+    if (isCompleted) {
+      clearLearningCheckpoint(academicProfileDataId, "notebook", activeNotebook.id);
+      return;
+    }
+    const topics = nodes.filter(node => node.type === "topic");
+    const next = topics.find(topic => !completionByTopic[topic.id]);
+    if (!next) return;
+    const remember = topic => saveLearningCheckpoint(academicProfileDataId, "notebook", {
+      notebookId: activeNotebook.id, title: activeNotebook.title,
+      topicId: topic.id, detail: topic.title, tab: activeTab,
+    });
+    remember(selectedNode?.type === "topic" && !completionByTopic[selectedNode.id] ? selectedNode : next);
+    if (activeTab !== "notes" || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.find(entry => entry.isIntersecting);
+      const topic = visible && topics.find(item => visible.target.id === `notebook-topic-${item.id}`);
+      if (topic && !completionByTopic[topic.id]) remember(topic);
+    }, { rootMargin: "-15% 0px -55% 0px" });
+    topics.forEach(topic => {
+      const element = document.getElementById(`notebook-topic-${topic.id}`);
+      if (element) observer.observe(element);
+    });
+    return () => observer.disconnect();
+  }, [academicProfileDataId, activeNotebook, activeTab, nodes, selectedNode, workspaceView]);
   const dateOptions = useMemo(
     () => plannerDialogOpen ? getLearningScheduleDateOptions(schedule, scheduleStartDate) : [],
     [plannerDialogOpen, schedule, scheduleStartDate],
@@ -1440,6 +1470,13 @@ function StartLearningPage({
       });
       if (!mountedRef.current) return;
       const loaded = listFrom(payload?.notebooks).map(normalizeNotebook);
+      const [checkpoint] = getLearningCheckpoints(academicProfileDataId, ["/learn"]);
+      if (checkpoint && activeNotebookRef.current?.id !== checkpoint.notebookId && Array.isArray(payload?.notebooks)) {
+        const saved = loaded.find(item => item.id === checkpoint.notebookId);
+        if (!saved || getNotebookCompletionSummary(saved).isCompleted) {
+          clearLearningCheckpoint(academicProfileDataId, "notebook", checkpoint.notebookId);
+        }
+      }
       // A background result can finish while this initial request is in flight.
       // Retain that newer workspace until its history save reaches the server.
       setNotebooks(() => {
@@ -2383,6 +2420,11 @@ function StartLearningPage({
   };
 
   const hasVisualsConsent = useCallback(() => hasLearningPrivacyConsent(userProfile?.id), [userProfile?.id]);
+  const reviewWithConsent = (review) => {
+    if (hasLearningPrivacyConsent(userProfile?.id)) return review();
+    pendingAnalysisRef.current = { kind: "teach-back", review };
+    setPrivacyConsentOpen(true);
+  };
   const notebookVisuals = useNotebookVisuals({ academicProfileDataId, hasConsent: hasVisualsConsent, notebook: activeNotebook });
   const drawNotebookVisuals = async (request) => {
     if (!hasVisualsConsent()) {
@@ -2416,6 +2458,8 @@ function StartLearningPage({
       runMedicalAnalysis(pending.request);
     } else if (pending.kind === "visuals") {
       drawNotebookVisuals(pending.request);
+    } else if (pending.kind === "teach-back") {
+      pending.review();
     } else {
       runNotebookAnalysis(pending.request || pending);
     }
@@ -2913,6 +2957,7 @@ function StartLearningPage({
           academicProfileId: academicProfileDataId,
           timeoutMs: 30000,
         });
+        clearLearningCheckpoint(academicProfileDataId, "notebook", notebook.id);
         return { deleted: true, id: notebook.id };
       }
       const snapshot = kind === "placement"
@@ -2981,6 +3026,7 @@ function StartLearningPage({
         academicProfileId: academicProfileDataId,
         timeoutMs: 30000,
       });
+      clearLearningCheckpoint(academicProfileDataId, "notebook", notebookId);
       if (!mountedRef.current) return true;
       setNotebooks((current) => current.filter((notebook) => notebook.id !== notebookId));
       setCareerDraft((current) => (
@@ -3437,10 +3483,12 @@ function StartLearningPage({
     else if (params.get("view") === "medical" && medicalEligible) openSavedMedicalTraining({ notebookId, historyId });
     else {
       selectNotebook(item);
-      if (params.has("recall")) setActiveTab("recall");
+      const tab = params.has("recall") ? "recall" : params.get("tab");
+      const resumeTab = ["recall", "teach-back", "map"].includes(tab) ? tab : "notes";
+      setActiveTab(resumeTab);
       if (params.has("topic")) {
         setSelectedNodeId(params.get("topic"));
-        setFocusTopicId(params.get("topic"));
+        if (resumeTab === "notes") setFocusTopicId(params.get("topic"));
       }
     }
   });
@@ -3873,6 +3921,7 @@ function StartLearningPage({
                     ["notes", "Notebook content", <FileText aria-hidden="true" key="notes-icon" size={15} />],
                     ["map", "Mastery map", <BrainCircuit aria-hidden="true" key="map-icon" size={15} />],
                     ["recall", "Recall session", <Target aria-hidden="true" key="recall-icon" size={15} />],
+                    ["teach-back", "Teach-back", <AudioLines aria-hidden="true" key="teach-icon" size={15} />],
                   ].map(([tabId, label, icon]) => (
                     <button
                       aria-controls={`learning-${tabId}-panel`}
@@ -3890,6 +3939,20 @@ function StartLearningPage({
                 </div>
 
                 <div className="learning-tab-panels">
+                  <div {...learningTabPanelProps(activeTab, "teach-back", "learning-recall-view")}>
+                    <LearningTeachBack
+                      key={activeNotebook.id}
+                      academicProfileDataId={academicProfileDataId}
+                      visible={activeTab === "teach-back"}
+                      voiceAssistant={voiceAssistant}
+                      nodes={nodes}
+                      notebook={activeNotebook}
+                      selectedNode={selectedNode}
+                      onSelectNode={setSelectedNodeId}
+                      onOpenNotes={id => { setActiveTab("notes"); setFocusTopicId(id); }}
+                      withConsent={reviewWithConsent}
+                    />
+                  </div>
                   <div {...learningTabPanelProps(activeTab, "recall", "learning-recall-view")}>
                     <LearningRecallSession
                       visible={activeTab === "recall"}
@@ -4328,7 +4391,10 @@ function StartLearningPage({
                 process the same material for review or fallback if both are enabled.
                 With a personal API key, only your chosen AI provider receives the material.
               </p>
-              {pendingAnalysisRef.current?.kind === "medical" ? (
+              {pendingAnalysisRef.current?.kind === "teach-back" ? (
+                <p>Teach-back sends your edited explanation, the selected topic and its notebook reference,
+                  and your academic context for AI feedback. The app sends text only.</p>
+              ) : pendingAnalysisRef.current?.kind === "medical" ? (
                 <>
                   <p>
                     To build Medical training, PrepMatrix sends only the academic training focus,

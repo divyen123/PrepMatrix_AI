@@ -6,6 +6,9 @@ import {
   Flag,
   EllipsisVertical,
   FileDown,
+  GripVertical,
+  ListOrdered,
+  ListPlus,
   ListTodo,
   Plus,
   RotateCcw,
@@ -15,7 +18,10 @@ import {
 } from "lucide-react";
 import { toast } from "../utils/toast";
 import GoalTodoIntro from "./GoalTodoIntro";
+import TodoFocusQueue from "./TodoFocusQueue";
 import { getAcademicProfileExamples } from "../utils/academicProfileExamples";
+import { academicProfileStorageKey } from "../utils/academicProfileScope";
+import { advanceFocusQueue, insertFocusTask, resolveFocusQueue } from "../utils/todoFocus";
 
 import {
   OPEN_GOAL_REMINDER_EVENT,
@@ -106,7 +112,7 @@ function EmptyPlannerState({ icon, title, detail }) {
   );
 }
 
-function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, onSettingsChange, settings }) {
+function GoalReminderCenter({ academicProfile = {}, academicProfileDataId, data, onDataChange, onOpen, onSettingsChange, settings }) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const curriculumExamples = useMemo(
@@ -116,6 +122,13 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
   const [goalDraft, setGoalDraft] = useState(createGoalDraft);
   const [goalComposerOpen, setGoalComposerOpen] = useState(false);
   const [todoDraft, setTodoDraft] = useState("");
+  const focusKey = academicProfileStorageKey(academicProfileDataId, "todo-focus");
+  const [focusState, setFocusState] = useState(() => {
+    try { return focusKey && JSON.parse(localStorage.getItem(focusKey)); }
+    catch { return null; }
+  });
+  const [focusOpen, setFocusOpen] = useState(() => Boolean(focusState?.active));
+  const [dragging, setDragging] = useState("");
   const [exportingTodos, setExportingTodos] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState("");
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
@@ -132,6 +145,11 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
   const todoInputRef = useRef(null);
 
   const plannerData = useMemo(() => normalizePlannerData(data), [data]);
+  const focus = useMemo(() => resolveFocusQueue(focusState, plannerData.todos), [focusState, plannerData.todos]);
+  const focusTasks = useMemo(() => {
+    const todos = new Map(plannerData.todos.map((todo) => [todo.id, todo]));
+    return focus.ids.map((id) => todos.get(id));
+  }, [focus.ids, plannerData.todos]);
   const plannerSettings = useMemo(() => normalizePlannerSettings(settings), [settings]);
   const today = useMemo(() => getLocalDateKey(now), [now]);
   const visibleGoals = useMemo(() => sortPlannerItems(
@@ -192,6 +210,7 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
     setConfirmBulkClear("");
     setBulkMenuOpen(false);
     setGoalComposerOpen(false);
+    setDragging("");
     setClosing(true);
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -390,19 +409,69 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
     toast.info("Goal moved to tomorrow.");
   };
 
-  const toggleTodo = (todoId) => persistData({
-    ...plannerData,
-    todos: plannerData.todos.map((todo) => todo.id === todoId ? { ...todo, completed: !todo.completed } : todo),
-  });
+  function saveFocus(value) {
+    const next = resolveFocusQueue(value, plannerData.todos);
+    setFocusState(next);
+    if (focusKey) {
+      try {
+        if (next.ids.length) localStorage.setItem(focusKey, JSON.stringify(next));
+        else localStorage.removeItem(focusKey);
+      } catch { toast.warn("The focus queue could not be saved on this device."); }
+    }
+  }
+
+  function showFocus(show) {
+    setBulkMenuOpen(false);
+    setGoalComposerOpen(false);
+    setConfirmDelete("");
+    setFocusOpen(show);
+  }
+
+  function moveTask(id, index) {
+    saveFocus({ ...focus, ids: insertFocusTask(focus.ids, id, index) });
+    showFocus(true);
+  }
+
+  function removeTask(id) {
+    if (focus.ids.includes(id)) saveFocus({ ...focus, ids: focus.ids.filter((task) => task !== id) });
+  }
+
+  function dragTask(event, id) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-prepmatrix-todo", id);
+    setDragging(id);
+  }
+
+  function dropTask(event, index) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (dragging && !focus.active && dragging === event.dataTransfer.getData("application/x-prepmatrix-todo")) {
+      moveTask(dragging, index);
+    }
+    setDragging("");
+  }
+
+  function toggleTodo(todoId, inSession = false) {
+    if (inSession) {
+      saveFocus(advanceFocusQueue(focus));
+      if (focus.ids.length === 1) toast.success(`Focus session complete. ${focus.done + 1} task${focus.done ? "s" : ""} done.`);
+    } else removeTask(todoId);
+    persistData({
+      ...plannerData,
+      todos: plannerData.todos.map((todo) => todo.id === todoId ? { ...todo, completed: !todo.completed } : todo),
+    });
+  }
 
   const deleteItem = (type, id) => {
     const key = type === "goal" ? "goals" : "todos";
+    if (key === "todos") removeTask(id);
     persistData({ ...plannerData, [key]: plannerData[key].filter((item) => item.id !== id) });
     setConfirmDelete("");
   };
 
   const clearAllItems = (action) => {
     if (!plannerData[action.key].length) return;
+    if (action.key === "todos") saveFocus({ ids: [] });
 
     persistData(clearPlannerCollection(plannerData, action.key));
     setConfirmDelete("");
@@ -452,7 +521,20 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
             />
           </section>
         ) : <>
-          <section aria-labelledby="planner-goals-heading" className="planner-list-panel planner-goals-panel">
+          {focusOpen ? <TodoFocusQueue
+            queue={focus}
+            tasks={focusTasks}
+            closeButton={closeButton}
+            onBack={() => showFocus(false)}
+            onDrag={dragTask}
+            onDragEnd={() => setDragging("")}
+            dragging={dragging}
+            onDrop={dropTask}
+            onMove={moveTask}
+            onRemove={removeTask}
+            onActiveChange={(active) => saveFocus({ ...focus, active })}
+            onComplete={() => toggleTodo(focus.ids[0], true)}
+          /> : <section aria-labelledby="planner-goals-heading" className="planner-list-panel planner-goals-panel">
             <div className="planner-panel-heading">
               <div><h3 className="planner-panel-label" id="planner-goals-heading">Goals</h3></div>
               <div className="planner-panel-heading-actions">
@@ -606,11 +688,20 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
                 );
               })}
             </div>
-          </section>
+          </section>}
 
           <section aria-labelledby="quick-todo-heading" className="planner-list-panel planner-todo-panel">
             <div className="planner-panel-heading">
               <div><h3 className="planner-panel-label" id="quick-todo-heading">Quick to-do</h3></div>
+              <button
+                type="button"
+                className={`todo-focus-action todo-focus-target${dragging ? " is-dragging" : ""}`}
+                aria-expanded={focusOpen}
+                onDragOver={(event) => { if (dragging && !focus.active) event.preventDefault(); }}
+                onDrop={(event) => dropTask(event)}
+                onClick={() => showFocus(!focusOpen)}
+                title="Drag tasks here to build a focus session"
+              ><ListOrdered size={14} />{dragging ? "Drop here" : "Focus queue"}{focus.ids.length ? ` · ${focus.ids.length}` : ""}</button>
               <strong>{openTodos} open</strong>
             </div>
             <form className="planner-todo-composer" onSubmit={createTodo}>
@@ -628,18 +719,32 @@ function GoalReminderCenter({ academicProfile = {}, data, onDataChange, onOpen, 
             <div className="planner-todo-list">
               {visibleTodos.length === 0 ? <span className="planner-todo-empty">No to-do tasks yet.</span> : visibleTodos.map((todo) => {
                 const deleteKey = `todo:${todo.id}`;
+                const position = focus.ids.indexOf(todo.id);
+                const inSession = focus.active && position >= 0;
                 return (
-                  <div className={`planner-todo-row${todo.completed ? " is-complete" : ""}`} key={todo.id}>
+                  <div className={`planner-todo-row${todo.completed ? " is-complete" : ""}`} key={todo.id}
+                    draggable={!todo.completed && !focus.active} onDragStart={(event) => dragTask(event, todo.id)} onDragEnd={() => setDragging("")}>
                     <button
-                      aria-label={todo.completed ? `Mark task not done: ${todo.title}` : `Mark task done: ${todo.title}`}
+                      aria-label={inSession ? `View queued task ${todo.title}` : todo.completed ? `Mark task not done: ${todo.title}` : `Mark task done: ${todo.title}`}
                       aria-pressed={todo.completed}
                       className="planner-todo-toggle"
-                      onClick={() => toggleTodo(todo.id)}
+                      onClick={() => inSession ? showFocus(true) : toggleTodo(todo.id)}
                       type="button"
                     >
+                      {!todo.completed && !focus.active && <GripVertical className="todo-focus-grip" size={14} aria-hidden="true" />}
                       <span className="planner-todo-title">{todo.title}</span>
                     </button>
                     <div className="planner-todo-actions">
+                      {!todo.completed && (
+                        <button
+                          aria-label={position < 0 ? `Add ${todo.title} to focus queue` : inSession ? `Open focus queue for ${todo.title}` : `Remove ${todo.title} from focus queue`}
+                          className="todo-focus-action"
+                          aria-pressed={position >= 0}
+                          onClick={() => position < 0 ? moveTask(todo.id) : inSession ? showFocus(true) : removeTask(todo.id)}
+                          title={position < 0 ? "Add to focus queue" : inSession ? "Open focus queue" : "Remove from focus queue"}
+                          type="button"
+                        >{position < 0 ? <ListPlus size={14} /> : position + 1}</button>
+                      )}
                       {todo.completed && (
                         <button
                           aria-label={`Undo completion for ${todo.title}`}

@@ -29,6 +29,7 @@ import {
   includedVisualRequests,
   readNotebookVisuals,
 } from "./notebookVisuals.js";
+import { readTeachBack, teachBackPrompts, teachBackSchema } from "./notebookTeachBack.js";
 import { topicsWithoutVisuals } from "../src/utils/studyVisual.js";
 import {
   buildPlacementPreparationResponseSchema,
@@ -2902,6 +2903,70 @@ export function registerLearningNotebookRoutes(app, {
         finalError.cost = reservation?.cost;
       }
       return sendLearningError(res, finalError, { aiQuota, creditsRefunded });
+    }
+  }));
+
+  app.post("/api/learning-notebooks/:id/teach-back", requireAuth(async (req, res) => {
+    let reservation;
+    let committed;
+    try {
+      const { privacyConsent, topicId, transcript } = req.body || {};
+      if (privacyConsent?.accepted !== true || privacyConsent.version !== LEARNING_PRIVACY_CONSENT_VERSION) {
+        return res.status(428).json({
+          code: "LEARNING_PRIVACY_CONSENT_REQUIRED", consentVersion: LEARNING_PRIVACY_CONSENT_VERSION,
+          error: "Accept the AI source privacy notice to review your explanation.",
+        });
+      }
+      if (typeof transcript !== "string" || !transcript.trim() || transcript.length > 5000 || typeof topicId !== "string" || !topicId) {
+        return res.status(400).json({ error: "Choose a topic and explain it in up to 5,000 characters." });
+      }
+      const db = await getDb();
+      const filter = academicProfileFilter(req, { _id: objectIdFromParam(req.params.id) });
+      const saved = await db.collection(LEARNING_NOTEBOOKS_COLLECTION).findOne(filter);
+      const notebook = saved && !saved.artifactKind ? notebookResponse(saved, req.user) : null;
+      const topic = notebook?.chapters.flatMap(chapter => chapter.topics).find(item => item.id === topicId);
+      if (!topic) return res.status(404).json({ error: "This notebook topic could not be found." });
+      const providers = providersFor(req, { analysis: true })
+        .flatMap(({ models, ...provider }) => models.slice(0, 2).map(model => ({ ...provider, model })));
+      reservation = await reserveLearningAiAction(aiQuota, req, "teach_back");
+      setLearningQuotaHeaders(res, aiQuota, reservation.quota, reservation.cost);
+      const notebookId = String(saved._id);
+      if (reservation.state === "replay") {
+        const prior = reservation.replayPayload;
+        if (!prior?.feedback || prior.notebookId !== notebookId || prior.topicId !== topicId) {
+          return res.status(409).json({ error: "This review request belongs to another topic." });
+        }
+        return res.json(prior);
+      }
+      const { systemPrompt, userPrompt } = teachBackPrompts({
+        notebook, topic, transcript: transcript.trim(), learnerContext: buildLearnerAcademicContext(req.user),
+      });
+      const deadline = Date.now() + Math.min(resolvedGenerationDeadlineMs, 75_000);
+      const output = await tryLearningProviders(providers, ({ provider, apiKey, model }, index) => {
+        const request = {
+          apiKey, deadline, fetchImpl, model, systemPrompt, hasModelFallback: index + 1 < providers.length,
+          outputDescription: "teach-back feedback", responseSchema: teachBackSchema,
+          validateResponse: value => Boolean(readTeachBack(value)),
+        };
+        return provider === "gemini"
+          ? requestGeminiLearningJson({ ...request, maximumCompletionTokens: 4096, userPrompt })
+          : requestLearningJson({ ...request, maximumCompletionTokens: 2000, schemaName: "teach_back", userContent: userPrompt });
+      });
+      const feedback = readTeachBack(output);
+      if (!feedback) throw new LearningNotebookError("Review unavailable. Please try again.", {
+        code: "LEARNING_OUTPUT_INVALID", status: 502,
+      });
+      const payload = { notebookId, topicId, feedback };
+      await assertProfileWritable(db, req);
+      committed = await aiQuota.commit({
+        eventId: reservation.eventId, reservationToken: reservation.reservationToken, replayPayload: payload,
+      });
+      setLearningQuotaHeaders(res, aiQuota, committed?.quota, reservation.cost);
+      return res.json(payload);
+    } catch (error) {
+      const refund = reservation?.state === "reserved" && !committed
+        ? await refundLearningAiAction(aiQuota, res, reservation, error) : null;
+      return sendLearningError(res, refund?.error || error, { aiQuota, creditsRefunded: refund?.refunded });
     }
   }));
 

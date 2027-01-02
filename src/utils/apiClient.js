@@ -499,6 +499,9 @@ const api = {
     return request(`/api/chat-sessions${search}`, options);
   },
   getChatSession: (id, options = {}) => request(`/api/chat-sessions/${id}`, options),
+  branchChatSession: (id, messageId, options = {}) => request(`/api/chat-sessions/${id}/branch`, {
+    ...options, method: "POST", body: JSON.stringify({ messageId }),
+  }),
   createChatSession: (body, options = {}) => request("/api/chat-sessions", { ...options, method: "POST", body: JSON.stringify(body) }),
   deleteChatSession: (id, options = {}) => request(`/api/chat-sessions/${id}`, { ...options, method: "DELETE" }),
   clearChatSessions: (options = {}) => request("/api/chat-sessions", { ...options, method: "DELETE" }),

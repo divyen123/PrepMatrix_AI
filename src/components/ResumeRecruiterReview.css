@@ -1,0 +1,104 @@
+.resume-recruiter {
+  border: 1px solid color-mix(in srgb, var(--resume-accent-ui) 25%, var(--resume-border));
+  border-radius: 14px;
+  margin-bottom: 17px;
+  background: color-mix(in srgb, var(--resume-accent-ui) 4%, var(--resume-soft));
+  container-type: inline-size;
+  color: var(--text);
+  font-size: 13px;
+}
+.resume-builder-page .resume-recruiter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--resume-border);
+  box-shadow: none;
+  background: var(--resume-panel);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.resume-builder-page .resume-recruiter button:enabled:hover { border-color: var(--resume-accent-ui); }
+.resume-builder-page .resume-recruiter button:disabled { opacity: .45; cursor: default; }
+.resume-builder-page button.resume-recruiter-toggle {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  gap: 8px;
+  border-radius: 14px;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+}
+.resume-recruiter-toggle svg:first-child, .resume-recruiter-done svg { color: var(--resume-accent-ui); }
+.resume-recruiter-toggle span {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--resume-accent-ui) 11%, var(--resume-panel));
+  border-radius: 40px;
+  padding: 3px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.resume-recruiter-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.resume-recruiter-content { padding: 12px; border-top: 1px solid var(--resume-border); }
+.resume-recruiter-content :is(footer,.resume-recruiter-steps,.resume-recruiter-done) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.resume-recruiter-content :is(footer,.resume-recruiter-done) { flex-wrap: wrap; }
+.resume-recruiter-done span { flex: 1; }
+.resume-recruiter-steps strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.resume-recruiter-steps span { font-variant-numeric: tabular-nums; font-size: 11px; }
+.resume-suggestion p { margin: 8px 0 12px; color: var(--resume-muted); line-height: 1.55; font-size: 12px; }
+.resume-suggestion-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.resume-suggestion-pair > * { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 11px; font-weight: 700; }
+.resume-suggestion-pair p, .resume-builder-page .resume-suggestion-pair textarea {
+  margin: 0;
+  padding: 9px;
+  width: 100%;
+  flex: 1;
+  background: var(--resume-panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 165px;
+  overflow-y: auto;
+  border-radius: 9px;
+  border: 1px solid var(--resume-border);
+}
+.resume-builder-page .resume-suggestion-pair textarea {
+  border-color: color-mix(in srgb,var(--resume-accent-ui) 50%,var(--resume-border));
+  min-height: 92px;
+  resize: vertical;
+}
+.resume-suggestion footer { margin-top: 12px; }
+.resume-suggestion footer small { flex: 1 1 110px; color: var(--resume-muted); font-size: 11px; }
+.resume-suggestion footer button { padding: 8px 10px; }
+.resume-builder-nav__items > button[data-review] { position: relative; }
+.resume-builder-nav__items > button[data-review]::before {
+  content: "";
+  position: absolute;
+  inset: 5px 5px auto auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--resume-accent-ui);
+}
+/* Keep review marks outside the standalone paper stylesheet used for export. */
+.resume-preview-stage .resume-paper [data-review-focus] {
+  outline: 2px solid var(--resume-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@container (max-width: 330px) {
+  .resume-suggestion-pair { grid-template-columns: minmax(0,1fr); }
+}

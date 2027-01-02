@@ -5,6 +5,7 @@ import {
   useBlocker,
   useLocation,
   useNavigate,
+  useNavigationType,
   useSearchParams,
 } from "react-router-dom";
 import html2canvas from "html2canvas";
@@ -63,6 +64,8 @@ function rankSearchMatch(fields, query) {
 
 function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, userProfile, subjects = [], schedule = [], completed = [] }) {
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const resumeRequest = useRef(navigationType === "PUSH" ? location.state?.resumeQuizId : null);
   const navigate = useNavigate();
   const backToQuiz = useWorkspaceBack("/quiz?tab=hub");
   const { hasInsufficientCredits } = useAiQuota();
@@ -177,14 +180,13 @@ function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, us
     hasInitializedSubject.current = false;
     setSoloView("create");
     const stored = readQuizSession(window.localStorage, academicProfileDataId);
-    const pausedSession = stored
-      ? writeQuizSession(window.localStorage, academicProfileDataId, {
-        ...stored,
-        status: QUIZ_SESSION_STATUSES.PAUSED,
-      }) || { ...stored, status: QUIZ_SESSION_STATUSES.PAUSED }
-      : null;
+    const resume = stored && stored.sessionId === resumeRequest.current && !requestedSubject;
+    const status = resume ? QUIZ_SESSION_STATUSES.ACTIVE : QUIZ_SESSION_STATUSES.PAUSED;
+    const savedSession = stored && (stored.status === status ? stored
+      : writeQuizSession(window.localStorage, academicProfileDataId, { ...stored, status })
+        || { ...stored, status: QUIZ_SESSION_STATUSES.PAUSED });
 
-    const entry = getQuizSessionEntry(requestedSubject, pausedSession);
+    const entry = getQuizSessionEntry(requestedSubject, savedSession);
     const restoredSession = entry.session;
     const initialSubjectName = restoredSession?.subjectName || entry.subjectName;
     const initialPrefill = getQuizSubjectContent(subjectsRef.current, initialSubjectName).topicText;
@@ -260,6 +262,19 @@ function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, us
   const multiplayerQuizActive = Boolean(multiplayerAttempt?.active);
 
   useEffect(() => {
+    if (!soloQuizActive || quizView !== "solo" || quizSession.sessionId !== resumeRequest.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const next = questions.findIndex(q => answers[q.id] === undefined);
+      const target = document.querySelector(next < 0 ? "[data-quiz-submit]" : `[data-quiz-question-index="${next}"]`);
+      if (!target) return;
+      resumeRequest.current = null;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [answers, questions, quizSession, quizView, soloQuizActive]);
+
+  useEffect(() => {
     const previous = topicPrefillRef.current;
     const prefill = subjectContent.topicText;
     topicPrefillRef.current = { subjectName, prefill };
@@ -311,7 +326,8 @@ function QuizPage({ academicProfileDataId = "", academicLevel, academicTrack, us
 
   useEffect(() => {
     const current = quizSessionRef.current;
-    if (!current || questions.length === 0 || result) return;
+    // Viewing the hub should not make a paused quiz the latest dashboard activity.
+    if (current?.status !== QUIZ_SESSION_STATUSES.ACTIVE || questions.length === 0 || result) return;
     const persisted = writeQuizSession(window.localStorage, academicProfileDataId, {
       ...current,
       answers,

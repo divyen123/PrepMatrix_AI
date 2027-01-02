@@ -1077,6 +1077,8 @@ body:not(.dark) .exam-subject-picker label.is-selected {
 
 .exam-paper-ready > div:last-child {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -1377,7 +1379,7 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
 
 .exam-paper-history-grid > article {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 11px;
   padding: 11px;
@@ -1386,7 +1388,31 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
   background: var(--surface-muted);
 }
 
-.exam-paper-history-grid > article > div:nth-child(2) {
+body .exam-paper-history-grid button.exam-paper-open {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  text-align: left;
+  transform: none !important;
+}
+
+.exam-paper-open:is(:hover, :focus-visible) .exam-heading-icon {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.exam-paper-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.exam-paper-open > span:last-child {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -1399,7 +1425,7 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
 
 .exam-paper-history-grid span,
 .exam-paper-history-grid small {
-  color: var(--text-secondary);
+  color: var(--text-secondary, var(--text-muted));
   font-size: 0.65rem;
 }
 
@@ -1426,7 +1452,7 @@ body .exam-compact-timer .exam-compact-timer-modes button::after {
   gap: 5px;
 }
 
-.exam-paper-history-grid button {
+.exam-paper-history-grid button:not(.exam-paper-open) {
   display: grid;
   place-items: center;
   width: 30px;
@@ -3007,7 +3033,7 @@ body.has-bg-image .exam-generation-notice {
   }
 
   .exam-paper-history-grid > article {
-    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .exam-paper-history-grid article > div:last-child {

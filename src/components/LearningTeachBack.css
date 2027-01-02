@@ -1,0 +1,21 @@
+.teach-back .notebook-recall-layout { align-items: start; }
+.teach-back .notebook-recall-check, .teach-back .notebook-recall-topics button { overflow-wrap: anywhere; }
+.teach-back .notebook-recall-check { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.teach-back .notebook-recall-check > small,
+.teach-back [role="status"] { color: var(--text-secondary); font-size: .82rem; line-height: 1.6; }
+.teach-back [role="status"]:empty { display: none; }
+.teach-back .notebook-recall-actions button,
+.teach-feedback :is(h4,h5) { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.teach-back .notebook-recall-actions button { justify-content: center; }
+.teach-back .notebook-recall-actions .ai-credit-cost { color: inherit; }
+.teach-feedback { display: grid; gap: .8rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.teach-feedback :is(h4,h5,p,ul) { margin: 0; }
+.teach-feedback :is(h4,h5) { color: var(--text); font-size: .9rem; }
+.teach-feedback svg { color: var(--accent); }
+.teach-feedback ul { padding: .35rem 0 0 1.3rem; }
+.teach-followup { background: var(--accent-soft); border-radius: .8rem; padding: .8rem 1rem; }
+.teach-followup strong { color: var(--text); }
+@media (max-width: 720px) {
+  .learning-page .learning-content-card .learning-tablist { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  body .learning-page .learning-content-card .learning-tablist button { min-width: 0; white-space: normal; padding-inline: 3px; }
+}

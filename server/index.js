@@ -33,6 +33,7 @@ import {
   prepareChatAttachmentContext,
 } from "./chatAttachments.js";
 import { buildChatSessionListFilter } from "./chatSessionSearch.js";
+import { buildChatBranch } from "./chatBranch.js";
 import { withWorkingModel } from "./modelFallback.js";
 import { chatSubjectOutlineSystemRule, supportsChatSubjectOutlines } from "./chatSubjectOutline.js";
 import {
@@ -452,6 +453,7 @@ const aiActions = new Set([
   "/api/learning-notebooks/analyze", "/api/learning-notebooks/career-analyze",
   "/api/learning-notebooks/:id/career-analyze", "/api/learning-notebooks/medical-training-analyze",
   "/api/learning-notebooks/:id/medical-training-analyze", "/api/learning-notebooks/:id/visuals",
+  "/api/learning-notebooks/:id/teach-back",
 ]);
 
 function parseCookies(cookieHeader = "") {
@@ -2426,7 +2428,7 @@ app.get("/api/chat-sessions", requireAuth(async (req, res) => {
   };
   const sessions = await db.collection("chatSessions")
     .find(filter)
-    .project({ _id: 1, title: 1, pinned: 1, assistantContext: 1, createdAt: 1, updatedAt: 1 })
+    .project({ _id: 1, title: 1, pinned: 1, assistantContext: 1, branchOf: 1, createdAt: 1, updatedAt: 1 })
     .sort({ pinned: -1, updatedAt: -1, _id: -1 })
     .toArray();
   res.json({ sessions });
@@ -2473,6 +2475,18 @@ app.post("/api/chat-sessions", requireAuth(async (req, res) => {
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : "Failed to create chat session." });
   }
+}));
+
+app.post("/api/chat-sessions/:id/branch", requireAuth(async (req, res) => {
+  if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "Invalid conversation." });
+  const db = await getDb();
+  await assertAcademicProfileWritable(db, req);
+  const chats = db.collection("chatSessions");
+  const source = await chats.findOne(academicProfileFilter(req, { _id: new ObjectId(req.params.id) }));
+  const branch = buildChatBranch(source, req.body?.messageId);
+  if (!branch) return res.status(404).json({ error: "This saved message is no longer available." });
+  const result = await withAcademicProfileWriteFence(db, req, () => chats.insertOne(branch));
+  res.status(201).json({ session: { ...branch, _id: result.insertedId, userId: undefined } });
 }));
 
 app.put("/api/chat-sessions/:id", requireAuth(async (req, res) => {
@@ -3014,6 +3028,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
 
     const resultPayload = {
       reply: outputText,
+      userMessageId,
       assistantMessageId,
       ...(subjectOutline ? { subjectOutline } : {}),
       ...(visual ? { visual } : {}),

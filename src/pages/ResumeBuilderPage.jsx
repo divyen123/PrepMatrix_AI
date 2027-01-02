@@ -39,6 +39,8 @@ import {
 import ResumeHistorySection from "../components/ResumeHistorySection";
 import ResumeBuilderIntro from "../components/ResumeBuilderIntro";
 import ResumeAnalyzerDialog from "../components/ResumeAnalyzerDialog";
+import ResumeRecruiterReview from "../components/ResumeRecruiterReview";
+import { applyReviewEdit, reviewResume } from "../utils/resumeRecruiterReview";
 import api from "../utils/apiClient";
 import {
   RESUME_ACCENTS,
@@ -270,7 +272,7 @@ function AddItemButton({ label, onClick }) {
   );
 }
 
-export function ResumePreview({ draft, layout, onPaperReady = null }) {
+export function ResumePreview({ draft, layout, onPaperReady = null, reviewFocus = null }) {
   const paperRef = useRef(null);
   const contentRef = useRef(null);
   const font = RESUME_FONTS.find((item) => item.id === layout.fontFamily) || RESUME_FONTS[0];
@@ -356,7 +358,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
   const renderSection = (section) => {
     if (section === "summary" && draft.summary) {
       return (
-        <PreviewSection key={section} title="Professional summary">
+        <PreviewSection key={section} title="Professional summary" review={reviewFocus === section}>
           <p>{draft.summary}</p>
         </PreviewSection>
       );
@@ -365,14 +367,14 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       if (showSkillsToolsRow) {
         return (
           <div className="resume-paper__skills-tools-row" key="skills-tools">
-            <PreviewSection title="Skills">
+            <PreviewSection title="Skills" review={reviewFocus === 'skills'}>
               <div className="resume-paper__skills">
-                {draft.skills.map((skill) => (
-                  <span key={skill}>{skill}</span>
+                {draft.skills.map((skill, index) => (
+                  <span key={`${skill}-${index}`}>{skill}</span>
                 ))}
               </div>
             </PreviewSection>
-            <PreviewSection title="Tools">
+            <PreviewSection title="Tools" review={reviewFocus === 'tools'}>
               <div className="resume-paper__skills resume-paper__tools">
                 {draft.tools.map((tool, index) => (
                   <span key={`${tool}-${index}`}>{tool}</span>
@@ -383,10 +385,10 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
         );
       }
       return (
-        <PreviewSection key={section} title="Skills">
+        <PreviewSection key={section} title="Skills" review={reviewFocus === section}>
           <div className="resume-paper__skills">
-            {draft.skills.map((skill) => (
-              <span key={skill}>{skill}</span>
+            {draft.skills.map((skill, index) => (
+              <span key={`${skill}-${index}`}>{skill}</span>
             ))}
           </div>
         </PreviewSection>
@@ -395,7 +397,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
     if (section === "tools" && draft.tools.length) {
       if (showSkillsToolsRow) return null;
       return (
-        <PreviewSection key={section} title="Tools">
+        <PreviewSection key={section} title="Tools" review={reviewFocus === section}>
           <div className="resume-paper__skills resume-paper__tools">
             {draft.tools.map((tool, index) => (
               <span key={`${tool}-${index}`}>{tool}</span>
@@ -408,7 +410,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.experience.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Experience">
+        <PreviewSection key={section} title="Experience" review={reviewFocus === section}>
           {entries.map((item) => (
             <PreviewEntry
               key={item.id}
@@ -425,7 +427,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.projects.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Projects">
+        <PreviewSection key={section} title="Projects" review={reviewFocus === section}>
           {entries.map((item) => (
             <PreviewEntry
               key={item.id}
@@ -443,7 +445,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.education.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Education">
+        <PreviewSection key={section} title="Education" review={reviewFocus === section}>
           {entries.map((item) => (
             <PreviewEntry
               key={item.id}
@@ -460,7 +462,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.certifications.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Certifications">
+        <PreviewSection key={section} title="Certifications" review={reviewFocus === section}>
           {entries.map((item) => (
             <PreviewEntry
               key={item.id}
@@ -477,7 +479,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.achievements.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Achievements">
+        <PreviewSection key={section} title="Achievements" review={reviewFocus === section}>
           {entries.map((item) => (
             <PreviewEntry key={item.id} title={item.title || "Achievement"} highlights={[item.description]} />
           ))}
@@ -488,7 +490,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       const entries = draft.languages.filter(hasEntryContent);
       if (!entries.length) return null;
       return (
-        <PreviewSection key={section} title="Languages">
+        <PreviewSection key={section} title="Languages" review={reviewFocus === section}>
           <p>{entries.map((item) => [item.name, item.proficiency].filter(Boolean).join(" - ")).join("  ·  ")}</p>
         </PreviewSection>
       );
@@ -516,7 +518,7 @@ export function ResumePreview({ draft, layout, onPaperReady = null }) {
       aria-label="Live resume preview"
     >
       <div ref={contentRef} className="resume-paper__fit">
-        <header className="resume-paper__header">
+        <header className="resume-paper__header" data-review-focus={reviewFocus === 'personal' || undefined}>
           <h1>{draft.personal.fullName || "Your name"}</h1>
           <p>{draft.personal.headline || "Professional headline"}</p>
           <div className="resume-paper__contact">
@@ -589,9 +591,9 @@ export function EnlargedResumePreview({ sourceRef, draft, layout }) {
   );
 }
 
-function PreviewSection({ title, children }) {
+function PreviewSection({ title, children, review }) {
   return (
-    <section className="resume-paper__section">
+    <section className="resume-paper__section" data-review-focus={review || undefined}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -637,6 +639,9 @@ export default function ResumeBuilderPage({
   shareTriggerRef,
 }) {
   const [activeSection, setActiveSection] = useState("profile");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewKey, setReviewKey] = useState("");
+  const editorRef = useRef(null);
   const [mobileView, setMobileView] = useState("edit");
   const [quota, setQuota] = useState(() => getResumeQuota(resumeBuilder?.generationTimestamps));
   const [quotaLoading, setQuotaLoading] = useState(true);
@@ -687,6 +692,9 @@ export default function ResumeBuilderPage({
     [resumeAcademicProfile, resumeBuilder]
   );
   const { draft, layout } = builder;
+  const findings = useMemo(() => reviewResume(draft, layout), [draft, layout]);
+  const currentReview = findings.find(item => item.editor === activeSection && item.key === reviewKey)
+    || findings.find(item => item.editor === activeSection);
   const previewDraft = draft;
   const skillsCanonical = draft.skills.map((item) => item.trim()).filter(Boolean).join(", ");
   const [skillsInput, setSkillsInput] = useState(skillsCanonical);
@@ -718,6 +726,7 @@ export default function ResumeBuilderPage({
 
   const editResumeFromAnalyzer = useCallback(() => {
     setAnalyzerOpen(false);
+    setReviewOpen(false);
     setActiveSection("skills");
     setMobileView("edit");
     window.requestAnimationFrame(() => {
@@ -756,7 +765,7 @@ export default function ResumeBuilderPage({
       if (key !== "z" && key !== "y") return;
       const target = event.target;
       if (target !== document.body && !target.closest?.(".resume-builder-workspace")) return;
-      if (target.closest?.('[role="dialog"]') || analyzerOpen || previewFullscreenOpen || resetConfirmOpen) return;
+      if (target.closest?.('[role="dialog"], .resume-recruiter textarea') || analyzerOpen || previewFullscreenOpen || resetConfirmOpen) return;
       event.preventDefault();
       const redo = key === "y" || event.shiftKey;
       if (redo ? controls.canRedo : controls.canUndo) moveEdit(redo);
@@ -1199,6 +1208,7 @@ export default function ResumeBuilderPage({
           <div className="resume-builder-nav__items">
             {EDITOR_SECTIONS.map((item) => {
               const SectionIcon = item.icon;
+              const hasTips = reviewOpen && findings.some(tip => tip.editor === item.id);
               return (
                 <button
                   type="button"
@@ -1206,10 +1216,12 @@ export default function ResumeBuilderPage({
                   className={activeSection === item.id ? "is-active" : ""}
                   aria-label={item.label}
                   aria-current={activeSection === item.id ? "step" : undefined}
-                  title={item.label}
+                  title={hasTips ? item.label + " · Review suggestions available" : item.label}
+                  data-review={hasTips || undefined}
                   onClick={() => {
                     setActiveSection(item.id);
                     setMobileView("edit");
+                    editorRef.current?.scrollTo({ top: 0 });
                   }}
                 >
                   <SectionIcon aria-hidden="true" className="resume-builder-nav__icon" size={18} />
@@ -1220,7 +1232,25 @@ export default function ResumeBuilderPage({
           </div>
         </nav>
 
-        <main className="resume-editor-panel">
+        <main className="resume-editor-panel" ref={editorRef}>
+          {activeSection !== "layout" && (
+            <ResumeRecruiterReview
+              key={academicProfileDataId + ":" + builder.historyId}
+              findings={findings}
+              current={currentReview}
+              open={reviewOpen}
+              onToggle={() => setReviewOpen(open => !open)}
+              onSelect={finding => {
+                setActiveSection(finding.editor);
+                setReviewKey(finding.key);
+              }}
+              onApply={(finding, text) => {
+                updateDraft(current => applyReviewEdit(current, finding, text));
+                setValidationErrors(current => ({...current, [finding.field || finding.section]: undefined}));
+                announce("success", "Review edit applied.");
+              }}
+            />
+          )}
           {activeSection === "profile" && (
             <>
               <EditorHeading
@@ -1730,7 +1760,8 @@ export default function ResumeBuilderPage({
             </div>
           </header>
           <div className="resume-preview-stage">
-            <ResumePreview draft={previewDraft} layout={layout} onPaperReady={setPreviewPaper} />
+            <ResumePreview draft={previewDraft} layout={layout} onPaperReady={setPreviewPaper}
+              reviewFocus={reviewOpen ? currentReview?.section : null} />
           </div>
           <div className="resume-preview-actions">
             <div>

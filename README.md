@@ -77,6 +77,17 @@ graph TD
 * **Data Integrity & Backups:** Persists user-scoped study data and provides JSON export, import, workspace reset, and password-confirmed account deletion controls.
 
 
+## Using the study tools
+
+* **Dashboard → Continue learning** opens the latest unfinished notebook topic, solo quiz, or CodeMatrix draft on this device. Use the arrows to choose another activity. A quiz opens at the first unanswered question, or at Submit if all answers are filled in.
+* **Subjects → Syllabus** expands each chapter into topics. Add or move focus topics and check off what you can explain. The tree distinguishes self-checks from notebook completion and assessed mastery. A self-check leaves planner and assessment results unchanged.
+* **Start Learning → Notebook → Teach-back** lets you speak or type an explanation. Speech uses the browser's recognition service. Check the transcript before choosing **Review explanation**. The selected AI provider receives the text, topic reference and academic context to identify strengths, gaps and a follow-up question. Each review costs one app credit by default, configurable with `AI_CREDIT_COST_TEACH_BACK`.
+* **AI Chat** has a branch icon beside Copy on saved messages. A branch saves a separate conversation through that message. Use **Original chat** to return, or select a branch from the original. Deleting one conversation leaves the other copies intact.
+* **Exam → Generated question papers** opens a preview when you select a paper title. Navigate in groups of five questions, zoom, highlight questions and add notes. Timed practice keeps running when you close the viewer unless paused. Notes, highlights and typed answers stay on this device and do not appear in the exported paper.
+* **To-do → Focus queue** accepts dragged tasks or the queue button beside an open task. Reorder tasks with the arrows or by dragging, then select **Start focus**. Completing each step checks off its original to-do. The queue is saved on this device for the active academic profile.
+* **CodeMatrix → Compare** compares two of the last eight runs in the current workspace session. Review source changes, output and practice tests side by side. Closing the workspace clears the comparison history.
+* **Resume Builder → Recruiter review** highlights sections as you edit. Local writing rules suggest improvements. Edit the proposed wording and replace any bracketed prompts with accurate details before applying the change.
+
 ## AI models and personal API keys
 
 **Settings → Data & Security → AI Models & API Keys** defaults to **PrepMatrix AI → Automatic**. The catalog lists each configured model and its roles, including fallback models. A preferred model takes priority on compatible tasks. Image extraction, independent review and code review can require different models.
