@@ -100,14 +100,19 @@ function FormulaGraph({ tree, visual, values, variable, range, onMove }) {
   );
 }
 
+/** The graph starts on the quantity its title names, such as "Energy vs Speed", or else on the first one. */
+const firstGraphed = ({ title, variables }) => variables.find(({ label }) => (
+  label.length > 2 && title.toLowerCase().includes(label.toLowerCase())
+)) ?? variables[0];
+
 export default function FormulaVisual({ visual }) {
   const tree = useMemo(() => parseFormula(visual.expression), [visual.expression]);
   const starting = useMemo(() => Object.fromEntries(visual.variables.map((row) => [row.symbol, row.value])), [visual]);
   const [values, setValues] = useState(starting);
-  const [graphed, setGraphed] = useState(visual.variables[0].symbol);
+  const [graphed, setGraphed] = useState(() => firstGraphed(visual).symbol);
   // The curve for the starting values stays on the graph, so the scale has to fit both.
   const fit = (next, row, current = null) => fitRange([...sampleFormula(tree, starting, row), ...sampleFormula(tree, next, row)], current);
-  const [range, setRange] = useState(() => fit(starting, visual.variables[0]));
+  const [range, setRange] = useState(() => fit(starting, firstGraphed(visual)));
   const variable = visual.variables.find((row) => row.symbol === graphed);
   const result = evaluateFormula(tree, values);
   const first = evaluateFormula(tree, starting);

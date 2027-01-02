@@ -81,13 +81,22 @@ export function getAiCreditPolicy(quota) {
     return quota?.costs?.[name] ?? AI_DEFAULT_COSTS[name] ?? 0;
   };
   const hasInsufficientCredits = (feature) => !isPersonal && isKnown && quota.remaining < getCost(feature);
-  return { isPersonal, isKnown, getCost, hasInsufficientCredits };
+  // The website can be newer than the server it talks to. The server lists the features it has.
+  const isSupported = (feature) => !quota?.features?.length || quota.features.includes(canonicalAiFeature(feature));
+  return { isPersonal, isKnown, getCost, hasInsufficientCredits, isSupported };
 }
 
 export function getAiRequestErrorMessage(error, fallback = "The AI request could not be completed.") {
   const code = error?.code || error?.details?.code;
   const serverMessage = error instanceof Error && error.message ? error.message : fallback;
 
+  // An error page instead of an answer: the server is older than this website, or it stopped part-way.
+  if (error?.details && !error.details.error && !code) {
+    if (error.status === 404) {
+      return "PrepMatrix is still updating, so this isn't ready yet. Nothing was charged. Please try again later.";
+    }
+    if (error.status >= 500) return "The server stopped answering. Please try again in a moment.";
+  }
   if (code === "AI_SOURCE_CHANGED") {
     return "Your AI source changed. Check the active source in Settings before trying again.";
   }

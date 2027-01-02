@@ -15,9 +15,16 @@ function Points({ title, values }) {
   return <section className="notebook-content-points"><h4>{title}</h4><ul>{values.map((value, index) => <li key={index}>{value}</li>)}</ul></section>;
 }
 
-function VisualsBanner({ topicCount, visuals: { draw, error, included, missing, working } }) {
+function VisualsBanner({ topicCount, visuals: { draw, error, included, missing, unavailable, working } }) {
   const ready = topicCount - missing.length;
   const Icon = working ? LoaderCircle : Shapes;
+  if (unavailable) return <section aria-label="Topic visuals" className="notebook-visuals-banner">
+    <Icon aria-hidden="true" size={20} />
+    <p role="status">
+      <strong>Visuals are on their way</strong>
+      <span>PrepMatrix is still updating. Come back a little later to see these topics as visuals.</span>
+    </p>
+  </section>;
   return <section aria-label="Topic visuals" className="notebook-visuals-banner">
     <Icon aria-hidden="true" className={working ? "spinner" : ""} size={20} />
     <p role="status">
@@ -63,7 +70,7 @@ export default function NotebookContent({ notebook, academicProfileDataId, visib
       return <article className={`notebook-content-topic${complete ? " is-complete" : ""}`} id={`notebook-topic-${topic.id}`} key={topic.id}>
         <header><span>{String(index + 1).padStart(2, "0")}</span><div><small>{topic.chapterName !== topic.title ? topic.chapterName : notebook.subjectName}</small><h3>{topic.title}</h3></div><button aria-pressed={complete} className={complete ? "is-complete" : ""} onClick={() => onComplete(topic, !complete)} type="button"><Check size={15} />{complete ? "Completed" : "Mark completed"}</button></header>
         <Paragraphs text={explanation} />
-        {visual && <StudyVisual actions={<RedrawButton topicId={topic.id} visuals={visuals} />} paused={!visible} visual={visual} />}
+        {visual && <StudyVisual actions={!visuals.unavailable && <RedrawButton topicId={topic.id} visuals={visuals} />} paused={!visible} visual={visual} />}
         {!visual && visuals?.drawing.includes(topic.id) && <div aria-hidden="true" className="notebook-visual-waiting"><i /><i /><i /></div>}
         <Points title="Key points" values={keyPoints} />
         {topic.examples?.length > 0 && <section className="notebook-content-examples"><h4>Explained examples</h4>{topic.examples.map((example, exampleIndex) => <div key={exampleIndex}><Paragraphs text={example} /></div>)}</section>}

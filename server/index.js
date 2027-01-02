@@ -34,7 +34,14 @@ import {
 } from "./chatAttachments.js";
 import { buildChatSessionListFilter } from "./chatSessionSearch.js";
 import { chatSubjectOutlineSystemRule, supportsChatSubjectOutlines } from "./chatSubjectOutline.js";
-import { CHAT_MATH_RULE, CHAT_VISUAL_RULE, chatHistoryText, parseChatResponse, refusedChatAnswer } from "./chatVisuals.js";
+import {
+  askChatModel,
+  CHAT_MATH_RULE,
+  CHAT_VISUAL_RULE,
+  chatHistoryText,
+  parseChatResponse,
+  refusedChatAnswer,
+} from "./chatVisuals.js";
 import {
   buildMedicalTrainingChatSystemRule,
   hasMedicalTrainingModule,
@@ -2849,7 +2856,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
     }
     reservation = quotaResult;
 
-    const response = await fetch(completionUrl(config), {
+    const { response, payload } = await askChatModel((options) => fetch(completionUrl(config), {
       method: "POST",
       redirect: "error",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
@@ -2857,6 +2864,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       body: JSON.stringify({
         model: requestModel,
         temperature: attachmentContext?.visionImages?.length ? 0.7 : 0.6,
+        ...options,
         ...(attachmentContext?.visionImages?.length
           ? visionOptions(config, 1024)
           : { max_tokens: outlineResponseEnabled ? 4096 : 1024 }),
@@ -2896,8 +2904,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
           { role: "user", content: userContent },
         ],
       }),
-    });
-    const payload = await response.json().catch(() => ({}));
+    }), requestModel);
     const refusedAnswer = outlineResponseEnabled ? refusedChatAnswer(response.status, payload) : "";
     if (!response.ok && !refusedAnswer) throw createProviderAiError(response, "The study assistant");
 

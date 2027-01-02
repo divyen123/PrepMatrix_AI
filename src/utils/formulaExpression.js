@@ -43,6 +43,16 @@ function tidy(source) {
     .replace(/√\s*(?=\()/gu, "sqrt");
 }
 
+/** The expression with names that never change written as numbers: "0.5 * g * t^2" becomes "0.5 * 9.81 * t^2". */
+export function writeInConstants(expression, constants) {
+  return tidy(expression).replace(/(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|\p{L}[\p{L}\p{N}_]*/gu, (part, offset, text) => {
+    if (!Object.hasOwn(constants, part)) return part;
+    const value = String(constants[part]);
+    // "2g" must not turn into the number 29.81.
+    return value.startsWith("-") || /[\p{L}\p{N}_.)]\s*$/u.test(text.slice(0, offset)) ? `(${value})` : value;
+  });
+}
+
 function tokenize(source) {
   const text = tidy(source);
   if (!text.trim() || text.length > MAX_LENGTH) throw new SyntaxError("Formula length");
@@ -250,6 +260,15 @@ function numberLatex(value) {
     : `${rounded.value} \\times 10^{${rounded.exponent}}`;
 }
 
+/** A number that belongs to the formula itself, such as 273.15, is shown as it was written. */
+function literalLatex(value) {
+  if (value && (value >= 1e7 || value < 1e-3)) {
+    const [digits, exponent] = Number(value.toPrecision(6)).toExponential().split("e");
+    return `${digits} \\times 10^{${Number(exponent)}}`;
+  }
+  return String(Number(value.toPrecision(8)));
+}
+
 function nameLatex(name) {
   if (GREEK.has(name)) return `\\${name}`;
   return [...name].length === 1 ? name : `\\mathrm{${name.replaceAll("_", "\\,")}}`;
@@ -282,10 +301,15 @@ export function formulaLatex(tree, values = null) {
     node.type === "symbol" && values && Object.hasOwn(values, node.name) && Number(values[node.name]) < 0
   );
   const group = (text) => `\\left(${text}\\right)`;
-  const within = (node, strength) => (strengthOf(node) < strength || isNegative(node) ? group(write(node)) : write(node));
+  const within = (node, strength) => {
+    const text = write(node);
+    // 3 \times 10^{8} is a product too, so squaring it needs brackets.
+    const isPowerOfTen = strength > 2 && ["number", "symbol"].includes(node.type) && text.includes("\\times");
+    return strengthOf(node) < strength || isNegative(node) || isPowerOfTen ? group(text) : text;
+  };
 
   function write(node) {
-    if (node.type === "number") return numberLatex(node.value);
+    if (node.type === "number") return literalLatex(node.value);
     if (node.type === "symbol") {
       return values && Object.hasOwn(values, node.name) ? numberLatex(Number(values[node.name])) : symbolLatex(node.name);
     }

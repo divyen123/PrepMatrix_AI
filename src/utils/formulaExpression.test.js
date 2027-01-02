@@ -82,6 +82,12 @@ test("writes the formula and the worked numbers in textbook notation", () => {
   assert.equal(formulaLatex(parseFormula("(a / b) ^ 2")), "\\left(\\frac{a}{b}\\right)^{2}");
 });
 
+test("shows numbers in a formula as written and brackets a large one before raising it", () => {
+  assert.equal(formulaLatex(parseFormula("T + 273.15")), "T + 273.15");
+  assert.equal(formulaLatex(parseFormula("6.674e-11 * m / r^2")), "\\frac{6.674 \\times 10^{-11}\\,m}{r^{2}}");
+  assert.equal(formulaLatex(parseFormula("m * c^2"), { m: 2, c: 3e8 }), "2 \\times \\left(3 \\times 10^{8}\\right)^{2}");
+});
+
 test("sets letters, subscripts and Greek names properly", () => {
   assert.equal(symbolLatex("v"), "v");
   assert.equal(symbolLatex("v_0"), "v_{0}");

@@ -39,7 +39,9 @@ test("drops the unused fields the AI must send and cleans its text", () => {
 test("refuses a process with missing or too many stages instead of cutting it short", () => {
   const many = Array.from({ length: 11 }, (_, index) => item(`Stage ${index + 1}`));
   assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.steps, items: many }), null);
-  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.steps, items: many.slice(0, 2) }), null);
+  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.steps, items: many.slice(0, 2) }).items.length, 2);
+  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.steps, items: many.slice(0, 1) }), null);
+  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.cycle, items: many.slice(0, 2) }), null);
   assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.cycle, items: many.slice(0, 9) }), null);
   // A timeline entry without a date cannot be placed.
   assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.timeline, items: many.slice(0, 4) }), null);
@@ -50,6 +52,7 @@ test("keeps only complete comparison rows", () => {
   const visual = normalizeStudyVisual({ ...sample, rows: [...sample.rows, { aspect: "Cost", cells: ["High"] }, { aspect: "", cells: ["a", "b"] }] });
   assert.equal(visual.rows.length, 2);
   assert.equal(normalizeStudyVisual({ ...sample, columns: ["Only one"] }), null);
+  assert.deepEqual(normalizeStudyVisual({ ...sample, columns: ["Property", ...sample.columns] }).columns, sample.columns);
   assert.equal(normalizeStudyVisual({ ...sample, rows: sample.rows.slice(0, 1) }), null);
 });
 
@@ -65,7 +68,7 @@ test("a formula must work at its starting values and use every slider", () => {
     { expression: "sqrt(0 - m * v - 1)" },
     { expression: "m * v - v * m" },
     { variables: [] },
-    { variables: [sample.variables[0], { ...sample.variables[1], max: 0 }] },
+    { variables: [sample.variables[0], { ...sample.variables[1], max: -1 }] },
     { variables: [sample.variables[0], sample.variables[0], sample.variables[1]] },
   ]) assert.equal(normalizeStudyVisual({ ...sample, ...change }), null, JSON.stringify(change).slice(0, 60));
 });
@@ -75,6 +78,32 @@ test("reads a formula however the AI writes its power and its equals sign", () =
     const visual = normalizeStudyVisual({ ...SAMPLE_VISUALS.formula, expression });
     assert.equal(evaluateFormula(parseFormula(visual?.expression), { m: 2, v: 3 }), 9, expression);
   }
+});
+
+test("writes a value that cannot change into the formula instead of refusing it", () => {
+  const fixed = (symbol, value, range = value) => ({ symbol, label: symbol, unit: "", min: range, max: range, step: 0, value });
+  const time = { symbol: "t", label: "Time", unit: "s", min: 0, max: 10, step: 0.1, value: 2 };
+  const read = (expression, ...constants) => normalizeStudyVisual({ ...SAMPLE_VISUALS.formula, expression, variables: [...constants, time] });
+  assert.equal(read("0.5 * g * t^2", fixed("g", 9.81)).expression, "0.5 * 9.81 * t^2");
+  assert.deepEqual(read("0.5 * g * t^2", fixed("g", 9.81, 0)).variables.map((row) => row.symbol), ["t"]);
+  assert.equal(read("2g t + gt0", fixed("g", 9.81), fixed("gt0", -3)).expression, "2(9.81) t + (-3)");
+  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.formula, variables: SAMPLE_VISUALS.formula.variables.map((row) => ({ ...row, max: row.min })) }), null);
+});
+
+test("sliders start where the AI said and stop on round numbers", () => {
+  const slider = (min, max, step, value) => {
+    const visual = normalizeStudyVisual({ ...SAMPLE_VISUALS.formula, expression: "2 * x", variables: [{ symbol: "x", label: "X", unit: "m/s^2", min, max, step, value }] });
+    assert.deepEqual(normalizeStudyVisual(visual), visual);
+    const [row] = visual.variables;
+    return [row.min, row.max, row.step, row.value];
+  };
+  assert.deepEqual(slider(0, 240, 5, 12), [0, 240, 1, 12]);
+  assert.deepEqual(slider(0.1, 1000, 0.1, 10), [10, 1000, 10, 10]);
+  assert.deepEqual(slider(0.1, 30, 0.5, 5), [0.5, 30, 0.5, 5]);
+  assert.deepEqual(slider(0, 20, 0.1, 9.81), [0, 20, 0.1, 9.8]);
+  assert.deepEqual(slider(-10, 10, 1, -3), [-10, 10, 1, -3]);
+  assert.deepEqual(slider(273.15, 373.15, 1, 298.15), [274, 373, 1, 298]);
+  assert.equal(normalizeStudyVisual({ ...SAMPLE_VISUALS.formula, resultUnit: "kg m^2 s^-1" }).resultUnit, "kg m\u00b2 s\u207b\u00b9");
 });
 
 test("repairs slider steps and keeps the starting value on the slider", () => {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { normalizeStudyVisual } from "../src/utils/studyVisual.js";
 import { chatSubjectOutlineSystemRule } from "./chatSubjectOutline.js";
-import { CHAT_VISUAL_RULE, chatHistoryText, parseChatResponse, refusedChatAnswer } from "./chatVisuals.js";
+import { askChatModel, CHAT_VISUAL_RULE, chatHistoryText, parseChatResponse, refusedChatAnswer } from "./chatVisuals.js";
 import { SAMPLE_VISUALS, visualItem } from "./test-fixtures/sampleVisuals.js";
 
 const chart = {
@@ -62,6 +62,17 @@ test("repairs maths whose backslashes were not written twice", () => {
   }
 });
 
+test("reads an answer that arrived escaped twice", () => {
+  const twice = (text) => JSON.stringify(text).slice(1, -1);
+  const reply = "To differentiate $\\frac{d}{dx}(x^2 \\sin x)$, use the product rule:\n1. Let $u = x^2$.\n2. Say \"done\" in `print(1)\\n`.";
+  assert.equal(read(answer(null, twice(reply))).reply, reply);
+  const matrix = "$$\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$$";
+  assert.equal(read(answer(null, `So:\n${twice(matrix)}`)).reply, `So:\n${matrix}`, "only the maths");
+  assert.equal(read(answer(null, "Up by $50\\\\%$.")).reply, "Up by $50\\%$.");
+  const correct = "A new line is written `\\n`, as in C:\\new and $a \\\\ b$.";
+  assert.equal(read(answer(null, correct)).reply, correct);
+});
+
 test("line breaks, tabs, quotes and code stay as they were", () => {
   for (const reply of [
     "First line\nsecond line\n\n* one\n* two",
@@ -83,6 +94,29 @@ test("recovers an answer the provider refused over its JSON, and nothing else", 
   assert.equal(refusedChatAnswer(429, failed("text")), "");
   assert.equal(refusedChatAnswer(400, { error: { code: "json_validate_failed" } }), "");
   assert.equal(refusedChatAnswer(503, {}), "");
+});
+
+test("asks once more, with less thinking, when the model ran out of room", async () => {
+  const empty = { status: 400, body: { error: { code: "json_validate_failed", failed_generation: "" } } };
+  const good = { status: 200, body: { choices: [] } };
+  const ask = async (model, ...answers) => {
+    const sent = [];
+    const { response, payload } = await askChatModel(async (options) => {
+      sent.push(options);
+      const { body, status } = answers[sent.length - 1];
+      return { status, json: async () => body };
+    }, model);
+    return { sent, status: response.status, payload };
+  };
+  const model = "openai/gpt-oss-20b";
+  assert.deepEqual(await ask(model, empty, good), { sent: [undefined, { reasoning_effort: "low" }], status: 200, payload: good.body });
+  assert.equal((await ask(model, empty, empty)).sent.length, 2);
+  for (const only of [
+    good,
+    { status: 429, body: { error: { code: "rate_limit_exceeded" } } },
+    { status: 400, body: { error: { code: "json_validate_failed", failed_generation: "{" } } },
+  ]) assert.equal((await ask(model, only)).sent.length, 1);
+  assert.equal((await ask("gemini-3-flash", empty)).sent.length, 1);
 });
 
 test("the model sees its newest visual in full and older ones by title", () => {

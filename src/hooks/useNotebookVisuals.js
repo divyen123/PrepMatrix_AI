@@ -9,6 +9,9 @@ const REQUEST_TIMEOUT_MS = 100_000;
 const NOTHING = Object.freeze([]);
 
 function visualsErrorMessage(error) {
+  if (!error?.status) {
+    return "The server did not answer. Any visuals it finished will be here when you open this notebook again.";
+  }
   if (error?.aiSource !== "personal" && ["AI_PROVIDER_RATE_LIMITED", "AI_PROVIDER_UNAVAILABLE"].includes(error?.code)) {
     return "The AI is busy right now. Nothing was charged, and you can draw the rest later.";
   }
@@ -20,7 +23,7 @@ function visualsErrorMessage(error) {
  * They are kept beside the notebook, because every saved step of progress replaces the notebook.
  */
 export default function useNotebookVisuals({ academicProfileDataId, hasConsent, notebook }) {
-  const { hasInsufficientCredits } = useAiQuota();
+  const { hasInsufficientCredits, isSupported } = useAiQuota();
   const [workByNotebook, setWorkByNotebook] = useState({});
   const busyRef = useRef(new Set());
   const mountedRef = useRef(true);
@@ -32,6 +35,7 @@ export default function useNotebookVisuals({ academicProfileDataId, hasConsent, 
     [byTopic, notebook?.chapters],
   );
   const included = (visualRequestsLeft ?? notebook?.visualRequestsLeft ?? 0) > 0;
+  const unavailable = !isSupported(AI_FEATURES.NOTEBOOK_VISUALS);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -82,10 +86,13 @@ export default function useNotebookVisuals({ academicProfileDataId, hasConsent, 
   }, [academicProfileDataId, hasInsufficientCredits, missing, notebookId]);
 
   // Requests that come with the notebook run by themselves, one after another, while it is open.
-  const continues = included && missing.length > 0 && !drawing.length && !error && hasConsent();
+  const continues = included && !unavailable && missing.length > 0 && !drawing.length && !error && hasConsent();
   useEffect(() => {
     if (continues) void draw();
   }, [continues, draw]);
 
-  return { byTopic, draw, drawing, error, included, missing, working: continues || missing.some((id) => drawing.includes(id)) };
+  return {
+    byTopic, draw, drawing, error, included, missing, unavailable,
+    working: continues || missing.some((id) => drawing.includes(id)),
+  };
 }

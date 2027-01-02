@@ -80,6 +80,11 @@ test("topics show their visuals, what is being drawn, and what drawing more woul
     assert.doesNotMatch(render(complete), /notebook-visuals-banner/u);
     assert.match(render(complete, { source: "personal" }), /Redraw</u);
 
+    const updating = render({ unavailable: true, byTopic: { t1: SAMPLE_VISUALS.cycle }, missing: ["t2"] });
+    assert.match(updating, /Visuals are on their way.*still updating/u);
+    assert.match(updating, /aria-label="Cycle: Process states"/u);
+    assert.doesNotMatch(updating, /Draw visuals|Redraw|AI credit|Try again/u);
+
     const failed = render({ error: "The AI is busy right now.", included: true, byTopic: { t1: SAMPLE_VISUALS.cycle }, missing: ["t2"] });
     assert.match(failed, /1 topic has no visual yet.*The AI is busy right now\..*Try again/u);
   } finally {

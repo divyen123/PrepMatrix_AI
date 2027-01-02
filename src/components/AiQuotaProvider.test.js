@@ -69,6 +69,26 @@ test("a personal key bypasses exhausted app credits for every AI feature", () =>
   assert.equal(restored.hasInsufficientCredits("studyChat"), false);
 });
 
+test("offers only what the server lists, and assumes everything until it has", () => {
+  const older = getAiCreditPolicy({ remaining: 5, features: ["chat", "quiz"] });
+  assert.equal(older.isSupported(AI_FEATURES.NOTEBOOK_VISUALS), false);
+  assert.equal(older.isSupported("studyChat"), true);
+  for (const quota of [null, {}, { features: [] }]) {
+    assert.equal(getAiCreditPolicy(quota).isSupported(AI_FEATURES.NOTEBOOK_VISUALS), true);
+  }
+  assert.match(providerSource, /features: sourceCosts \? Object\.keys\(sourceCosts\)\.map\(canonicalAiFeature\) : previous\?\.features/u);
+});
+
+test("an error page from the server is explained instead of shown as a failed request", () => {
+  const page = (status, details = {}) => Object.assign(new Error("Request failed."), { status, details });
+  assert.match(getAiRequestErrorMessage(page(404)), /still updating.*Nothing was charged/u);
+  assert.match(getAiRequestErrorMessage(page(502)), /stopped answering/u);
+  const answered = Object.assign(new Error("This notebook topic could not be found."), {
+    status: 404, code: "LEARNING_NOTEBOOK_NOT_FOUND", details: { error: "This notebook topic could not be found." },
+  });
+  assert.equal(getAiRequestErrorMessage(answered), "This notebook topic could not be found.");
+});
+
 test("personal provider errors do not promise a PrepMatrix credit refund", () => {
   const error = Object.assign(new Error("Provider error"), {
     aiSource: "personal", code: "AI_PROVIDER_UNAVAILABLE", details: { creditsRefunded: true },

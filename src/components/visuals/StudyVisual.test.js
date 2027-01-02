@@ -34,6 +34,12 @@ test("draws every teaching visual with its title, content and controls", () => {
   assert.match(draw(SAMPLE_VISUALS.steps, { actions: React.createElement("button", null, "Redraw") }), /<button>Redraw<\/button><\/figcaption>/u);
 });
 
+test("a formula's graph follows the quantity its title names", () => {
+  const graph = (title) => draw({ ...SAMPLE_VISUALS.formula, title }).match(/Graph of Energy as (\w+) changes/u)?.[1];
+  assert.equal(graph("Energy vs speed"), "Speed");
+  assert.equal(graph("Kinetic energy"), "Mass");
+});
+
 test("draws nothing for a broken description and never turns its text into markup", () => {
   for (const visual of [null, {}, { kind: "steps", title: "x", items: [] }, { ...SAMPLE_VISUALS.formula, expression: "fetch(1)" }]) {
     assert.equal(draw(visual), "");

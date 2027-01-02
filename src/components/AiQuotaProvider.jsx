@@ -93,6 +93,7 @@ function normalizeQuota(value, previous = null) {
     periodStart: source.periodStart || previous?.periodStart || null,
     resetAt: source.resetAt || previous?.resetAt || null,
     costs: normalizeCosts(sourceCosts, previous?.costs),
+    features: sourceCosts ? Object.keys(sourceCosts).map(canonicalAiFeature) : previous?.features || [],
   };
 }
 

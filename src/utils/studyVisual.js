@@ -5,6 +5,7 @@ import {
   isFormulaSymbol,
   parseFormula,
   sampleFormula,
+  writeInConstants,
 } from "./formulaExpression.js";
 
 // One description of a visual, shared by the server that checks what the AI
@@ -13,7 +14,7 @@ import {
 export const NOTEBOOK_VISUAL_KINDS = Object.freeze(["steps", "cycle", "comparison", "timeline", "formula"]);
 export const CHAT_VISUAL_KINDS = Object.freeze([...NOTEBOOK_VISUAL_KINDS, "chart", "diagram"]);
 
-const ITEM_LIMITS = { steps: [3, 10], cycle: [3, 8], timeline: [3, 10] };
+const ITEM_LIMITS = { steps: [2, 10], cycle: [3, 8], timeline: [3, 10] };
 const FALLBACK_TITLES = {
   steps: "Step by step",
   cycle: "How it repeats",
@@ -38,6 +39,13 @@ function cleanText(value, maximum) {
     .trim();
 }
 
+/** "m/s^2" reads better as it is written by hand. */
+function cleanUnit(value) {
+  return cleanText(value, 24).replace(/\^\(?(-?\d+)\)?/gu, (_, power) => (
+    [...power].map((digit) => (digit === "-" ? "\u207b" : "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"[digit])).join("")
+  )).slice(0, 16);
+}
+
 function finite(value) {
   if (typeof value === "string" ? !value.trim() : typeof value !== "number") return null;
   const number = Number(value);
@@ -60,6 +68,8 @@ function readItems(source, kind) {
 
 function readComparison(source) {
   const columns = listOf(source.columns).map((column) => cleanText(column, 48));
+  // "Property | Acid | Base" also names the column of aspects, which has no cells of its own.
+  if (listOf(source.rows).length && listOf(source.rows).every((row) => listOf(recordOf(row).cells).length === columns.length - 1)) columns.shift();
   if (columns.length < 2 || columns.length > 3 || columns.some((column) => !column)) return null;
   const rows = listOf(source.rows).map((value) => {
     const row = recordOf(value);
@@ -70,35 +80,54 @@ function readComparison(source) {
   return rows.length >= 2 ? { columns, rows } : null;
 }
 
+/** Values the AI gave no room to change, such as g = 9.81, belong in the formula rather than on a slider. */
+function readConstants(variables) {
+  return Object.fromEntries(variables.map(recordOf).flatMap((source) => {
+    const symbol = cleanText(source.symbol, 24);
+    const low = finite(source.min);
+    return isFormulaSymbol(symbol) && low !== null && low === finite(source.max)
+      ? [[symbol, finite(source.value) ?? low]]
+      : [];
+  }));
+}
+
 function readVariable(value) {
   const source = recordOf(value);
   const symbol = cleanText(source.symbol, 24);
-  const min = finite(source.min);
-  const max = finite(source.max);
-  if (!isFormulaSymbol(symbol) || min === null || max === null || max <= min) return null;
-  const span = max - min;
+  const low = finite(source.min);
+  const high = finite(source.max);
+  if (!isFormulaSymbol(symbol) || low === null || high === null || high <= low) return null;
+  const wanted = Math.min(high, Math.max(low, finite(source.value) ?? (low + high) / 2));
+  // A slider stops on multiples of its step, so it shows round numbers. 4 to 1000 stops feel smooth.
+  const stops = (step) => [Math.ceil(low / step - 1e-6), Math.floor(high / step + 1e-6)];
+  const suits = (step) => {
+    const [first, last] = stops(step);
+    return last - first >= 4 && last - first <= 1000;
+  };
   const suggested = finite(source.step);
-  // A slider needs enough stops to feel smooth and few enough to land on round numbers.
-  const step = suggested && suggested > 0 && span / suggested >= 4 && span / suggested <= 1000
-    ? suggested
-    : Number((span / 100).toPrecision(1));
-  const wanted = finite(source.value) ?? (min + max) / 2;
-  const snapped = min + Math.round((Math.min(max, Math.max(min, wanted)) - min) / step) * step;
+  const coarse = suggested > 0 && suits(suggested) ? suggested : Number(((high - low) / 100).toPrecision(1));
+  // Steps of 5 would turn a starting value of 12 into 10, so a finer step is used when one fits.
+  const step = [1, 2, 5, 10, 20, 50, 100]
+    .map((part) => Number((coarse / part).toPrecision(6)))
+    .find((finer) => suits(finer) && Math.abs(wanted / finer - Math.round(wanted / finer)) < 1e-6) ?? coarse;
+  const [first, last] = stops(step);
+  const at = (stop) => Number((stop * step).toPrecision(10));
   return {
     symbol,
     label: cleanText(source.label, 48) || symbol,
-    unit: cleanText(source.unit, 16),
-    min,
-    max,
+    unit: cleanUnit(source.unit),
+    min: at(first),
+    max: at(last),
     step,
-    value: Number(Math.min(max, snapped).toPrecision(10)),
+    value: at(Math.min(last, Math.max(first, Math.round(wanted / step)))),
   };
 }
 
 function readFormula(source) {
   // "E = m * c ** 2" is how people write it; the calculator needs only "m * c ^ 2".
   const written = typeof source.expression === "string" ? source.expression : "";
-  const expression = cleanText(written.replace(/\*\*/gu, "^").replace(/^\s*\p{L}[\p{L}\p{N}_ ]*=/u, ""), 180);
+  const rightSide = written.replace(/\*\*/gu, "^").replace(/^\s*\p{L}[\p{L}\p{N}_ ]*=/u, "");
+  const expression = cleanText(writeInConstants(rightSide, readConstants(listOf(source.variables))), 180);
   const tree = parseFormula(expression);
   if (!tree) return null;
   const declared = listOf(source.variables).map(readVariable).filter(Boolean);
@@ -117,7 +146,7 @@ function readFormula(source) {
   return useful ? {
     expression,
     resultLabel: cleanText(source.resultLabel, 48) || "Result",
-    resultUnit: cleanText(source.resultUnit, 16),
+    resultUnit: cleanUnit(source.resultUnit),
     variables,
   } : null;
 }
@@ -140,7 +169,7 @@ function readChart(source) {
     chartType,
     labels,
     series,
-    unit: cleanText(source.unit, 16),
+    unit: cleanUnit(source.unit),
     xLabel: cleanText(source.xLabel, 48),
     yLabel: cleanText(source.yLabel, 48),
   };
