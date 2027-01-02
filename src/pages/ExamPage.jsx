@@ -1736,7 +1736,7 @@ function PaperHistory({ academicProfileDataId, papers, status, onRefresh, onPape
               <div className="exam-heading-icon"><FilePlus2 size={17} /></div>
               <div><strong>{paperLabel}</strong><span>{(paper.subjectNames || []).join(", ")}</span><small>{paper.totalMarks} marks | {paper.recommendedTimeMinutes || paper.durationMinutes} min | {formatDate(paper.createdAt, false)}</small></div>
               <div>
-                {allowSharing && <StudyShare compact label={"Share " + paperLabel} item={async () => {
+                {allowSharing && <StudyShare compact className="exam-paper-share" iconSize={14} label={"Share " + paperLabel} item={async () => {
                   const data = await api.get("/api/question-papers/" + paperId, { academicProfileId: academicProfileDataId });
                   return paperItem(unwrapOne(data, ["paper"]));
                 }}/>}
