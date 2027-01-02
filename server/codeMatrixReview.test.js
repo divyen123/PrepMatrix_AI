@@ -122,6 +122,19 @@ test('limits reasoning only for supported GPT-OSS models', async () => {
   }
 });
 
+test('reviews with a current model when the configured one is retired', async () => {
+  const asked = [];
+  const provider = createCodeReviewProvider({ env: { CODEMATRIX_AI_API_KEY: 'test', CODEMATRIX_AI_MODEL: 'retired/code-model' }, fetchImpl: async (_url, options) => {
+    const body = JSON.parse(options.body);
+    asked.push(body);
+    return body.model === 'retired/code-model'
+      ? { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found' } }) } : completion(review);
+  } });
+  assert.deepEqual(await provider.review(input), review);
+  assert.deepEqual(asked.map(({ model }) => model), ['retired/code-model', 'openai/gpt-oss-20b']);
+  assert.deepEqual(asked.map((body) => body.reasoning_effort), [undefined, 'low']);
+});
+
 test('does not retry connection failures, HTTP failures, or provider refusals', async () => {
   for (const response of [
     () => { throw Error('sensitive provider detail'); },

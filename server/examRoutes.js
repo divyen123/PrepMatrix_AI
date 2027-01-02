@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { completionUrl, EXAM_FALLBACK_MODEL } from "./aiProviders.js";
+import { completionUrl } from "./aiProviders.js";
+import { withWorkingModel } from "./modelFallback.js";
 import { ObjectId } from "mongodb";
 import { EXAM_ELIGIBILITY_THRESHOLD, getPlannerMetrics } from "../src/utils/plannerMetrics.js";
 import {
@@ -556,7 +557,7 @@ export async function requestGroqJson(config, model, {
     ...baseBody,
     temperature: Math.min(0.1, Number.isFinite(numericTemperature) ? Math.max(0, numericTemperature) : 0.1),
   };
-  async function send(body) {
+  async function send(body, requestModel = modelState.model) {
     const remainingMs = actionDeadline - Date.now();
     if (remainingMs <= 0) {
       throw new DOMException("The AI generation deadline was reached.", "TimeoutError");
@@ -567,8 +568,8 @@ export async function requestGroqJson(config, model, {
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(Math.max(1, Math.min(PROVIDER_TIMEOUT_MS, remainingMs))),
       body: JSON.stringify({
-        ...body, model: modelState.model,
-        ...(/^openai\/gpt-oss-/u.test(modelState.model)
+        ...body, model: requestModel,
+        ...(/^openai\/gpt-oss-/u.test(requestModel)
           ? { max_completion_tokens: maxTokens, reasoning_effort: "low", include_reasoning: false }
           : { max_tokens: maxTokens }),
       }),
@@ -580,18 +581,12 @@ export async function requestGroqJson(config, model, {
   let useJsonMode = true;
   let retriedInvalidOutput = false;
   let lastError = null;
-  const fallbackModel = config.fallbackModel || (config.personal || config.provider === "gemini" ? model : EXAM_FALLBACK_MODEL);
   for (let attempt = 0; attempt < 4; attempt += 1) {
     let result;
     try {
-      result = await send(useJsonMode ? { ...baseBody, response_format: { type: "json_object" } } : fallbackBody);
-      const modelCode = String(result.payload?.error?.code || "");
-      if (!result.response.ok && modelState.model !== fallbackModel
-        && (["model_not_found", "model_decommissioned"].includes(modelCode) || modelCode.startsWith("model_permission_"))) {
-        modelState.model = fallbackModel;
-        result = await send({ ...baseBody, response_format: { type: "json_object" } });
-        useJsonMode = true;
-      }
+      const body = useJsonMode ? { ...baseBody, response_format: { type: "json_object" } } : fallbackBody;
+      result = await withWorkingModel({ config, model: modelState.model, send: (name) => send(body, name) });
+      modelState.model = result.model;
       if (!result.response.ok && isGroqJsonGenerationFailure(result.payload) && useJsonMode) {
         useJsonMode = false;
         result = await send(fallbackBody);

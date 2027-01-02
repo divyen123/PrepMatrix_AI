@@ -701,6 +701,28 @@ test("uses the current vision default when omitted and preserves explicit model 
   assert.equal(requests[1].model, "custom/vision-model");
 });
 
+test("reads scanned pages with a current model when the configured one is retired", async () => {
+  const requests = [];
+  const options = {
+    apiKey: "test-key", subjectName: "Physics", model: "retired/scan-reader",
+    visionImages: [{ name: "page.png", dataUrl: "data:image/png;base64,AAAA" }],
+    fetchImpl: async (_url, request) => {
+      const body = JSON.parse(request.body);
+      requests.push(body);
+      if (body.model === "retired/scan-reader") {
+        return { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: { code: "model_not_found" } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "Coulomb's law" } }] }) };
+    },
+  };
+  // A student's own key never moves to a model they did not connect.
+  await assert.rejects(() => requestLearningVisionText({ ...options, personal: true }), { code: "LEARNING_PROVIDER_ERROR" });
+  assert.deepEqual(requests.map(({ model }) => model), ["retired/scan-reader"]);
+  assert.equal(await requestLearningVisionText(options), "Coulomb's law");
+  assert.deepEqual(requests.slice(1).map(({ model }) => model), ["retired/scan-reader", DEFAULT_GROQ_VISION_MODEL]);
+  assert.equal(requests.at(-1).reasoning_effort, "none");
+});
+
 test("routes scanned inputs through Qwen OCR and Llama structured generation", async () => {
   const routes = new Map();
   const app = {};

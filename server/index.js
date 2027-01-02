@@ -33,6 +33,7 @@ import {
   prepareChatAttachmentContext,
 } from "./chatAttachments.js";
 import { buildChatSessionListFilter } from "./chatSessionSearch.js";
+import { withWorkingModel } from "./modelFallback.js";
 import { chatSubjectOutlineSystemRule, supportsChatSubjectOutlines } from "./chatSubjectOutline.js";
 import {
   askChatModel,
@@ -2769,12 +2770,13 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
     const userContent = attachmentContext
       ? buildChatAttachmentUserContent(baseUserContent, attachmentContext)
       : baseUserContent;
-    const requestModel = completionModel(config, GROQ_CHAT_MODEL, Boolean(attachmentContext?.visionImages?.length));
+    const hasPhotos = Boolean(attachmentContext?.visionImages?.length);
+    const requestModel = completionModel(config, GROQ_CHAT_MODEL, hasPhotos);
     const outlineResponseEnabled = supportsChatSubjectOutlines({
       clientSupportsOutlines: supportsSubjectOutlines,
       youngKidsChat,
       assistantContext,
-      hasVisionImages: Boolean(attachmentContext?.visionImages?.length),
+      hasVisionImages: hasPhotos,
     });
     const visualAnswersEnabled = supportsVisuals === true && !youngKidsChat && !assistantContext;
     const learnerContext = buildLearnerAcademicContext(req.user);
@@ -2856,17 +2858,17 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
     }
     reservation = quotaResult;
 
-    const { response, payload } = await askChatModel((options) => fetch(completionUrl(config), {
+    const askModel = (model) => askChatModel((options) => fetch(completionUrl(config), {
       method: "POST",
       redirect: "error",
       headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(60000),
       body: JSON.stringify({
-        model: requestModel,
-        temperature: attachmentContext?.visionImages?.length ? 0.7 : 0.6,
+        model,
+        temperature: hasPhotos ? 0.7 : 0.6,
         ...options,
-        ...(attachmentContext?.visionImages?.length
-          ? visionOptions(config, 1024)
+        ...(hasPhotos
+          ? visionOptions(config, 1024, model)
           : { max_tokens: outlineResponseEnabled ? 4096 : 1024 }),
         ...(outlineResponseEnabled ? { response_format: { type: "json_object" } } : {}),
         messages: [
@@ -2904,7 +2906,10 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
           { role: "user", content: userContent },
         ],
       }),
-    }), requestModel);
+    }), model);
+    const { response, payload, model: answeredBy } = await withWorkingModel({
+      config, model: requestModel, photo: hasPhotos, send: askModel,
+    });
     const refusedAnswer = outlineResponseEnabled ? refusedChatAnswer(response.status, payload) : "";
     if (!response.ok && !refusedAnswer) throw createProviderAiError(response, "The study assistant");
 
@@ -3012,7 +3017,7 @@ app.post("/api/study-assistant/chat", requireAuth(async (req, res) => {
       assistantMessageId,
       ...(subjectOutline ? { subjectOutline } : {}),
       ...(visual ? { visual } : {}),
-      model: requestModel,
+      model: answeredBy,
       sessionId: session._id.toString(),
       sessionTitle: titleUpdate.title || session.title,
       ...(assistantContext ? { assistantContext } : {}),

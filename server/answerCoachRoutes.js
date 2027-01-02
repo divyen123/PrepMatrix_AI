@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { completionModel, completionUrl, visionOptions } from "./aiProviders.js";
+import { withWorkingModel } from "./modelFallback.js";
 import { ObjectId } from "mongodb";
 import { decodeChatAttachments, prepareChatAttachmentContext } from "./chatAttachments.js";
 import { readYoungKidsParentFeatureAccess } from "./kidsParentAccess.js";
@@ -49,22 +50,30 @@ function parseModelJson(value) {
 }
 
 async function askGroq(config, model, { system, content, maxTokens = 5000, vision = false, fetchImpl = fetch }) {
-  const response = await fetchImpl(completionUrl(config), {
-    method: "POST",
-    redirect: "error",
-    headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(MAX_PROVIDER_MS),
-    body: JSON.stringify({
-      model: completionModel(config, model, vision),
-      temperature: 0,
-      ...(vision ? visionOptions(config, maxTokens) : { max_tokens: maxTokens, response_format: { type: "json_object" } }),
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content },
-      ],
-    }),
+  const { response, payload } = await withWorkingModel({
+    config,
+    fetchImpl,
+    model: completionModel(config, model, vision),
+    photo: vision,
+    send: async (name) => {
+      const answer = await fetchImpl(completionUrl(config), {
+        method: "POST",
+        redirect: "error",
+        headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(MAX_PROVIDER_MS),
+        body: JSON.stringify({
+          model: name,
+          temperature: 0,
+          ...(vision ? visionOptions(config, maxTokens, name) : { max_tokens: maxTokens, response_format: { type: "json_object" } }),
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content },
+          ],
+        }),
+      });
+      return { response: answer, payload: await answer.json().catch(() => ({})) };
+    },
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(response.status === 429
       ? "The AI service is busy. Please retry shortly."

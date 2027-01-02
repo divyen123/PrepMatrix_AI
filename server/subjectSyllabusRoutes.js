@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { completionModel, completionUrl, visionOptions } from "./aiProviders.js";
+import { withWorkingModel } from "./modelFallback.js";
 import yauzl from "yauzl";
 import { AiQuotaError } from "./aiQuota.js";
 import { ChatAttachmentError, decodeChatAttachments, prepareChatAttachmentContext, sanitizeChatAttachmentName } from "./chatAttachments.js";
@@ -258,22 +259,28 @@ export async function extractSyllabusWithProvider({ context, target, subjectName
     `Return at most ${MAX_ITEMS} items. Return JSON: {"items":[{"number":1,"title":"literal title"}],"warnings":[]}. If no relevant entries can be read, return empty items with a short explanation in warnings.`,
   ].join("\n");
   let response;
+  let payload;
   try {
-    response = await fetchImpl(completionUrl(config), {
-      method: "POST",
-      redirect: "error",
-      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(90_000),
-      body: JSON.stringify({ model: vision ? visionModel : textModel, temperature: 0,
-        ...(vision ? visionOptions(config, 7000) : { max_tokens: 7000, response_format: { type: "json_object" } }),
-        messages: [{ role: "system", content: system }, { role: "user", content: vision ? content : content[0].text }],
-      }),
-    });
+    ({ response, payload } = await withWorkingModel({
+      config, fetchImpl, model: vision ? visionModel : textModel, photo: vision,
+      send: async (model) => {
+        const answer = await fetchImpl(completionUrl(config), {
+          method: "POST",
+          redirect: "error",
+          headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(90_000),
+          body: JSON.stringify({ model, temperature: 0,
+            ...(vision ? visionOptions(config, 7000, model) : { max_tokens: 7000, response_format: { type: "json_object" } }),
+            messages: [{ role: "system", content: system }, { role: "user", content: vision ? content : content[0].text }],
+          }),
+        });
+        return { response: answer, payload: await answer.json().catch(() => ({})) };
+      },
+    }));
   } catch {
     throw new SubjectSyllabusError("The syllabus extractor timed out or is unavailable. Try again, or use bulk paste.", { status: 503, code: "AI_PROVIDER_UNAVAILABLE" });
   }
   if (!response.ok) throw new SubjectSyllabusError(response.status === 429 ? "The syllabus extractor is busy. Try again shortly." : "The syllabus extractor is unavailable. Try again or use bulk paste.", { status: response.status === 429 ? 429 : 503, code: response.status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_UNAVAILABLE" });
-  const payload = await response.json().catch(() => ({}));
   return parseProviderJson(payload?.choices?.[0]?.message?.content);
 }
 

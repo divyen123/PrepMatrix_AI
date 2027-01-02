@@ -139,11 +139,14 @@ test("analyzes a numbered photo, saves text only, and commits one credit reserva
   };
   let providerCall = 0;
   let noReadableAnswers = false;
+  let offered = { photo: "vision-model", text: "text-model" };
   const fetchImpl = async (_url, options) => {
     providerCall += 1;
     const request = JSON.parse(options.body);
     const isVision = Array.isArray(request.messages[1].content);
-    assert.equal(request.model, isVision ? "vision-model" : "text-model");
+    if (request.model !== (isVision ? offered.photo : offered.text)) {
+      return { ok: false, status: 404, json: async () => ({ error: { code: "model_not_found" } }) };
+    }
     const content = isVision
       ? JSON.stringify({ answers: noReadableAnswers ? [] : [{ questionNumber: 1, observedAnswer: "x = 3" }] })
       : JSON.stringify({ questions: [{
@@ -195,4 +198,15 @@ test("analyzes a numbered photo, saves text only, and commits one credit reserva
   assert.equal(retryRes.payload.creditsRefunded, true);
   assert.deepEqual(quotaCalls.slice(-3), ["lookup", "reserve", "refund"]);
   assert.equal(saved.length, 1);
+
+  // Groq retires both models: the review still works, and costs the same one charge.
+  noReadableAnswers = false;
+  offered = { photo: "qwen/qwen3.8-27b", text: "openai/gpt-oss-20b" };
+  providerCall = 0;
+  const switchedRes = { ...res, statusCode: 200, payload: null };
+  await routes.get("POST /api/answer-coach/analyze")(req, switchedRes);
+  assert.equal(switchedRes.statusCode, 201);
+  assert.equal(switchedRes.payload.analysis.totalAwarded, 4);
+  assert.equal(providerCall, 4);
+  assert.deepEqual(quotaCalls.slice(-3), ["lookup", "reserve", "commit"]);
 });

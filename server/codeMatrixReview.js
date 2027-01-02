@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { completionUrl, supportsCodeReview } from './aiProviders.js';
+import { withWorkingModel } from './modelFallback.js';
 import { CODE_REVIEW_LANGUAGES, CODE_REVIEW_LIMITS, isCodeReviewable, normalizeCodeReviewError } from '../src/utils/codeMatrixReview.js';
 
 export class CodeReviewError extends Error {
@@ -95,23 +96,28 @@ export function createCodeReviewProvider({ env = process.env, fetchImpl = fetch,
       if (!configured) throw new CodeReviewError(503, 'CODE_REVIEW_NOT_CONFIGURED', 'AI Code Assistant is not available yet. You can keep editing and running your code.');
       // Both attempts share one deadline and one credit reservation in the route.
       const signal = AbortSignal.timeout(40_000);
-      const reasoningOptions = /^openai\/gpt-oss-(20b|120b)$/i.test(model)
-        ? { reasoning_effort: 'low', include_reasoning: false } : {};
+      const reasoningOptions = (name) => (/^openai\/gpt-oss-(20b|120b)$/i.test(name)
+        ? { reasoning_effort: 'low', include_reasoning: false } : {});
       for (let attempt = 0; attempt < 2; attempt++) {
         let response;
         let payload;
         try {
           signal.throwIfAborted();
-          response = await fetchImpl(completionUrl({ provider }), {
-            method: 'POST', redirect: 'error', signal,
-            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model, temperature: 0.2, ...(provider === 'gemini' ? { max_tokens: 2200 } : { max_completion_tokens: 2200 }), ...reasoningOptions,
-              response_format: { type: 'json_schema', json_schema: { name: 'code_review', strict: true, schema: CODE_REVIEW_SCHEMA } },
-              messages: [{ role: 'system', content: attempt ? `${CODE_REVIEW_SYSTEM_PROMPT}\n${CODE_REVIEW_RETRY_GUIDANCE}` : CODE_REVIEW_SYSTEM_PROMPT }, { role: 'user', content: JSON.stringify(input) }],
-            }),
-          });
-          payload = await response.json();
+          const send = async (name) => {
+            const answer = await fetchImpl(completionUrl({ provider }), {
+              method: 'POST', redirect: 'error', signal,
+              headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: name, temperature: 0.2, ...(provider === 'gemini' ? { max_tokens: 2200 } : { max_completion_tokens: 2200 }), ...reasoningOptions(name),
+                response_format: { type: 'json_schema', json_schema: { name: 'code_review', strict: true, schema: CODE_REVIEW_SCHEMA } },
+                messages: [{ role: 'system', content: attempt ? `${CODE_REVIEW_SYSTEM_PROMPT}\n${CODE_REVIEW_RETRY_GUIDANCE}` : CODE_REVIEW_SYSTEM_PROMPT }, { role: 'user', content: JSON.stringify(input) }],
+              }),
+            });
+            return { response: answer, payload: await answer.json() };
+          };
+          ({ response, payload } = await withWorkingModel({
+            config: { apiKey: key, personal, provider, modelSetting: 'CODEMATRIX_AI_MODEL' }, fetchImpl, model, send,
+          }));
         } catch {
           throw new CodeReviewError(503, 'CODE_REVIEW_PROVIDER_UNAVAILABLE', 'The assistant could not connect. Please try again shortly.');
         }

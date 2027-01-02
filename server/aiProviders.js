@@ -157,8 +157,8 @@ export function completionModel(config, fallback, vision = false) {
   return config.visionModel || fallback;
 }
 
-export function visionOptions(config, maxTokens) {
-  return config.provider === "gemini" || (config.visionModel && !config.visionModel.includes("qwen"))
+export function visionOptions(config, maxTokens, model = config.visionModel) {
+  return config.provider === "gemini" || (model && !model.includes("qwen"))
     ? { max_tokens: maxTokens }
     : { max_completion_tokens: maxTokens, reasoning_effort: "none" };
 }

@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { PHOTO_FALLBACK_MODEL, withWorkingModel } from "./modelFallback.js";
 import { createLectureFinder } from "./notebookLectures.js";
 import { LECTURE_LANGUAGES } from "../src/utils/notebookLectures.js";
 import {
@@ -103,7 +104,7 @@ export const DEFAULT_GEMINI_LEARNING_FALLBACK_MODELS = Object.freeze([
   "gemini-2.5-flash-lite",
 ]);
 export const DEFAULT_GROQ_LEARNING_MODEL = "openai/gpt-oss-120b";
-export const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
+export const DEFAULT_GROQ_VISION_MODEL = PHOTO_FALLBACK_MODEL;
 export const DEFAULT_GROQ_LEARNING_REVIEW_MODEL = "qwen/qwen3.8-27b";
 export const DEFAULT_GEMINI_LEARNING_REVIEW_MODEL = "gemini-3.6-flash";
 export const MAX_LEARNING_REVIEW_COMPLETION_TOKENS = 3_000;
@@ -1138,6 +1139,7 @@ export async function requestLearningVisionText({
   deadline,
   fetchImpl = globalThis.fetch,
   model = DEFAULT_GROQ_VISION_MODEL,
+  personal = false,
   providerRetryBudget,
   subjectName,
   visionImages = [],
@@ -1160,10 +1162,10 @@ export async function requestLearningVisionText({
     content.push({ type: "image_url", image_url: { url: image.dataUrl } });
   });
 
-  const body = {
-    model,
+  const buildBody = (name) => ({
+    model: name,
     temperature: 0,
-    ...groqCompletionRequestOptions(model, 4000),
+    ...groqCompletionRequestOptions(name, 4000),
     messages: [
       {
         role: "system",
@@ -1171,21 +1173,27 @@ export async function requestLearningVisionText({
       },
       { role: "user", content },
     ],
-  };
-  const { response, payload } = await fetchProviderJsonWithRetry(
+  });
+  const { response, payload } = await withWorkingModel({
+    config: { apiKey, personal },
     fetchImpl,
-    GROQ_COMPLETIONS_URL,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
+    model,
+    photo: true,
+    send: (name) => fetchProviderJsonWithRetry(
+      fetchImpl,
+      GROQ_COMPLETIONS_URL,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: learningRequestSignal(deadline),
+        body: JSON.stringify(buildBody(name)),
       },
-      signal: learningRequestSignal(deadline),
-      body: JSON.stringify(body),
-    },
-    { deadline, providerRetryBudget },
-  );
+      { deadline, providerRetryBudget },
+    ),
+  });
   if (!response.ok) throw createProviderError(response, payload);
   const text = normalizeSourceText(payload?.choices?.[0]?.message?.content || "");
   if (!text) {
@@ -2234,6 +2242,7 @@ export function registerLearningNotebookRoutes(app, {
         if (provider === "groq") {
           return generateLearningNotebookWithGroq({
             ...options, models, groqVisionModel: visionModel, logger: providerLogger,
+            personal: req.aiPreferences?.source === "personal",
             prepareAttachmentContext, providerPhase,
           });
         }
@@ -4776,6 +4785,7 @@ async function generateLearningNotebookWithGroq({
   medicalTrainingEligibility,
   logger,
   manualMode,
+  personal = false,
   prepareAttachmentContext,
   providerPhase = "primary",
   providerRetryBudget,
@@ -4806,6 +4816,7 @@ async function generateLearningNotebookWithGroq({
         deadline,
         fetchImpl,
         model: groqVisionModel,
+        personal,
         providerRetryBudget,
         subjectName,
         visionImages: attachmentContext.visionImages,
